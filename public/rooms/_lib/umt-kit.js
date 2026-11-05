@@ -231,7 +231,7 @@ function surfaceMaterial(ctx, color, opts) {
 // outlineColor, outlineOpacity.
 export function box(THREE, ctx, w, h, d, color, opts = {}) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), surfaceMaterial(ctx, color, opts));
-  if (opts.outline !== false) addOutline(THREE, ctx, mesh, opts.outlineColor || 0x1e293b, opts.outlineOpacity || 0.38);
+  if (opts.outline !== false) addOutline(THREE, ctx, mesh, opts.outlineColor ?? 0x1e293b, opts.outlineOpacity ?? 0.38);
   return mesh;
 }
 export const createStylizedBox = box;
@@ -285,7 +285,7 @@ export function parts(THREE) {
     mesh(ctx, opts = {}) {
       const mat = opts.map ? ctx.toon('#ffffff', { map: opts.map, vertexColors: true }) : vertexColorMaterial(THREE, ctx);
       const mesh = new THREE.Mesh(api.geometry(), mat);
-      if (opts.outline !== false) addOutline(THREE, ctx, mesh, opts.outlineColor || 0x1e293b, opts.outlineOpacity || 0.38);
+      if (opts.outline !== false) addOutline(THREE, ctx, mesh, opts.outlineColor ?? 0x1e293b, opts.outlineOpacity ?? 0.38);
       return mesh;
     },
   };

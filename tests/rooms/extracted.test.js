@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadPiece } from '../../lib/rooms/loader.js';
-import { validateMeta, validateBuild, checkWalkability, wallSegments, WALLS } from '../../lib/rooms/contract.js';
+import { validateMeta, validateBuild, checkWalkability, wallSegments, doorLocal, WALLS } from '../../lib/rooms/contract.js';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
 
 const EXTRACTED_IDS = ['atrium', 'lobby1', 'onehub'];
@@ -87,15 +87,32 @@ describe('umt-kit', () => {
     expect(src).not.toMatch(/\bdocument\./);
   });
 
-  it('buildWalls: các mảng tường liền khối khớp độ dài wallSegments', async () => {
+  it('buildWalls: các mảng tường liền khối khớp điểm đầu/cuối và độ dài wallSegments', async () => {
     const kit = await import(url('public', 'rooms', '_lib', 'umt-kit.js'));
     const { meta } = await import(url('public', 'rooms', 'lobby1.js'));
     const ctx = createRoomCtx(THREE);
     const { group, pieces } = kit.buildWalls(THREE, ctx, meta, { glassWalls: ['E'] });
     const full = pieces.filter((p) => p.y0 === 0);
-    const segLens = wallSegments(meta).map(([ax, az, bx, bz]) => Math.hypot(bx - ax, bz - az));
-    expect(full.map((p) => p.b - p.a)).toHaveLength(segLens.length);
-    full.forEach((p, i) => expect(p.b - p.a).toBeCloseTo(segLens[i], 6));
+    const segs = wallSegments(meta);
+    expect(full).toHaveLength(segs.length);
+    full.forEach((p, i) => {
+      const [ax, az, bx, bz] = segs[i];
+      const [kax, kaz] = kit.wallPoint(meta, p.wall, p.a);
+      const [kbx, kbz] = kit.wallPoint(meta, p.wall, p.b);
+      expect(kax).toBeCloseTo(ax, 6);
+      expect(kaz).toBeCloseTo(az, 6);
+      expect(kbx).toBeCloseTo(bx, 6);
+      expect(kbz).toBeCloseTo(bz, 6);
+      expect(p.b - p.a).toBeCloseTo(Math.hypot(bx - ax, bz - az), 6);
+    });
+    // lintels sit exactly over each door hole (door centre from contract doorLocal)
+    for (const dr of meta.doors) {
+      const lintel = pieces.find((p) => p.door === dr.id);
+      const [lx, lz] = kit.wallPoint(meta, lintel.wall, (lintel.a + lintel.b) / 2);
+      const dl = doorLocal(meta, dr);
+      expect(lx).toBeCloseTo(dl.x, 6);
+      expect(lz).toBeCloseTo(dl.z, 6);
+    }
     // pieces are emitted wall by wall in WALLS order
     expect([...new Set(full.map((p) => p.wall))]).toEqual(WALLS.filter((w) => full.some((p) => p.wall === w)));
     // one lintel per door (room is taller than the doors)

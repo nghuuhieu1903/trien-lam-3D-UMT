@@ -207,28 +207,29 @@ export function build(THREE, ctx) {
   colliders.push({ x: -2.5, z: 1.8, w: 6.5, d: 0.12 }, { x: 4.25, z: 1.8, w: 3.0, d: 0.12 });
   const doorTrim = kit.parts(THREE);
   [0.79, 2.71].forEach((px) => doorTrim.box(0.08, 2.6, 0.12, 0xd4a373, { pos: [px, 1.3, 1.8] }));
-  // tay nắm gỗ dài
-  [0.92, 2.58].forEach((hx) => doorTrim.box(0.04, 1.55, 0.04, 0xc8965a, { pos: [hx, 1.12, 1.72] }));
+  // tay nắm gỗ dài gắn trên mặt trụ cửa (phía hành lang), không chìa vào lòng cửa x 0.83…2.67
+  [0.79, 2.71].forEach((hx) => doorTrim.box(0.04, 1.55, 0.04, 0xc8965a, { pos: [hx, 1.12, 1.72] }));
   group.add(doorTrim.mesh(ctx, { outlineColor: 0x78350f, outlineOpacity: 0.35 }));
 
-  // Nơ nhung đỏ trên tay nắm cửa
-  const bows = [0.92, 2.58].map((bx) => add(kit.box(THREE, ctx, 0.28, 0.28, 0.12, 0xb91c1c), bx, 1.45, 1.66));
+  // Nơ nhung đỏ buộc cạnh tay nắm, nằm ngoài lòng cửa (trên mặt kính cạnh trụ)
+  const bows = [0.62, 2.88].map((bx) => add(kit.box(THREE, ctx, 0.28, 0.28, 0.12, 0xb91c1c), bx, 1.45, 1.68));
 
   // Giá vẽ gỗ 3 chân + poster ONE UMT HUB (quay về hành lang)
-  add(kit.box(THREE, ctx, 1.15, 1.62, 0.06, 0xffffff, { map: createLobbyEaselPosterTexture(THREE, ctx) }), -0.15, 1.25, 1.5);
+  // (chân sau chạm sàn ở z ≈ 1.65, cách mặt kính z = 1.76 → không xuyên vách)
+  add(kit.box(THREE, ctx, 1.15, 1.62, 0.06, 0xffffff, { map: createLobbyEaselPosterTexture(THREE, ctx) }), -0.15, 1.25, 1.2);
   const easel = kit.parts(THREE);
-  easel.box(0.06, 1.9, 0.06, 0xd4a373, { pos: [-0.6, 0.92, 1.45], rot: [0, 0, -0.12] });
-  easel.box(0.06, 1.9, 0.06, 0xd4a373, { pos: [0.3, 0.92, 1.45], rot: [0, 0, 0.12] });
-  easel.box(0.06, 1.9, 0.06, 0xd4a373, { pos: [-0.15, 0.9, 1.75], rot: [-0.3, 0, 0] });
-  easel.box(1.2, 0.06, 0.12, 0xc8965a, { pos: [-0.15, 0.42, 1.48] });
+  easel.box(0.06, 1.9, 0.06, 0xd4a373, { pos: [-0.6, 0.92, 1.15], rot: [0, 0, -0.12] });
+  easel.box(0.06, 1.9, 0.06, 0xd4a373, { pos: [0.3, 0.92, 1.15], rot: [0, 0, 0.12] });
+  easel.box(0.06, 1.9, 0.06, 0xd4a373, { pos: [-0.15, 0.9, 1.4], rot: [-0.25, 0, 0] });
+  easel.box(1.2, 0.06, 0.12, 0xc8965a, { pos: [-0.15, 0.42, 1.18] });
   group.add(easel.mesh(ctx, { outlineColor: 0x78350f, outlineOpacity: 0.35 }));
-  colliders.push({ x: -0.15, z: 1.55, w: 1.2, d: 0.6 });
+  colliders.push({ x: -0.15, z: 1.3, w: 1.2, d: 0.7 });
 
   // Khối trụ tròn ốp gỗ, quầy tiếp nhận xám, chậu cây (pano_b_6)
   const core = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, H - 0.1, 28), ctx.toon(0xc89a62));
   kit.addOutline(THREE, ctx, core, 0x78350f, 0.35);
   add(core, -0.8, H / 2, 3.8);
-  colliders.push({ x: -0.8, z: 3.8, w: 2.6, d: 2.6 });
+  colliders.push(...kit.circleColliders(-0.8, 3.8, 1.45));
 
   add(kit.box(THREE, ctx, 3.4, 0.96, 0.85, 0x6b7280), 4.5, 0.48, 4.2);
   colliders.push({ x: 4.5, z: 4.2, w: 3.4, d: 0.85 });
@@ -262,5 +263,6 @@ export function build(THREE, ctx) {
 // ONE UMT HUB với giá vẽ poster, nơ đỏ, trụ tròn gỗ, quầy xám, chậu cây; trần cam đất, sàn terrazzo.
 // Thêm: 4 tường (E là kính "LỐI VÀO"), lối cửa kính trong vách Hub thẳng hàng cửa 'hub' ở tường S,
 // biển tên trên cửa, mascot/cờ/sa bàn trên quầy. Giá vẽ dựng lại bằng 3 chân thay khối hộp;
+// giá vẽ lùi về z = 1.2 cho chân sau không xuyên kính;
 // trụ gỗ dời sang x = -0.8, quầy sang x = 4.5 để chừa lối 2 m từ cửa kính Hub tới cửa 'hub'.
 // Bỏ: nút đổi poster / bật tắt trang trí và biến trạng thái.

@@ -75,7 +75,7 @@ export const meta = {
         { label: 'Liên thông', value: 'Coffee Tầng 1 & Student Lounge' },
         { label: 'Trần sảnh', value: 'Đèn ray đen & Vòm lam gỗ' },
       ],
-      x: -7.2, y: 1.65, z: -6.5, standX: -3.6, standZ: -3.2,
+      x: -7.2, y: 1.65, z: -6.5, standX: -3.6, standZ: -2.5, // gốc -3.2: sát bậc thang đầu, lùi ra để lối ≥ 1.5 m
     },
   ],
 };
