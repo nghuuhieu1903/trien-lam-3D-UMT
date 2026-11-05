@@ -1,0 +1,129 @@
+/* Design Tokens - Auto-generated */
+/* Do not edit directly - modify tokens.json instead */
+
+/* === PRIMITIVES === */
+:root {
+  --primitive-color-navy-50: 242 243 246;
+  --primitive-color-navy-100: 224 227 234;
+  --primitive-color-navy-200: 192 199 214;
+  --primitive-color-navy-300: 147 159 184;
+  --primitive-color-navy-400: 93 111 149;
+  --primitive-color-navy-500: 30 55 108;
+  --primitive-color-navy-600: 26 47 93;
+  --primitive-color-navy-700: 22 40 78;
+  --primitive-color-navy-800: 17 32 63;
+  --primitive-color-navy-900: 13 24 48;
+  --primitive-color-navy-950: 9 17 32;
+  --primitive-color-navy-ink: 29 36 86;
+  --primitive-color-red-50: 254 241 243;
+  --primitive-color-red-100: 252 223 226;
+  --primitive-color-red-200: 250 191 197;
+  --primitive-color-red-300: 246 146 156;
+  --primitive-color-red-400: 242 91 106;
+  --primitive-color-red-500: 237 27 48;
+  --primitive-color-red-600: 204 23 41;
+  --primitive-color-red-700: 171 19 35;
+  --primitive-color-red-800: 137 16 28;
+  --primitive-color-red-900: 104 12 21;
+  --primitive-color-red-950: 71 8 14;
+  --primitive-color-cyan-50: 245 252 254;
+  --primitive-color-cyan-100: 231 247 252;
+  --primitive-color-cyan-200: 207 240 249;
+  --primitive-color-cyan-300: 172 229 244;
+  --primitive-color-cyan-400: 131 215 239;
+  --primitive-color-cyan-500: 83 200 233;
+  --primitive-color-cyan-600: 71 172 200;
+  --primitive-color-cyan-700: 60 144 168;
+  --primitive-color-cyan-800: 48 116 135;
+  --primitive-color-cyan-900: 37 88 103;
+  --primitive-color-cyan-950: 25 60 70;
+  --primitive-color-neutral-0: 255 255 255;
+  --primitive-color-neutral-50: 248 248 248;
+  --primitive-color-neutral-100: 242 242 242;
+  --primitive-color-neutral-200: 228 228 229;
+  --primitive-color-neutral-300: 205 205 206;
+  --primitive-color-neutral-400: 172 172 173;
+  --primitive-color-neutral-500: 131 131 132;
+  --primitive-color-neutral-600: 89 89 91;
+  --primitive-color-neutral-700: 67 67 68;
+  --primitive-color-neutral-800: 45 45 46;
+  --primitive-color-neutral-900: 6 11 21;
+  --primitive-color-neutral-950: 3 5 10;
+  --primitive-color-amber-400: 251 191 36;
+  --primitive-color-amber-500: 245 158 11;
+  --primitive-color-earth-floor: 241 235 225;
+  --primitive-color-earth-wall: 247 243 236;
+  --primitive-color-earth-wood: 217 163 94;
+  --primitive-color-earth-grass: 159 211 107;
+  --primitive-radius-sm: 0.5rem;
+  --primitive-radius-md: 0.75rem;
+  --primitive-radius-lg: 1rem;
+  --primitive-radius-xl: 1.5rem;
+  --primitive-radius-full: 9999px;
+  --primitive-size-touch: 2.75rem;
+  --primitive-size-hud: 3.5rem;
+  --primitive-duration-fast: 150ms;
+  --primitive-duration-normal: 250ms;
+  --primitive-duration-slow: 350ms;
+  --primitive-font-sans: var(--font-be-vietnam), 'Segoe UI', Arial, sans-serif;
+}
+
+/* === SEMANTIC === */
+:root {
+  --color-primary: 237 27 48;
+  --color-primary-hover: 204 23 41;
+  --color-primary-active: 171 19 35;
+  --color-primary-soft: 242 91 106;
+  --color-primary-strong: 204 23 41;
+  --color-primary-foreground: 255 255 255;
+  --color-brand: 30 55 108;
+  --color-brand-foreground: 255 255 255;
+  --color-brand-subtle: 224 227 234;
+  --color-accent: 83 200 233;
+  --color-sky: 172 229 244;
+  --color-canvas: 3 5 10;
+  --color-surface: 255 255 255;
+  --color-surface-hover: 248 248 248;
+  --color-surface-muted: 242 242 242;
+  --color-overlay: 9 17 32;
+  --color-fg: 29 36 86;
+  --color-fg-secondary: 67 67 68;
+  --color-fg-muted: 89 89 91;
+  --color-fg-subtle: 172 172 173;
+  --color-on-overlay: 255 255 255;
+  --color-on-overlay-muted: 205 205 206;
+  --color-line: 228 228 229;
+  --color-line-strong: 205 205 206;
+  --color-warning: 245 158 11;
+  --color-warning-soft: 251 191 36;
+  --color-warning-foreground: 3 5 10;
+  --color-scene-floor: 241 235 225;
+  --color-scene-wall: 247 243 236;
+  --color-scene-wood: 217 163 94;
+  --color-scene-grass: 159 211 107;
+  --radius-control: 0.75rem;
+  --radius-panel: 1rem;
+  --radius-card: 1.5rem;
+  --motion-fast: 150ms;
+  --motion-normal: 250ms;
+  --motion-slow: 350ms;
+}
+
+/* === COMPONENTS === */
+:root {
+  --button-cta-bg: 237 27 48;
+  --button-cta-bg-hover: 204 23 41;
+  --button-cta-fg: 255 255 255;
+  --button-cta-radius: 1.5rem;
+  --button-cta-height: 3.5rem;
+  --hud-button-size: 3.5rem;
+  --hud-button-bg: 255 255 255;
+  --hud-button-fg: 29 36 86;
+  --panel-bg: 9 17 32;
+  --panel-radius: 1rem;
+  --hotspot-ring: 83 200 233;
+  --hotspot-label-border: 30 55 108;
+  --hotspot-nav-bg: 237 27 48;
+  --map-pin-border: 30 55 108;
+  --map-pin-active: 237 27 48;
+}

@@ -1,0 +1,22 @@
+@import './tokens.css'; /* design token – sinh từ design/tokens.json bằng: npm run tokens */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: rgb(var(--color-canvas));
+  font-family: var(--primitive-font-sans);
+}
+
+@keyframes slideIn {
+  from { transform: translateX(40px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
