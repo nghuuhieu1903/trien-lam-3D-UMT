@@ -54,6 +54,7 @@ export const meta = {
 export function build(THREE, ctx) {
   // ctx.palette: bảng màu UMT (dùng thay cho mã màu tự chọn khi có thể)
   // ctx.toon(color): hàm tạo vật liệu hoạt hình, LUÔN dùng hàm này cho vật liệu
+  // ctx.createCanvas(w, h): tạo canvas để vẽ texture (thay cho document.createElement('canvas'))
   const group = new THREE.Group();
   const colliders = [];   // vật cản để người xem không đi xuyên: { x, z, w, d } hình chữ nhật, toạ độ trong phòng
   // ... dựng sàn, 4 tường (chừa lỗ cửa đúng meta.doors), trần (tuỳ chọn), đồ nội thất ...
@@ -77,6 +78,7 @@ export function build(THREE, ctx) {
 6) Phong cách: low-poly, góc cạnh rõ, dùng ctx.toon(color) cho mọi vật liệu, không dùng texture tải từ
    internet. Có thể vẽ texture đơn giản bằng canvas (kệ sách, sàn gỗ, chữ trên biển). Giữ đúng đặc điểm nhận
    diện trong ảnh (màu tường, vật liệu nổi bật, đồ nội thất chính, biển tên) nhưng đơn giản hoá.
+   Tạo canvas bằng ctx.createCanvas(w, h), KHÔNG dùng document.createElement('canvas') hay bất kỳ document.* nào.
 
 7) Màu: ưu tiên ctx.palette:
    ctx.palette = { navy: '#1E376C', red: '#ED1B30', cyan: '#53C8E9', ink: '#1D2456', gray: '#59595B',

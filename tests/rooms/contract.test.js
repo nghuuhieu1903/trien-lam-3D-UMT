@@ -1,0 +1,281 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import {
+  LIMITS,
+  doorLocal,
+  frameLocal,
+  pointLocal,
+  wallSegments,
+  validateMeta,
+  validateBuild,
+  checkWalkability,
+  countTriangles,
+} from '../../lib/rooms/contract.js';
+import { createRoomCtx } from '../../lib/rooms/ctx.js';
+import { placeholderMeta, buildPlaceholder } from '../../lib/rooms/placeholder.js';
+import * as sample from '../../public/rooms/_sample.js';
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const segLen = ([ax, az, bx, bz]) => Math.hypot(bx - ax, bz - az);
+const room10x8 = (doors) => ({
+  id: 't',
+  name: 't',
+  size: { w: 10, d: 8, h: 3.2 },
+  doors,
+  frames: [],
+  spawn: { x: 0, z: 2, facing: 'N' },
+});
+
+describe('LIMITS', () => {
+  it('has the agreed values', () => {
+    expect(LIMITS).toEqual({
+      minRoomSize: 7,
+      minDoorWidth: 1.8,
+      minDoorHeight: 2.6,
+      minWalkway: 1.5,
+      maxTriangles: 40000,
+      maxMeshes: 150,
+    });
+  });
+});
+
+describe('validateMeta', () => {
+  it('accepts the sample room', () => {
+    const { errors } = validateMeta(sample.meta, { expectedId: '_sample' });
+    expect(errors).toEqual([]);
+  });
+  it('rejects a room narrower than 7 m', () => {
+    const m = clone(sample.meta);
+    m.size.w = 6;
+    const { errors } = validateMeta(m);
+    expect(errors.some((e) => e.includes('6') && e.includes('7'))).toBe(true);
+  });
+  it('rejects a door narrower than 1.8 m', () => {
+    const m = clone(sample.meta);
+    m.doors[0].width = 1.2;
+    const { errors } = validateMeta(m);
+    expect(errors.some((e) => e.includes('1.2') && e.includes('1.8'))).toBe(true);
+  });
+  it('rejects an id that differs from the file name', () => {
+    const { errors } = validateMeta(sample.meta, { expectedId: 'other' });
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.join(' ')).toContain('other');
+  });
+  it('requires doors to be an array', () => {
+    const m = clone(sample.meta);
+    delete m.doors;
+    expect(validateMeta(m).errors.length).toBeGreaterThan(0);
+  });
+  it('rejects a frame overlapping a door', () => {
+    const m = clone(sample.meta);
+    m.frames.push({ id: 'fx', wall: 'S', offset: 0, y: 1.7, w: 1.6, h: 1.1 });
+    expect(validateMeta(m).errors.some((e) => e.includes('fx') && e.includes('main'))).toBe(true);
+  });
+  it('rejects duplicate frame ids', () => {
+    const m = clone(sample.meta);
+    m.frames.push({ ...m.frames[0] });
+    expect(validateMeta(m).errors.some((e) => e.includes(m.frames[0].id))).toBe(true);
+  });
+  it('shell skips minimum size but requires walkable and elevators', () => {
+    const shell = { id: 'shell-1', name: 'Tầng 1', size: { w: 4, d: 4, h: 3 }, doors: [], frames: [] };
+    const bad = validateMeta(shell, { isShell: true }).errors;
+    expect(bad.some((e) => e.includes('walkable'))).toBe(true);
+    expect(bad.some((e) => e.includes('elevators'))).toBe(true);
+    expect(bad.some((e) => e.includes('tối thiểu 7'))).toBe(false);
+    const ok = validateMeta(
+      { ...shell, walkable: [[0, 0], [10, 0], [10, 10]], elevators: [] },
+      { isShell: true },
+    );
+    expect(ok.errors).toEqual([]);
+  });
+  it('validates info points', () => {
+    const m = clone(sample.meta);
+    m.points = [{ id: 'p1', title: 'Bàn', desc: 'Mô tả', x: 0, z: 0 }];
+    expect(validateMeta(m).errors).toEqual([]);
+    m.points.push({ id: 'p2', desc: 'x', x: 99, z: 0 });
+    const errs = validateMeta(m).errors;
+    expect(errs.some((e) => e.includes('p2'))).toBe(true);
+  });
+});
+
+describe('doorLocal', () => {
+  it('S door, offset 1, room 10×8', () => {
+    const d = doorLocal(room10x8([]), { id: 'm', wall: 'S', offset: 1, width: 2 });
+    expect(d).toMatchObject({ x: -1, z: 4, nx: 0, nz: 1, width: 2 });
+  });
+  it('N / E / W conventions', () => {
+    const m = room10x8([]);
+    expect(doorLocal(m, { wall: 'N', offset: 1, width: 2 })).toMatchObject({ x: 1, z: -4, nx: 0, nz: -1 });
+    expect(doorLocal(m, { wall: 'E', offset: 1, width: 2 })).toMatchObject({ x: 5, z: 1, nx: 1, nz: 0 });
+    expect(doorLocal(m, { wall: 'W', offset: 1, width: 2 })).toMatchObject({ x: -5, z: -1, nx: -1, nz: 0 });
+  });
+});
+
+describe('frameLocal / pointLocal', () => {
+  it('wall frame sits on the inner face, facing into the room', () => {
+    const m = room10x8([]);
+    const f = frameLocal(m, { id: 'f1', wall: 'N', offset: -2, y: 1.7, w: 1.6, h: 1.1 });
+    expect(f.x).toBeCloseTo(-2);
+    expect(f.y).toBeCloseTo(1.7);
+    expect(f.z).toBeGreaterThan(-4);
+    expect(f.z).toBeLessThan(-3.6);
+    expect(f.rotY).toBeCloseTo(0);
+    const e = frameLocal(m, { id: 'f2', wall: 'E', offset: 0, y: 1.7, w: 1, h: 1 });
+    expect(e.x).toBeLessThan(5);
+    expect(e.rotY).toBeCloseTo(-Math.PI / 2);
+  });
+  it('standee uses its own x, z and rot', () => {
+    const f = frameLocal(room10x8([]), { id: 's', kind: 'standee', x: 1, z: 2, rot: 90, w: 0.8, h: 1.8 });
+    expect(f.x).toBe(1);
+    expect(f.z).toBe(2);
+    expect(f.rotY).toBeCloseTo(-Math.PI / 2);
+    expect(f.y).toBeGreaterThan(0.9);
+  });
+  it('point stands 1.2 m toward spawn by default', () => {
+    const m = room10x8([]);
+    m.spawn = { x: 0, z: 3 };
+    const p = pointLocal(m, { id: 'p', x: 0, z: -2 });
+    expect(p).toMatchObject({ x: 0, y: 1.6, z: -2 });
+    expect(p.standX).toBeCloseTo(0);
+    expect(p.standZ).toBeCloseTo(-0.8);
+    expect(pointLocal(m, { id: 'q', x: 1, z: 1, y: 2, standX: 3, standZ: 4 })).toMatchObject({
+      y: 2,
+      standX: 3,
+      standZ: 4,
+    });
+  });
+});
+
+describe('wallSegments', () => {
+  it('10×8 room with a 2 m S door in the middle → 5 segments, total 34 m', () => {
+    const m = room10x8([{ id: 'main', wall: 'S', offset: 0, width: 2, height: 2.6 }]);
+    const segs = wallSegments(m);
+    expect(segs).toHaveLength(5);
+    expect(segs.reduce((s, g) => s + segLen(g), 0)).toBeCloseTo(34);
+  });
+  it('closed doors leave the wall whole', () => {
+    const m = room10x8([{ id: 'main', wall: 'S', offset: 0, width: 2, height: 2.6 }]);
+    const segs = wallSegments(m, []);
+    expect(segs).toHaveLength(4);
+    expect(segs.reduce((s, g) => s + segLen(g), 0)).toBeCloseTo(36);
+  });
+});
+
+describe('countTriangles', () => {
+  it('counts indexed, non-indexed and instanced meshes', () => {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1))); // 12
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).toNonIndexed())); // 12
+    g.add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), undefined, 3)); // 36
+    expect(countTriangles(g)).toBe(60);
+  });
+});
+
+describe('createRoomCtx', () => {
+  it('exposes the Gemini palette, a cached toon material and a canvas factory', () => {
+    const ctx = createRoomCtx(THREE);
+    expect(ctx.palette).toEqual({
+      navy: '#1E376C',
+      red: '#ED1B30',
+      cyan: '#53C8E9',
+      ink: '#1D2456',
+      gray: '#59595B',
+      floor: '#F1EBE1',
+      wall: '#F7F3EC',
+      wood: '#D9A35E',
+      white: '#FFFFFF',
+    });
+    const a = ctx.toon('#ff0000');
+    expect(a).toBeInstanceOf(THREE.MeshToonMaterial);
+    expect(ctx.toon('#ff0000')).toBe(a);
+    expect(ctx.toon('#00ff00')).not.toBe(a);
+    const c = ctx.createCanvas(64, 32);
+    expect(c.width).toBe(64);
+    expect(c.height).toBe(32);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.font = 'bold 20px sans-serif';
+    g.fillRect(0, 0, 10, 10);
+    g.fillText('x', 0, 0);
+    expect(g.measureText('abc').width).toBe(0);
+    expect(() => new THREE.CanvasTexture(c)).not.toThrow();
+  });
+});
+
+describe('validateBuild', () => {
+  const ctx = createRoomCtx(THREE);
+  it('accepts the sample build', () => {
+    const r = sample.build(THREE, ctx);
+    const { errors } = validateBuild(sample.meta, r, THREE);
+    expect(errors).toEqual([]);
+  });
+  it('reports a missing frame mesh', () => {
+    const r = sample.build(THREE, ctx);
+    const mesh = r.group.getObjectByName('frame:f1');
+    mesh.parent.remove(mesh);
+    const { errors } = validateBuild(sample.meta, r, THREE);
+    expect(errors.some((e) => e.includes('frame:f1'))).toBe(true);
+  });
+  it('rejects a non-function update', () => {
+    const r = sample.build(THREE, ctx);
+    const { errors } = validateBuild(sample.meta, { ...r, update: 'x' }, THREE);
+    expect(errors.some((e) => e.includes('update'))).toBe(true);
+  });
+  it('rejects bad group and colliders', () => {
+    expect(validateBuild(sample.meta, { group: {}, colliders: [] }, THREE).errors.length).toBeGreaterThan(0);
+    const r = sample.build(THREE, ctx);
+    const bad = validateBuild(sample.meta, { ...r, colliders: [{ x: 0, z: 0, w: NaN, d: 1 }] }, THREE);
+    expect(bad.errors.length).toBeGreaterThan(0);
+  });
+  it('triangles over the limit is an error, many meshes only a warning', () => {
+    const r = sample.build(THREE, ctx);
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    for (let i = 0; i < 160; i++) r.group.add(new THREE.Mesh(geo));
+    const many = validateBuild(sample.meta, r, THREE);
+    expect(many.errors).toEqual([]);
+    expect(many.warnings.some((w) => w.includes('150'))).toBe(true);
+    r.group.add(new THREE.InstancedMesh(geo, undefined, 4000)); // 48 000 triangles
+    expect(validateBuild(sample.meta, r, THREE).errors.some((e) => e.includes('40'))).toBe(true);
+  });
+});
+
+describe('placeholder', () => {
+  it('placeholderMeta is valid and buildPlaceholder passes validateBuild', () => {
+    const meta = placeholderMeta('ghost-room', 'Phòng ma');
+    expect(meta).toMatchObject({ id: 'ghost-room', name: 'Phòng ma', size: { w: 10, d: 10, h: 3.2 } });
+    expect(meta.doors).toEqual([expect.objectContaining({ id: 'main', wall: 'S', width: 2 })]);
+    expect(meta.frames.map((f) => f.id)).toEqual(['f1', 'f2', 'f3', 'f4']);
+    expect(validateMeta(meta, { expectedId: 'ghost-room' }).errors).toEqual([]);
+    const r = buildPlaceholder(THREE, createRoomCtx(THREE), meta);
+    expect(validateBuild(meta, r, THREE).errors).toEqual([]);
+    expect(checkWalkability(meta, r.colliders).errors).toEqual([]);
+  });
+  it('name defaults to id', () => {
+    expect(placeholderMeta('abc').name).toBe('abc');
+  });
+});
+
+describe('checkWalkability', () => {
+  const ctx = createRoomCtx(THREE);
+  it('the sample room is walkable', () => {
+    const { colliders } = sample.build(THREE, ctx);
+    expect(checkWalkability(sample.meta, colliders).errors).toEqual([]);
+  });
+  it('a 9 × 1 m barrier across the middle blocks the far side', () => {
+    const { colliders } = sample.build(THREE, ctx);
+    const { errors } = checkWalkability(sample.meta, [...colliders, { x: 0, z: 0, w: 9, d: 1 }]);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.some((e) => e.includes('Không đi tới được'))).toBe(true);
+    expect(errors.some((e) => e.includes('khung f1'))).toBe(true);
+  });
+  it('checks info points and standees', () => {
+    const m = clone(sample.meta);
+    m.points = [{ id: 'p1', title: 't', desc: 'd', x: 0, z: -3, standX: 0, standZ: -2.5 }];
+    m.frames.push({ id: 's1', kind: 'standee', x: -3, z: -2.5, rot: 0, w: 0.8, h: 1.8 });
+    const { colliders } = sample.build(THREE, ctx);
+    expect(checkWalkability(m, colliders).errors).toEqual([]);
+    const blocked = checkWalkability(m, [...colliders, { x: 0, z: 0, w: 9, d: 1 }]).errors;
+    expect(blocked.some((e) => e.includes('điểm p1'))).toBe(true);
+    expect(blocked.some((e) => e.includes('standee s1'))).toBe(true);
+  });
+});
