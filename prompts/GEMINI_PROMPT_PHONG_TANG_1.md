@@ -62,7 +62,7 @@ export function build(THREE, ctx) {
 }
 
 3) Hệ toạ độ: đơn vị mét. Gốc (0,0,0) ở GIỮA sàn phòng. +X = Đông (phải), -Z = Bắc (trước), +Y = lên.
-   Tường 'N' nằm ở z = -D/2, 'S' ở z = +D/2, 'E' ở x = +W/2, 'W' ở x = -W/2. Tường dày 0.2 m.
+   Tường 'N' nằm ở z = -D/2, 'S' ở z = +D/2, 'E' ở x = +W/2, 'W' ở x = -W/2. Tường dày 0.2 m, tâm tường nằm đúng trên đường biên (mặt trong cách biên 0.1 m).
 
 4) Khung treo ảnh (meta.frames): CHỈ vẽ viền khung + một tấm phẳng màu xám nhạt ở trong, đặt áp sát mặt
    trong của tường, quay mặt vào giữa phòng. Đặt tên mesh tấm phẳng là 'frame:<id khung>' (ví dụ 'frame:f1')
@@ -79,6 +79,7 @@ export function build(THREE, ctx) {
    internet. Có thể vẽ texture đơn giản bằng canvas (kệ sách, sàn gỗ, chữ trên biển). Giữ đúng đặc điểm nhận
    diện trong ảnh (màu tường, vật liệu nổi bật, đồ nội thất chính, biển tên) nhưng đơn giản hoá.
    Tạo canvas bằng ctx.createCanvas(w, h), KHÔNG dùng document.createElement('canvas') hay bất kỳ document.* nào.
+   Không sửa vật liệu trả về từ ctx.toon(color). Cần texture hoặc kính thì dùng ctx.toon(color, { map }) hoặc ctx.toon(color, { transparent: true, opacity: 0.4 }).
 
 7) Màu: ưu tiên ctx.palette:
    ctx.palette = { navy: '#1E376C', red: '#ED1B30', cyan: '#53C8E9', ink: '#1D2456', gray: '#59595B',

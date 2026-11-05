@@ -26,7 +26,7 @@ export function build(THREE, ctx) {
   const group = new THREE.Group();
   const colliders = [];
   const { w, d, h } = meta.size;
-  const T = 0.2; // tường dày 0.2 m, dựng vào phía trong đường bao phòng
+  const T = 0.2; // tường dày 0.2 m, tâm tường nằm đúng trên đường biên (mặt trong cách biên 0.1 m)
 
   const box = (sx, sy, sz, x, y, z, mat, parent = group) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
@@ -43,12 +43,13 @@ export function build(THREE, ctx) {
   // Sàn
   box(w, 0.1, d, 0, -0.05, 0, ctx.toon(ctx.palette.floor));
 
-  // 4 tường, chừa lỗ cửa theo meta.doors (tường E/W nằm giữa mặt trong của N/S)
+  // 4 tường, chừa lỗ cửa theo meta.doors. N/S dài thêm nửa bề dày mỗi đầu để kín góc,
+  // E/W nằm giữa mặt trong của N/S.
   const wallMat = ctx.toon(ctx.palette.wall);
   for (const wall of ['N', 'E', 'S', 'W']) {
     const half = (alongX(wall) ? w : d) / 2;
-    const lo = alongX(wall) ? -half : -half + T;
-    const hi = alongX(wall) ? half : half - T;
+    const lo = alongX(wall) ? -half - T / 2 : -half + T / 2;
+    const hi = alongX(wall) ? half + T / 2 : half - T / 2;
     const holes = meta.doors
       .filter((dr) => dr.wall === wall)
       .map((dr) => [dr.offset - dr.width / 2, dr.offset + dr.width / 2, dr.height])
@@ -62,25 +63,25 @@ export function build(THREE, ctx) {
     }
     if (hi > cur) pieces.push([cur, hi, 0, h]);
     for (const [a, b, y0, y1] of pieces) {
-      const [x, z] = wallPoint(wall, (a + b) / 2, T / 2);
+      const [x, z] = wallPoint(wall, (a + b) / 2, 0);
       const len = b - a;
       box(alongX(wall) ? len : T, y1 - y0, alongX(wall) ? T : len, x, (y0 + y1) / 2, z, wallMat);
     }
   }
   // Chân tường màu navy
   const skirt = ctx.toon(ctx.palette.navy);
-  box(w, 0.12, 0.02, 0, 0.06, -d / 2 + T + 0.01, skirt);
-  box(0.02, 0.12, d - 2 * T, -w / 2 + T + 0.01, 0.06, 0, skirt);
+  box(w - T, 0.12, 0.02, 0, 0.06, -d / 2 + T / 2 + 0.01, skirt);
+  box(0.02, 0.12, d - T, -w / 2 + T / 2 + 0.01, 0.06, 0, skirt);
 
   // Khung ảnh: viền navy + tấm phẳng xám nhạt tên 'frame:<id>'
   const border = ctx.toon(ctx.palette.navy);
   const blank = ctx.toon('#DADADA');
   for (const f of meta.frames) {
-    const [x, z] = wallPoint(f.wall, f.offset, T + 0.05);
+    const [x, z] = wallPoint(f.wall, f.offset, T / 2 + 0.02); // ngay trước mặt trong tường
     const holder = new THREE.Group();
     holder.position.set(x, f.y, z);
     holder.rotation.y = facing[f.wall];
-    box(f.w + 0.1, f.h + 0.1, 0.04, 0, 0, -0.03, border, holder);
+    box(f.w + 0.1, f.h + 0.1, 0.014, 0, 0, -0.009, border, holder); // viền áp tường, sau tấm phẳng
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h), blank);
     plane.name = `frame:${f.id}`;
     holder.add(plane);
@@ -126,9 +127,9 @@ export function build(THREE, ctx) {
   g.fillText('PHÒNG MẪU', 256, 64);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const signMat = new THREE.MeshToonMaterial({ map: tex, gradientMap: ctx.toon(ctx.palette.white).gradientMap });
+  const signMat = ctx.toon(ctx.palette.white, { map: tex }); // có tuỳ chọn → vật liệu riêng, không dùng chung
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.5), signMat);
-  sign.position.set(0, 2.9, d / 2 - T - 0.02);
+  sign.position.set(0, 2.9, d / 2 - T / 2 - 0.02);
   sign.rotation.y = Math.PI;
   group.add(sign);
 

@@ -114,14 +114,14 @@ describe('doorLocal', () => {
 describe('frameLocal / pointLocal', () => {
   it('wall frame sits on the inner face, facing into the room', () => {
     const m = room10x8([]);
+    // walls are centred on the outline: inner face 0.1 m in, frame 0.02 m in front of it
     const f = frameLocal(m, { id: 'f1', wall: 'N', offset: -2, y: 1.7, w: 1.6, h: 1.1 });
     expect(f.x).toBeCloseTo(-2);
     expect(f.y).toBeCloseTo(1.7);
-    expect(f.z).toBeGreaterThan(-4);
-    expect(f.z).toBeLessThan(-3.6);
+    expect(f.z).toBeCloseTo(-3.88);
     expect(f.rotY).toBeCloseTo(0);
     const e = frameLocal(m, { id: 'f2', wall: 'E', offset: 0, y: 1.7, w: 1, h: 1 });
-    expect(e.x).toBeLessThan(5);
+    expect(e.x).toBeCloseTo(4.88);
     expect(e.rotY).toBeCloseTo(-Math.PI / 2);
   });
   it('standee uses its own x, z and rot', () => {
@@ -200,6 +200,45 @@ describe('createRoomCtx', () => {
     expect(g.measureText('abc').width).toBe(0);
     expect(() => new THREE.CanvasTexture(c)).not.toThrow();
   });
+  it('toon(color, opts) returns a fresh, uncached material that cannot leak into the shared one', () => {
+    const ctx = createRoomCtx(THREE);
+    const shared = ctx.toon('#ffffff');
+    const glass = ctx.toon('#ffffff', { opacity: 0.4, transparent: true });
+    expect(glass).toBeInstanceOf(THREE.MeshToonMaterial);
+    expect(glass).not.toBe(shared);
+    expect(glass.transparent).toBe(true);
+    expect(glass.opacity).toBeCloseTo(0.4);
+    expect(glass.gradientMap).toBe(shared.gradientMap);
+    glass.opacity = 0.1;
+    glass.map = new THREE.Texture();
+    expect(ctx.toon('#ffffff')).toBe(shared);
+    expect(shared.transparent).toBe(false);
+    expect(shared.opacity).toBe(1);
+    expect(shared.map).toBeNull();
+    expect(ctx.toon('#ffffff', { transparent: true })).not.toBe(ctx.toon('#ffffff', { transparent: true }));
+  });
+  it('toon cache is keyed by the actual colour', () => {
+    const ctx = createRoomCtx(THREE);
+    expect(ctx.toon(new THREE.Color('#ff0000'))).not.toBe(ctx.toon(new THREE.Color('#00ff00')));
+    expect(ctx.toon('#ff0000')).toBe(ctx.toon(0xff0000));
+    expect(ctx.toon('#FF0000')).toBe(ctx.toon(new THREE.Color('#ff0000')));
+  });
+});
+
+describe('walls are centred on the outline', () => {
+  const ctx = createRoomCtx(THREE);
+  const extent = (group) => new THREE.Box3().setFromObject(group);
+  it('sample room walls stick out 0.1 m past the outline', () => {
+    const b = extent(sample.build(THREE, ctx).group);
+    expect(b.max.x).toBeCloseTo(sample.meta.size.w / 2 + 0.1);
+    expect(b.min.z).toBeCloseTo(-sample.meta.size.d / 2 - 0.1);
+  });
+  it('placeholder walls stick out 0.1 m past the outline', () => {
+    const meta = placeholderMeta('p');
+    const b = extent(buildPlaceholder(THREE, ctx, meta).group);
+    expect(b.max.x).toBeCloseTo(meta.size.w / 2 + 0.1);
+    expect(b.min.z).toBeCloseTo(-meta.size.d / 2 - 0.1);
+  });
 });
 
 describe('validateBuild', () => {
@@ -257,9 +296,25 @@ describe('placeholder', () => {
 
 describe('checkWalkability', () => {
   const ctx = createRoomCtx(THREE);
-  it('the sample room is walkable', () => {
+  it('the sample room is walkable, with no narrow aisles', () => {
     const { colliders } = sample.build(THREE, ctx);
-    expect(checkWalkability(sample.meta, colliders).errors).toEqual([]);
+    const r = checkWalkability(sample.meta, colliders);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
+  });
+  it('an aisle 1.0 m wide is walkable but warned as narrower than 1.5 m', () => {
+    const m = room10x8([{ id: 'main', wall: 'S', offset: 0, width: 2, height: 2.6 }]);
+    m.frames = [{ id: 'f1', wall: 'N', offset: 0, y: 1.7, w: 1.6, h: 1.1 }];
+    // barrier across the room with a 1.0 m gap from x = -0.375 to 0.625
+    const colliders = [
+      { x: (-5 - 0.375) / 2, z: 0, w: 5 - 0.375, d: 1 },
+      { x: (5 + 0.625) / 2, z: 0, w: 5 - 0.625, d: 1 },
+    ];
+    const r = checkWalkability(m, colliders);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toContain('hẹp hơn 1.5 m');
+    expect(r.warnings[0]).toContain('khung f1');
   });
   it('a 9 × 1 m barrier across the middle blocks the far side', () => {
     const { colliders } = sample.build(THREE, ctx);
