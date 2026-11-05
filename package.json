@@ -6,7 +6,10 @@
     "dev": "next dev -p 3011",
     "build": "next build",
     "start": "next start -p 3011",
-    "tokens": "node design/generate-tokens.cjs --config design/tokens.json -o app/tokens.css"
+    "tokens": "node design/generate-tokens.cjs --config design/tokens.json -o app/tokens.css",
+    "test": "vitest run",
+    "test:contract": "vitest run tests/contract",
+    "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "gsap": "^3.12.5",
@@ -19,6 +22,8 @@
   "devDependencies": {
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
-    "tailwindcss": "^3.4.17"
+    "puppeteer-core": "^23.11.1",
+    "tailwindcss": "^3.4.17",
+    "vitest": "^2.1.9"
   }
 }
