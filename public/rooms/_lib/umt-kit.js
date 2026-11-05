@@ -1,0 +1,578 @@
+// Bộ hàm dùng chung cho các phòng tách từ bản HTML của Gemini (umt_3d_virtual_campus_tour…html).
+// Không import gì và không dùng biến toàn cục: three.js đến qua tham số THREE, tiện ích phòng qua ctx
+// (ctx.toon, ctx.palette, ctx.createCanvas). Tên `g` luôn là CanvasRenderingContext2D.
+//
+// Quy ước toạ độ giống lib/rooms/contract.js: gốc ở giữa sàn, +X Đông, -Z Bắc; tường dày 0.2 m,
+// tâm tường nằm trên đường biên; offset dọc tường dương = sang phải khi đứng trong phòng nhìn vào tường.
+
+export const WALL_T = 0.2;
+const FRAME_INSET = 0.02;
+const EPS = 1e-6;
+const WALL_IDS = ['N', 'E', 'S', 'W'];
+
+// ------------------------------------------------------------------ hình học tường
+
+export function wallLength(meta, wall) {
+  return wall === 'N' || wall === 'S' ? meta.size.w : meta.size.d;
+}
+
+// s: vị trí dọc tường (quy ước offset), t: khoảng cách vào trong tính từ đường biên.
+export function wallPoint(meta, wall, s, t = 0) {
+  const { w, d } = meta.size;
+  switch (wall) {
+    case 'N': return [s, -d / 2 + t];
+    case 'E': return [w / 2 - t, s];
+    case 'S': return [-s, d / 2 - t];
+    case 'W': return [-w / 2 + t, -s];
+    default: throw new Error(`Tường không hợp lệ: ${wall}`);
+  }
+}
+
+// rotation.y quay mặt phẳng hướng +Z thành hướng vào trong phòng từ tường này
+export const FACING_ROT = { N: 0, E: -Math.PI / 2, S: Math.PI, W: Math.PI / 2 };
+
+const alongX = (wall) => wall === 'N' || wall === 'S';
+
+// Các đoạn tường liền [a, b] (toạ độ offset) sau khi khoét mọi cửa – cùng ý nghĩa với
+// wallIntervals(meta, wall) trong lib/rooms/contract.js (mảnh phòng không import được từ /lib).
+export function wallIntervals(meta, wall) {
+  const half = wallLength(meta, wall) / 2;
+  const holes = (meta.doors || [])
+    .filter((dr) => dr.wall === wall)
+    .map((dr) => [(dr.offset || 0) - dr.width / 2, (dr.offset || 0) + dr.width / 2])
+    .sort((p, q) => p[0] - q[0]);
+  const out = [];
+  let cur = -half;
+  for (const [a, b] of holes) {
+    if (a > cur + EPS) out.push([cur, Math.min(a, half)]);
+    cur = Math.max(cur, b);
+  }
+  if (half > cur + EPS) out.push([cur, half]);
+  return out;
+}
+
+// Mảnh tường cần dựng: các đoạn liền cao hết phòng (y0 = 0) theo thứ tự N, E, S, W rồi lanh tô trên mỗi cửa.
+export function wallPieces(meta) {
+  const h = meta.size.h;
+  const pieces = [];
+  for (const wall of WALL_IDS) {
+    for (const [a, b] of wallIntervals(meta, wall)) pieces.push({ wall, a, b, y0: 0, y1: h });
+  }
+  for (const dr of meta.doors || []) {
+    if (h - dr.height > EPS) {
+      const off = dr.offset || 0;
+      pieces.push({ wall: dr.wall, a: off - dr.width / 2, b: off + dr.width / 2, y0: dr.height, y1: h, door: dr.id });
+    }
+  }
+  return pieces;
+}
+
+// Dựng 4 tường đặt giữa đường biên, chừa lỗ cửa. Tường trong glassWalls dùng kính trong + nẹp khung.
+// Trả về { group, pieces } – mỗi mảnh có mesh gắn userData.wallPiece.
+export function buildWalls(THREE, ctx, meta, opts = {}) {
+  const {
+    color = ctx.palette.wall,
+    glassWalls = [],
+    glassColor = '#CFE8F5',
+    glassOpacity = 0.28,
+    mullionColor = '#475569',
+    mullionStep = 2.4,
+  } = opts;
+  const { w, d, h } = meta.size;
+  const T = WALL_T;
+  const group = new THREE.Group();
+  group.name = 'walls';
+  const solidMat = ctx.toon(color);
+  const glassMat = glassWalls.length
+    ? ctx.toon(glassColor, { transparent: true, opacity: glassOpacity, depthWrite: false })
+    : null;
+  const pieces = wallPieces(meta);
+  const trim = parts(THREE);
+
+  for (const p of pieces) {
+    const half = wallLength(meta, p.wall) / 2;
+    // N/S dài thêm nửa bề dày ở hai đầu để kín góc; E/W nằm gọn giữa mặt trong của N/S.
+    let a = p.a;
+    let b = p.b;
+    if (alongX(p.wall)) {
+      if (a <= -half + EPS) a -= T / 2;
+      if (b >= half - EPS) b += T / 2;
+    } else {
+      if (a <= -half + EPS) a += T / 2;
+      if (b >= half - EPS) b -= T / 2;
+    }
+    const len = b - a;
+    if (len <= EPS) continue;
+    const isGlass = glassWalls.includes(p.wall);
+    const [x, z] = wallPoint(meta, p.wall, (a + b) / 2, 0);
+    const sy = p.y1 - p.y0;
+    const thick = isGlass ? 0.06 : T;
+    const geo = alongX(p.wall) ? new THREE.BoxGeometry(len, sy, thick) : new THREE.BoxGeometry(thick, sy, len);
+    const mesh = new THREE.Mesh(geo, isGlass ? glassMat : solidMat);
+    mesh.position.set(x, (p.y0 + p.y1) / 2, z);
+    mesh.userData.wallPiece = { wall: p.wall, a: p.a, b: p.b, y0: p.y0, y1: p.y1 };
+    group.add(mesh);
+
+    if (isGlass) {
+      // nẹp dưới, nẹp trên và các đố đứng
+      const rail = (yc, hh) => {
+        const g = alongX(p.wall) ? [len, hh, T] : [T, hh, len];
+        trim.box(g[0], g[1], g[2], mullionColor, { pos: [x, yc, z] });
+      };
+      if (p.y0 === 0) rail(0.06, 0.12);
+      rail(p.y1 - 0.06, 0.12);
+      const n = Math.max(1, Math.round(len / mullionStep));
+      for (let i = 0; i <= n; i++) {
+        const s = a + (len * i) / n;
+        const [mx, mz] = wallPoint(meta, p.wall, s, 0);
+        trim.box(alongX(p.wall) ? 0.08 : T, sy, alongX(p.wall) ? T : 0.08, mullionColor, {
+          pos: [mx, (p.y0 + p.y1) / 2, mz],
+        });
+      }
+    }
+  }
+  if (!trim.empty) group.add(trim.mesh(ctx, { outline: false }));
+  return { group, pieces };
+}
+
+// Khung treo ảnh: viền + tấm phẳng tên 'frame:<id>' áp sát mặt trong tường (giống frameLocal).
+export function buildFrames(THREE, ctx, meta, opts = {}) {
+  const { border = ctx.palette.navy, blank = '#DADADA' } = opts;
+  const group = new THREE.Group();
+  group.name = 'frames';
+  const borderMat = ctx.toon(border);
+  const blankMat = ctx.toon(blank);
+  for (const f of meta.frames || []) {
+    if ((f.kind || 'wall') !== 'wall') continue;
+    const [x, z] = wallPoint(meta, f.wall, f.offset || 0, WALL_T / 2 + FRAME_INSET);
+    const holder = new THREE.Group();
+    holder.position.set(x, f.y, z);
+    holder.rotation.y = FACING_ROT[f.wall];
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(f.w + 0.1, f.h + 0.1, 0.014), borderMat);
+    rim.position.z = -0.009;
+    holder.add(rim);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h), blankMat);
+    plane.name = `frame:${f.id}`;
+    holder.add(plane);
+    group.add(holder);
+  }
+  return group;
+}
+
+// Collider cho vật xoay quanh trục Y một góc rotY (radian, như object.rotation.y).
+// Khuôn dùng rot theo độ, chiều kim đồng hồ nhìn từ trên → rot = -rotY·180/π.
+export function rotCollider(x, z, w, d, rotY = 0) {
+  const c = { x, z, w, d };
+  if (rotY) c.rot = (-rotY * 180) / Math.PI;
+  return c;
+}
+
+// Vật cản cho khối tròn (trụ, cột) bán kính r: hình chữ thập 2 hộp phủ kín hình tròn,
+// đỡ chắn lối hơn một hộp vuông 2r × 2r.
+export function circleColliders(x, z, r) {
+  const a = r * Math.SQRT1_2;
+  return [
+    { x, z, w: 2 * r, d: 2 * a },
+    { x, z, w: 2 * a, d: 2 * r },
+  ];
+}
+
+// ------------------------------------------------------------------ vật liệu & viền hoạt hình
+
+const lineMats = new WeakMap(); // ctx -> Map(key -> LineBasicMaterial)
+const vcMats = new WeakMap(); // ctx -> MeshToonMaterial (vertexColors)
+
+function lineMaterial(THREE, ctx, color, opacity) {
+  let m = lineMats.get(ctx);
+  if (!m) lineMats.set(ctx, (m = new Map()));
+  const key = `${new THREE.Color(color).getHexString()}:${opacity}`;
+  let mat = m.get(key);
+  if (!mat) {
+    mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+    m.set(key, mat);
+  }
+  return mat;
+}
+
+// Viền hoạt hình (thay addCartoonEdge của bản gốc, không còn mảng cartoonOutlines toàn cục).
+export function addOutline(THREE, ctx, mesh, color = 0x1e293b, opacity = 0.42) {
+  if (!mesh || !mesh.geometry) return mesh;
+  const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 25), lineMaterial(THREE, ctx, color, opacity));
+  line.userData.outline = true;
+  mesh.add(line);
+  return mesh;
+}
+
+// Vật liệu toon dùng màu theo đỉnh (cho khối gộp) – một bản cho mỗi ctx.
+export function vertexColorMaterial(THREE, ctx) {
+  let m = vcMats.get(ctx);
+  if (!m) {
+    m = ctx.toon('#ffffff', { vertexColors: true });
+    vcMats.set(ctx, m);
+  }
+  return m;
+}
+
+function surfaceMaterial(ctx, color, opts) {
+  if (opts.map || opts.transparent) {
+    const o = {};
+    if (opts.map) o.map = opts.map;
+    if (opts.transparent) {
+      o.transparent = true;
+      o.opacity = opts.opacity !== undefined ? opts.opacity : 0.5;
+      o.depthWrite = false;
+    }
+    return ctx.toon(color, o);
+  }
+  return ctx.toon(color);
+}
+
+// createStylizedBox: hộp có viền hoạt hình. opts: map, transparent, opacity, outline (mặc định true),
+// outlineColor, outlineOpacity.
+export function box(THREE, ctx, w, h, d, color, opts = {}) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), surfaceMaterial(ctx, color, opts));
+  if (opts.outline !== false) addOutline(THREE, ctx, mesh, opts.outlineColor || 0x1e293b, opts.outlineOpacity || 0.38);
+  return mesh;
+}
+export const createStylizedBox = box;
+
+// ------------------------------------------------------------------ gộp khối (giảm số mesh)
+
+// Gom nhiều hình (box, trụ, cầu…) mỗi hình một màu thành MỘT mesh màu theo đỉnh.
+//   const p = kit.parts(THREE); p.box(1, 2, 1, 0xff0000, { pos: [0, 1, 0] }); group.add(p.mesh(ctx));
+// push(matrix)/pop() đặt khung toạ độ cha (như một THREE.Group) cho các hình thêm sau.
+export function parts(THREE) {
+  const list = [];
+  const stack = [new THREE.Matrix4()];
+  const tmpColor = new THREE.Color();
+  const api = {
+    get empty() {
+      return list.length === 0;
+    },
+    get count() {
+      return list.length;
+    },
+    push(matrix) {
+      stack.push(stack[stack.length - 1].clone().multiply(matrix));
+      return api;
+    },
+    pushTRS(pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
+      return api.push(trs(THREE, pos, rot, scale));
+    },
+    pop() {
+      if (stack.length > 1) stack.pop();
+      return api;
+    },
+    add(geo, color, { pos, rot, scale } = {}) {
+      const m = stack[stack.length - 1].clone().multiply(trs(THREE, pos, rot, scale));
+      tmpColor.set(color);
+      list.push({ geo, m, r: tmpColor.r, g: tmpColor.g, b: tmpColor.b });
+      return api;
+    },
+    box(w, h, d, color, o) {
+      return api.add(new THREE.BoxGeometry(w, h, d), color, o);
+    },
+    cyl(rt, rb, h, seg, color, o) {
+      return api.add(new THREE.CylinderGeometry(rt, rb, h, seg), color, o);
+    },
+    sphere(r, ws, hs, color, o) {
+      return api.add(new THREE.SphereGeometry(r, ws, hs), color, o);
+    },
+    geometry() {
+      return mergeColored(THREE, list);
+    },
+    // opts: outline (mặc định true), outlineColor, outlineOpacity, map (texture dùng chung uv của từng hình)
+    mesh(ctx, opts = {}) {
+      const mat = opts.map ? ctx.toon('#ffffff', { map: opts.map, vertexColors: true }) : vertexColorMaterial(THREE, ctx);
+      const mesh = new THREE.Mesh(api.geometry(), mat);
+      if (opts.outline !== false) addOutline(THREE, ctx, mesh, opts.outlineColor || 0x1e293b, opts.outlineOpacity || 0.38);
+      return mesh;
+    },
+  };
+  return api;
+}
+
+function trs(THREE, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
+  const s = typeof scale === 'number' ? [scale, scale, scale] : scale;
+  return new THREE.Matrix4().compose(
+    new THREE.Vector3(pos[0], pos[1], pos[2]),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(rot[0], rot[1], rot[2])),
+    new THREE.Vector3(s[0], s[1], s[2]),
+  );
+}
+
+function mergeColored(THREE, list) {
+  let vCount = 0;
+  let iCount = 0;
+  const prepared = list.map(({ geo, m, r, g, b }) => {
+    const gg = geo.clone();
+    gg.applyMatrix4(m);
+    geo.dispose();
+    const n = gg.attributes.position.count;
+    const idx = gg.index ? gg.index.array : Array.from({ length: n }, (_, i) => i);
+    vCount += n;
+    iCount += idx.length;
+    return { gg, idx, r, g, b };
+  });
+  const pos = new Float32Array(vCount * 3);
+  const nor = new Float32Array(vCount * 3);
+  const uv = new Float32Array(vCount * 2);
+  const col = new Float32Array(vCount * 3);
+  const index = vCount > 65535 ? new Uint32Array(iCount) : new Uint16Array(iCount);
+  let vo = 0;
+  let io = 0;
+  for (const { gg, idx, r, g, b } of prepared) {
+    const n = gg.attributes.position.count;
+    pos.set(gg.attributes.position.array, vo * 3);
+    if (gg.attributes.normal) nor.set(gg.attributes.normal.array, vo * 3);
+    if (gg.attributes.uv) uv.set(gg.attributes.uv.array, vo * 2);
+    for (let i = 0; i < n; i++) {
+      col[(vo + i) * 3] = r;
+      col[(vo + i) * 3 + 1] = g;
+      col[(vo + i) * 3 + 2] = b;
+    }
+    for (let i = 0; i < idx.length; i++) index[io + i] = idx[i] + vo;
+    vo += n;
+    io += idx.length;
+    gg.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  out.computeBoundingSphere();
+  return out;
+}
+
+// ------------------------------------------------------------------ canvas & texture
+
+// Bọc canvas thành texture đúng chuẩn màu three 0.170.
+export function canvasTexture(THREE, canvas, repeat) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeat[0], repeat[1]);
+  }
+  return tex;
+}
+
+// Hình chữ nhật bo góc vẽ bằng quadraticCurveTo (tránh lỗi roundRect trên vài trình duyệt).
+export function drawRoundedRect(g, x, y, w, h, r, fillStyle, strokeStyle, lineWidth = 2) {
+  const radius = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + radius, y);
+  g.lineTo(x + w - radius, y);
+  g.quadraticCurveTo(x + w, y, x + w, y + radius);
+  g.lineTo(x + w, y + h - radius);
+  g.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  g.lineTo(x + radius, y + h);
+  g.quadraticCurveTo(x, y + h, x, y + h - radius);
+  g.lineTo(x, y + radius);
+  g.quadraticCurveTo(x, y, x + radius, y);
+  g.closePath();
+  if (fillStyle) {
+    g.fillStyle = fillStyle;
+    g.fill();
+  }
+  if (strokeStyle) {
+    g.strokeStyle = strokeStyle;
+    g.lineWidth = lineWidth;
+    g.stroke();
+  }
+}
+
+// Logo UMT (GUIDE LOGO 2022): chữ U-M-T + hai mũi tên đỏ / cyan. palette = ctx.palette.
+export function drawOfficialUMTLogo(g, palette, centerX, centerY, width, onDarkNavy = true) {
+  g.save();
+  const scale = width / 230;
+  g.translate(centerX - width / 2, centerY - (80 * scale) / 2);
+  g.scale(scale, scale);
+  g.fillStyle = onDarkNavy ? '#FFFFFF' : palette.navy;
+
+  // U
+  g.beginPath();
+  g.moveTo(12, 18);
+  g.lineTo(26, 18);
+  g.lineTo(26, 48);
+  g.bezierCurveTo(26, 57, 31, 61.5, 39.5, 61.5);
+  g.bezierCurveTo(48, 61.5, 53, 57, 53, 48);
+  g.lineTo(53, 18);
+  g.lineTo(67, 18);
+  g.lineTo(67, 48.5);
+  g.bezierCurveTo(67, 64.5, 56, 74, 39.5, 74);
+  g.bezierCurveTo(23, 74, 12, 64.5, 12, 48.5);
+  g.closePath();
+  g.fill();
+
+  // M
+  g.beginPath();
+  g.moveTo(82, 18);
+  g.lineTo(97.5, 18);
+  g.lineTo(113.5, 53);
+  g.lineTo(129.5, 18);
+  g.lineTo(145, 18);
+  g.lineTo(145, 73);
+  g.lineTo(131.5, 73);
+  g.lineTo(131.5, 40.5);
+  g.lineTo(117, 72);
+  g.lineTo(110, 72);
+  g.lineTo(95.5, 40.5);
+  g.lineTo(95.5, 73);
+  g.lineTo(82, 73);
+  g.closePath();
+  g.fill();
+
+  // T
+  g.beginPath();
+  g.moveTo(156, 18);
+  g.lineTo(202, 18);
+  g.lineTo(202, 30);
+  g.lineTo(186, 30);
+  g.lineTo(186, 73);
+  g.lineTo(172, 73);
+  g.lineTo(172, 30);
+  g.lineTo(156, 30);
+  g.closePath();
+  g.fill();
+
+  // mũi tên đỏ dưới trái
+  g.fillStyle = palette.red;
+  g.fillRect(196, 29, 17, 5.5);
+  g.fillRect(207.5, 29, 5.5, 17);
+  g.fillRect(196, 36.5, 9.5, 5);
+  g.fillRect(200.5, 36.5, 5, 9.5);
+
+  // mũi tên cyan trên phải
+  g.fillStyle = palette.cyan;
+  g.fillRect(213, 12, 5.5, 17);
+  g.fillRect(213, 23.5, 17, 5.5);
+  g.fillRect(220.5, 12, 5, 9.5);
+  g.fillRect(220.5, 16.5, 9.5, 5);
+
+  g.restore();
+}
+
+// Tấm lưới miệng gió sọc ngang.
+export function createLinearGrilleTexture(THREE, ctx) {
+  const canvas = ctx.createCanvas(256, 64);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#f8fafc';
+  g.fillRect(0, 0, 256, 64);
+  g.strokeStyle = '#cbd5e1';
+  g.lineWidth = 4;
+  g.strokeRect(2, 2, 252, 60);
+  g.fillStyle = '#334155';
+  for (let y = 12; y <= 48; y += 9) g.fillRect(12, y, 232, 4);
+  return canvasTexture(THREE, canvas);
+}
+
+// Biển tên bo góc: chữ trắng trên nền màu (chữ đậm nếu nền trắng).
+export function createDoorSignTexture(THREE, ctx, title, subtitle = '', bgHex = '#0284c7') {
+  const canvas = ctx.createCanvas(512, 192);
+  const g = canvas.getContext('2d');
+  drawRoundedRect(g, 4, 4, 504, 184, 18, bgHex, '#e0f2fe', 4);
+  g.fillStyle = String(bgHex).toLowerCase() === '#ffffff' ? '#0f172a' : '#ffffff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '900 44px "Plus Jakarta Sans", sans-serif';
+  g.fillText(title, 256, subtitle ? 76 : 96);
+  if (subtitle) {
+    g.font = '700 26px "Plus Jakarta Sans", sans-serif';
+    g.fillStyle = '#bae6fd';
+    g.fillText(subtitle, 256, 134);
+  }
+  return canvasTexture(THREE, canvas);
+}
+
+// ------------------------------------------------------------------ đồ vật dùng chung
+
+// Chậu cây xanh: chậu + đất (1 mesh gộp) và 14 lá (1 InstancedMesh). Cao ≈ 1.4·scale m.
+export function createLushPottedPlant(THREE, ctx, scale = 1.0) {
+  const group = new THREE.Group();
+  const pot = parts(THREE)
+    .cyl(0.28 * scale, 0.2 * scale, 0.52 * scale, 16, 0xf8fafc, { pos: [0, 0.26 * scale, 0] })
+    .cyl(0.26 * scale, 0.26 * scale, 0.04 * scale, 14, 0x451a03, { pos: [0, 0.51 * scale, 0] })
+    .mesh(ctx, { outlineColor: 0x94a3b8, outlineOpacity: 0.35 });
+  group.add(pot);
+
+  const leafColors = [0x15803d, 0x16a34a, 0x22c55e, 0x166534];
+  const leaves = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.26 * scale, 0.18 * scale, 0.22 * scale),
+    ctx.toon('#ffffff'),
+    14,
+  );
+  const color = new THREE.Color();
+  for (let i = 0; i < 14; i++) {
+    const angle = (i / 14) * Math.PI * 2;
+    const rad = (0.08 + (i % 3) * 0.08) * scale;
+    leaves.setMatrixAt(
+      i,
+      trs(THREE, [Math.cos(angle) * rad, (0.65 + (i % 5) * 0.16) * scale, Math.sin(angle) * rad], [(i % 3) * 0.2, angle, (i % 2) * 0.25]),
+    );
+    leaves.setColorAt(i, color.set(leafColors[i % leafColors.length]));
+  }
+  leaves.instanceMatrix.needsUpdate = true;
+  if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
+  group.add(leaves);
+  return group;
+}
+
+// Người hoạt hình. Trả về group cao ≈ 1.6 m, mặt hướng +Z, userData.headGroup/leftArm/rightArm
+// để update() xoay. opts: shirtColor, pantsColor, hairColor, collarColor, longHair, glasses,
+// leftArmRot, rightArmRot, merge (true → gộp cả người thành 1 mesh, không còn tay/đầu cử động).
+export function createCartoonPersonNPC(THREE, ctx, opts = {}) {
+  const npc = new THREE.Group();
+  const shirt = opts.shirtColor !== undefined ? opts.shirtColor : 0x0d47a1;
+  const pants = opts.pantsColor !== undefined ? opts.pantsColor : 0x1e293b;
+  const hairC = opts.hairColor !== undefined ? opts.hairColor : 0x0f172a;
+  const skin = 0xfde68a;
+
+  const body = parts(THREE);
+  body.box(0.14, 0.68, 0.15, pants, { pos: [-0.1, 0.34, 0] });
+  body.box(0.14, 0.68, 0.15, pants, { pos: [0.1, 0.34, 0] });
+  body.box(0.38, 0.54, 0.22, shirt, { pos: [0, 0.95, 0] });
+  if (opts.collarColor !== undefined) body.box(0.24, 0.07, 0.24, opts.collarColor, { pos: [0, 1.21, 0] });
+
+  const addHead = (p) => {
+    p.sphere(0.16, 12, 10, skin);
+    p.box(0.33, opts.longHair ? 0.3 : 0.14, 0.32, hairC, { pos: [0, opts.longHair ? 0.02 : 0.11, -0.02] });
+    if (opts.glasses) p.box(0.22, 0.05, 0.04, 0x0f172a, { pos: [0, 0.02, 0.15] });
+    return p;
+  };
+
+  if (opts.merge) {
+    body.pushTRS([0, 1.42, 0]);
+    addHead(body);
+    body.pop();
+    body.box(0.11, 0.46, 0.11, shirt, { pos: [-0.26, 0.96, 0], rot: opts.leftArmRot });
+    body.box(0.11, 0.46, 0.11, shirt, { pos: [0.26, 0.96, 0], rot: opts.rightArmRot });
+    npc.add(body.mesh(ctx));
+    return npc;
+  }
+
+  npc.add(body.mesh(ctx));
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.42, 0);
+  headGroup.add(addHead(parts(THREE)).mesh(ctx, { outlineColor: 0x78350f, outlineOpacity: 0.25 }));
+  npc.add(headGroup);
+  npc.userData.headGroup = headGroup;
+
+  const armGeo = new THREE.BoxGeometry(0.11, 0.46, 0.11);
+  const armMat = ctx.toon(shirt);
+  const leftArm = new THREE.Mesh(armGeo, armMat);
+  leftArm.position.set(-0.26, 0.96, 0);
+  if (opts.leftArmRot) leftArm.rotation.set(...opts.leftArmRot);
+  const rightArm = new THREE.Mesh(armGeo, armMat);
+  rightArm.position.set(0.26, 0.96, 0);
+  if (opts.rightArmRot) rightArm.rotation.set(...opts.rightArmRot);
+  addOutline(THREE, ctx, leftArm, 0x1e293b, 0.38);
+  addOutline(THREE, ctx, rightArm, 0x1e293b, 0.38);
+  npc.add(leftArm, rightArm);
+  npc.userData.leftArm = leftArm;
+  npc.userData.rightArm = rightArm;
+  return npc;
+}
