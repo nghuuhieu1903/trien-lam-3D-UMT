@@ -1,0 +1,145 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-11-05-umt-tour-da-tang.md
+
+Spec: docs/superpowers/specs/2026-11-05-umt-tour-da-tang-design.md (mục 10 thay thế phần mâu thuẫn phía trên)
+Branch: feat/tour-da-tang · MERGE_BASE: 12b461d (snapshot trên main)
+
+## Pre-flight scan
+
+| Cặp / Task | Sản xuất ↔ Tiêu thụ | Kết quả |
+|---|---|---|
+| T1 → T2,T5,T6,T13,T16 | rect.js: toWorld, rectCorners, rectEdges, rectsOverlap, rectGap, pointInPolygon, polygonContainsRect | khớp tên/kiểu |
+| T2 → T3, T3A, T6 | wallSegments(meta, openDoorIds=all), placeholderMeta, checkWalkability, points, update | khớp |
+| T2 → T3A | build trong Node test cần canvas cho texture (kit dùng document.createElement) | XUNG ĐỘT → R4 |
+| T3 → T3A | loadPiece với import tương đối `./_lib/umt-kit.js` | ổn (trình duyệt + file URL) |
+| T3A ↔ T9 | T3A Step 4 yêu cầu mở room-preview, nhưng preview làm ở T9 | XUNG ĐỘT thứ tự → R6 |
+| T4 → T7, T16 | vị trí phòng trong layout seed dựa vào khung tầng chưa tồn tại lúc T4 | XUNG ĐỘT → R5 |
+| T4 → T14, T15 | site.floors 1,2,3,9; status open/soon (bỏ pano) | khớp |
+| T5 → T6, T13 | validateFloor({walkable, shellObstacles, rooms:[{id,meta,x,z,rot}], connections}) | khớp |
+| T6 → T7, T8, T15 | segments, frames, points, updaters, anchors (đã nhân shellScale), elevators | khớp |
+| T7 → T8, T12, T15 | khung `s1`…, anchors entrance/hall/elevator | khớp |
+| T10 → T11–T14, T17 | API 7.2 + /api/session, /api/password, GET /api/layout/draft; /api/rooms bỏ file `_*` | khớp; `_lib/` là thư mục → cũng bỏ |
+| T13 ↔ T14 | cùng bản nháp {site, layout} | khớp |
+| T1 (tự thân) | vitest.config exclude tests/contract **và** script test:contract chạy tests/contract → bị exclude chặn | XUNG ĐỘT → R3 |
+| T1 Step 1 | git init + snapshot commit | controller đã làm → R1 |
+| T2..T17 (tự thân) | test ↔ code ↔ file tạo/sửa | không thấy mâu thuẫn khác |
+
+## Rulings (pre-flight)
+
+- R1 Ruling: Controller đã `git init`, commit snapshot `12b461d` trên `main` và tạo nhánh `feat/tour-da-tang`; implementer Task 1 bỏ phần git init/snapshot, chỉ làm phần còn lại và commit — vì cần git trước khi chạy script SDD — sai thì: không mất gì (lịch sử vẫn đúng).
+- R2 Ruling: Làm trên nhánh `feat/tour-da-tang` ngay trong thư mục dự án, không tạo git worktree — vì node_modules, ảnh pano (28 MB) và GLB nằm sẵn tại chỗ, worktree phải cài lại và người đặt hàng đang mở dự án trong VS Code — sai thì: các sửa tay của người đặt hàng trong lúc chạy có thể lẫn vào commit (kiểm `git status` trước mỗi task).
+- R3 Ruling: `vitest.config.mjs` KHÔNG exclude `tests/contract`; test hợp đồng tự bỏ qua bằng `describe.skipIf(!process.env.API_BASE)` (đã có ở T10) — vì exclude trong config chặn luôn `vitest run tests/contract` — sai thì: không đáng kể.
+- R4 Ruling: `createRoomCtx(THREE)` (T2) cung cấp thêm `ctx.createCanvas(w, h)`: trình duyệt dùng `document.createElement('canvas')`, Node (test) trả canvas giả có `getContext('2d')` là đối tượng no-op; `_sample.js`, `umt-kit.js`, các phòng tách (T3A) và khung tầng phải dùng `ctx.createCanvas`, không gọi `document` trực tiếp. T2 cập nhật thêm 1 dòng trong `prompts/GEMINI_PROMPT_PHONG_TANG_1.md` (mục 6) hướng dẫn dùng `ctx.createCanvas` — vì test Node phải dựng được phòng có texture canvas — sai thì: phòng Gemini dùng `document` vẫn chạy trong trình duyệt, chỉ không test được trong Node.
+- R5 Ruling: Vị trí phòng trong `storage-seed/data/layout.json` ở T4 là tạm; T7 sở hữu việc chỉnh vị trí tầng 1, T16 chỉnh tầng 3 và 9, sao cho test của chính task đó (validateFloor không OUTSIDE/OVERLAP) qua — vì khung tầng chưa tồn tại lúc T4 — sai thì: phải chỉnh lại seed, không ảnh hưởng dữ liệu admin.
+- R6 Ruling: T3A không mở room-preview (chưa có); T9 thêm vào kịch bản smoke `preview` việc mở `?id=atrium` và `?id=onehub` (phòng tách từ HTML) kiểm "0 lỗi" — vì preview chỉ có từ T9 — sai thì: lỗi hiển thị của phòng tách được phát hiện muộn hơn một chút.
+
+## Progress
+Task 1: dispatched (BASE 12b461d, implementer sonnet)
+Task 1: implementer DONE b308772; review dispatched (sonnet)
+Task 1: ⚠️ checked by controller — package-lock rewrite: `npm ls` shows next/three/react/gsap at expected versions; test evidence in report accepted.
+Task 1: minor (deferred): no concave-polygon test for polygonContainsRect crossing branch
+Task 1: minor (deferred): no rotated rectGap / corner-touch test
+Task 1: minor (deferred): rectCorners(b) recomputed inside rectGap loop
+Task 1: minor (deferred): zero/negative w,d unguarded (callers validate)
+Task 1: Ruling: polygonContainsRect boundary instability (rect flush on polygon edge → arbitrary) is load-bearing for Task 5 OUTSIDE check (rooms flush against walls) — carry to Task 5 dispatch: Task 5 implementer makes on-edge points count as inside (EPS 1e-6) with a test — cost if wrong: flush rooms flagged OUTSIDE randomly.
+Task 1: complete (commits 12b461d..b308772, review clean)
+Task 2: dispatched (BASE b308772, implementer opus)
+Task 2: implementer DONE_WITH_CONCERNS 83b20d6
+Task 2: Ruling: checkWalkability requires every target reachable from EVERY door (stricter than "at least one") — accepted: a room fully connected from each door matches the "đi lại thoải mái" anti-goal — cost if wrong: extracted rooms (3A) need more careful door/furniture placement.
+Task 2: Ruling: wall frames need meta.size, shells have none — carry to Task 7: extend frameLocal so a frame with explicit numeric x,z (and optional rot,y) is used as-is for any kind (shell frames use this form) — cost if wrong: shell lobby frames can't be placed.
+Task 2: note: ids restricted to [A-Za-z0-9_-]; walls drawn inward from outline (inner face 0.2 m), frames 0.25 m in, collision wallSegments on outline — carry to 3A/8.
+Task 2: review → Needs fixes (Important: shared toon cache mutable; plan-mandated: minWalkway 1.5 never enforced)
+Task 2: Ruling: minWalkway — checkWalkability keeps hard errors at radius 0.42 and adds a warnings-only second pass at radius LIMITS.minWalkway/2 (0.75) returning `warnings` ("Lối đi tới <x> <id> hẹp hơn 1.5 m") — spec says lối đi ≥1.5 m but extracted Gemini rooms would all fail as hard errors — cost if wrong: narrow aisles only warned, not blocked.
+Task 2: Ruling: wall convention = walls CENTERED on the outline (as the prompt text reads: "Tường 'N' nằm ở z = −D/2 … dày 0.2 m"); frames inset to just in front of the inner face (0.1 + 0.02 m); _sample and placeholder rebuilt centered — matches what Gemini will write and makes wallSegments (on outline) agree with visual walls at jambs — cost if wrong: frames 0.1 m off on rooms that build walls inward.
+Task 2: Ruling: include Minor 1 (toon cache key via THREE.Color hex) in fix round — same function as the Important fix, wrong colours otherwise.
+Task 2: minor (deferred): untested messages "(từ cửa …)" and "Cửa <id> bị chắn ngay lối vào"
+Task 2: minor (deferred): standee test does not model standee collider
+Task 2: minor (deferred): wallPoint/FACING_ROT duplicated in placeholder.js, pointSegDist duplicated from rect.js
+Task 2: minor (deferred): validateBuild duck-typed group w/o traverse throws; checkWalkability assumes validateMeta passed; zero doors → no errors; NaN door width in wallIntervals
+Task 2: minor (deferred): invalid size cascades "khung tường cần meta.size"; placeholder sign fallback may overlap; spawn tolerance 0.3 m
+Task 2: fix round 1/5 (4 addressed, 0 open; commits 83b20d6..23059e3)
+Task 2: minor (deferred): validateMeta keeps doors/frames WALL_T from wall ends (slightly strict with centred walls)
+Task 2: complete (commits b308772..23059e3, review clean)
+Task 3: dispatched (BASE 23059e3, implementer sonnet)
+Task 3: implementer DONE 0473958; review dispatched (sonnet)
+Task 3: ⚠️ webpackIgnore under Next.js unverified in tests — controller: verified later by Task 7/9 smoke (browser loads /rooms/*.js)
+Task 3: minor (deferred): buildPlaceholder not wrapped in try/catch; pid undefined when no id; warnings array by reference
+Task 3: complete (commits 23059e3..0473958, review clean)
+Task 3A: Ruling: split into 3 sequential dispatches (3A-1 kit + atrium, lobby1, onehub · 3A-2 admissions, coffee1, library · 3A-3 libhall, winlab, imac, studio, auditorium), each with its own review — source is ~6000 lines of Gemini code, one context cannot hold all 11 rooms — cost if wrong: 3× review overhead.
+Task 3A: part 1 dispatched (BASE 0473958, implementer opus; scope kit + atrium, lobby1, onehub)
+Task 3A: part 1 implementer DONE_WITH_CONCERNS 316c623 (atrium warning narrow path to atr-coffee-link; onehub needs rotation to connect lobby1.hub(S) ↔ onehub.main(E) — fine, editor rotates)
+Task 3A: Ruling: texture helpers needed by more than one room move into umt-kit.js in parts 2/3 (no copy-paste between room files) — DRY across 11 rooms — cost if wrong: none.
+Task 3A: part 1 review → Needs fixes (Important: lobby1 core collider 2.6 square vs r 1.45 cylinder)
+Task 3A: Ruling: fold part-1 minors 1,2,3,5 into fix round (floating hub-door handles/bows, easel leg through glass, buildWalls test compares endpoints, `??` for outlineOpacity) and minor 4: atrium atr-coffee-link standZ → about −2.5 to clear the 1.5 m warning — cheap, same files, kit test protects 8 later rooms; anti-goal "phòng chật" — cost if wrong: standPos 0.7 m off the source.
+Task 3A: part 1 fix round 1/5 (6 addressed, 0 open; commits 316c623..42a074b)
+Task 3A: part 1 complete (commits 0473958..42a074b, review clean)
+Task 3A: part 2 dispatched (BASE 42a074b, implementer opus; admissions, coffee1, library)
+User instruction (05/11): STOP after Task 3A complete (parts 2 and 3 reviewed); resume Task 4 next day on request.
+Task 3A: part 2 implementer interrupted by API rate limit (05/11) with uncommitted work (admissions, coffee1, library; extracted tests 40/40 on 09/11); resumed same agent on 09/11 after user said 'làm tiếp'.
+Task 3A: part 2 implementer DONE_WITH_CONCERNS e0c7b93 (88/88); review dispatched (opus)
+Task 3A: part 2 ⚠️ rendering unverified — controller: Task 9 smoke/preview covers
+Task 3A: part 2 minor (deferred): coffee1 f5 hidden partly by standee at x=4.85; f4 straddles fluted/grey boundary; admissions door plant closes a dead strip; adm-bear-tree stand 4.4 m from tree — check in Task 9 preview
+Task 3A: part 2 complete (commits 42a074b..e0c7b93, review clean)
+Task 3A: part 3 dispatched (BASE e0c7b93, implementer opus; libhall, winlab, imac, studio, auditorium)
+Task 3A: part 3 implementer DONE 6d8c434 (118/118); review dispatched (opus)
+Task 3A: part 3 ⚠️ rendering unverified — controller: Task 9 smoke/preview covers
+Task 3A: Ruling: lh-sailboat-shelves desc "#002D74"→"#1E376C" accepted as the one exception to verbatim point text — brief's colour rule forbids the string and the sail is rendered in palette navy — cost if wrong: one hex in a description differs from Gemini's text.
+Task 3A: part 3 minor (deferred): libhall study desk top no legs; winlab chair box pierces desk 0.13 m; libhall ceiling could use kit.createCeiling; `add` closure repeated across 9 rooms; auditorium stage solid (flat-floor contract); some point texts describe things the source never built (libhall 4 chairs, auditorium 8 rows/booth, studio octabox)
+Task 3A: part 3 complete (commits e0c7b93..6d8c434, review clean)
+Task 3A: complete (commits 0473958..6d8c434)
+User said "làm tiếp" (09/11) → continue from Task 4 per plan.
+Task 4: dispatched (BASE 6d8c434, implementer sonnet)
+Task 4: implementer DONE 8a69bd0 (131/131); review dispatched (sonnet)
+Task 4: review → Needs fixes (Important: __proto__ keys in copy loops; lone surrogate after truncation)
+Task 4: ⚠️ seed JSON import under Next build — controller: verified when Task 7 builds and smokes the app
+Task 4: minor (deferred): wrapRot redundant %; duplicate floor/room ids not deduped; startFloor not checked; no non-seed idempotence test
+Task 4: fix round 1/5 (2 addressed, 0 open; commits 8a69bd0..f4e430c)
+Task 4: minor (deferred): no direct test of 2000-char achievement truncation
+Task 4: complete (commits 6d8c434..f4e430c, review clean)
+Task 5: dispatched (BASE f4e430c, implementer sonnet; carries Task 1 ruling on polygonContainsRect boundary)
+Task 5: implementer DONE d799139 (148/148); review dispatched (sonnet)
+Task 5: minor (deferred): door.width not validated in validMeta (NaN zone → false DOOR_BLOCKED); shellObstacles not validated; obstacle list rebuilt per room; corner-to-corner concave edge degenerate; "1.5" with dot in message; 'shell' dedupe key vs room id "shell"
+Task 5: complete (commits f4e430c..d799139, review clean)
+Task 6: Ruling: shell wall collision = edges of scaled meta.walkable (union polygon) plus shell colliders; no extra `segments` field — keeps contract small — cost if wrong: interior shell walls must be expressed as colliders.
+Task 6: Ruling: missingRooms = layout id with no piece, or placeholder whose first error starts "Không tải được" (import failed); other placeholders are "lỗi khuôn" for Task 13 — cost if wrong: label wording only.
+Task 6: dispatched (BASE d799139, implementer sonnet)
+Task 6: implementer DONE cff7196 (153/153); review dispatched (sonnet)
+Task 6: minor (deferred): no test for collider own rot / 45° room / placeholder walls in segments; collectFrames toWorldPos param redundant
+Task 6: complete (commits d799139..cff7196, review clean)
+Task 7: Ruling: Tuyển sinh (`admissions`, 14×12) is placed in the south annex EAST of the elevator and `sanh3` WEST of it, per "thang máy nằm bên trái phòng Tuyển sinh" read as plan-west — cost if wrong: admin drags rooms; elevator position is in shell.js.
+Task 7: dispatched (BASE cff7196, implementer opus; carries Task 2 ruling frameLocal explicit x,z; R5 seed positions; verifies ⚠️ webpackIgnore + seed JSON under Next build)
+Task 7: implementer DONE d6f11dc, 03aa9ab (160/160, smoke floor1 OK); ⚠️ webpackIgnore + seed JSON confirmed in browser; review dispatched (opus)
+Task 7: review → Approved by reviewer but 2 Important (pano_* refs in visitor text; camera above ceilings)
+Task 7: Ruling: strip internal "(pano_…/thumb_…)" references from all point tag/title/desc in public/rooms/*.js at the data level, enforced by a test — second accepted exception to verbatim point text; these are file names, not content — cost if wrong: none visible.
+Task 7: Ruling: dollhouse cutaway — one THREE.Plane (normal 0,-1,0) applied via material.clippingPlanes to every material inside assembly.group (renderer.localClippingEnabled), cutting at y=3.2 m while camera.y>3.2, disabled when the camera is lower (zoomed in under ceiling); sprites/player/sky/trees untouched — default third-person view needs ceilings gone, per-room ceiling tagging would touch 11 reviewed rooms — cost if wrong: decor above 3.2 m (top of atrium banners, oval ceiling) not visible in the default view.
+Task 7: Ruling: fold minor "E prompt measured from orb" into fix: measure from stand point (cf-curved-bar's prompt never appears otherwise).
+Task 7: minor (deferred): floorId change reuses saved coords → carry to Task 15; saved x/z not validated; validators r=0.42 vs game 0.60; pxPerMeter vs 40/shellScale; orb hits ignore occlusion; hit meshes still draw; label creation hitch; no retry button; no committed door-connectivity test; unused anchor-node branch
+Task 7: fix round 1 implementer interrupted by API rate limit; resuming same agent after user said 'tiếp tục'.
+Task 7: fix round 1/5 (3 addressed, 0 open; commits 03aa9ab..2e15e6b)
+Task 7: minor (deferred): clipped columns show open caps (flat disc) at 3.2 m; clipped geometry still casts shadows; labels very large with low camera close by; walking through doors only simulated
+Task 7: complete (commits cff7196..2e15e6b, review clean)
+Task 8: Ruling: the sample image with "<script>" title is NOT placed in storage-seed (seed ships to visitors); the smoke scenario `exhibit` injects it with Puppeteer request interception on /data/*.json and /uploads/* — plan said seed, which would publish a fake award — cost if wrong: none.
+Task 8: dispatched (BASE 2e15e6b, implementer sonnet)
+Task 8: implementer DONE_WITH_CONCERNS 6b71109 (187/187, smoke exhibit OK); review dispatched (sonnet)
+Task 8: review → Approved, 1 Important (E prompt offers frames through thin walls)
+Task 8: minor (deferred): failed level never retried in session; panel always uses -1600 URL; replaced shared materials not disposed by traverse teardown; plate.clippingPlanes overwritten per frame; nearFrame reads ref during render; frame click not in smoke
+Task 8: fix round 1/5 (1 addressed, 0 open; commits 6b71109..4e4b3ea)
+Task 8: minor (deferred): click-through-wall on frames; no rotated-room test for isInFront
+Task 8: complete (commits 2e15e6b..4e4b3ea, review clean)
+Task 9: dispatched (BASE 4e4b3ea, implementer sonnet; R6: smoke also opens ?id=atrium and ?id=onehub)
+Task 9: implementer DONE c9d2200 (190/190, smoke preview OK for all 11 rooms)
+Task 9: review → Approved, no Important
+Task 9: Ruling: controller-found visible defect (info-point labels near the camera cover the screen, seen in preview-winlab.png; also flagged minor in Task 7) goes through a fix round now, plus removing the smoke's mascot.glb 404 exclusion (file exists) — visitors would see it on every room — cost if wrong: small extra round.
+Task 9: minor (deferred): text-warning tone class unverified visually; buildReport exception reports placeholder line; forceContextLoss not called on remount
+User instruction: PAUSE after Task 10 is complete (reviewed). Do not start Task 11 until the user says so.
+Task 9: fix round 1/5 (2 addressed, 0 open; commits c9d2200..b036562)
+Task 9: complete (commits 4e4b3ea..b036562, review clean)
+Task 10: Ruling: login limiter key = x-real-ip ?? last x-forwarded-for entry ?? 'direct', plus a global cap of 20 failures per 15 min — route handlers have no socket IP and the first XFF entries are spoofable — cost if wrong: a brute-forcer can lock the admin out for 15 min.
+Task 10: Ruling: /uploads serves bytes with the content-type sniffed from the file (names stay -1600.webp/-512.webp) — plan accepts PNG/JPEG uploads but mandates .webp names — cost if wrong: none.
+Task 10: dispatched (BASE b036562, implementer opus)
+Task 10: implementer DONE_WITH_CONCERNS 663a390, 23462bc (230 pass, contract 39/39); review dispatched (opus)
+Task 10: minor (deferred, PRIORITY before deploy): room id / floor shell not constrained server-side (layout/draft route, schema.js) — a room id like ../uploads/x flows into import('/rooms/'+id+'.js'); require ^[A-Za-z0-9_-]+$ on PUT /api/layout/draft
+Task 10: minor (deferred, PRIORITY before Task 13 publish UI): publish not atomic across site + layout (write layout first, restore on failure); publish does not detect stale draft (optional revision → 409)
+Task 10: minor (deferred): upload title/credit no practical limit; auth.json default perms + auth backups keep old hashes (use 0600, skip backups); backup pruning before write and no busy-retry on rm; burst writes push backup timestamps into future; limiter spoofable without a proxy (ruled)
+Task 10: ⚠️ behaviour behind the real production proxy and Linux permissions unverified — controller: Task 17 / deploy
+Task 10: complete (commits b036562..23462bc, review clean)
+PAUSED per user instruction after Task 10 (project frozen ~1 month). Resume at Task 11. Do first: the two PRIORITY minors above (small fix dispatch + review), and carry to Task 15: floorId change reuses saved coords (Task 7 minor).
