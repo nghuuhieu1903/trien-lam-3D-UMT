@@ -1,0 +1,373 @@
+// Hợp đồng API: chạy với máy chủ thật. Bản PHP sau này phải qua đúng các test này.
+// API_BASE=http://localhost:3131 ADMIN_PASSWORD=test123 npm run test:contract
+import { describe, it, expect, beforeAll } from 'vitest';
+
+const BASE = process.env.API_BASE;
+const PASSWORD = process.env.ADMIN_PASSWORD;
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+const TITLE = 'Thành tích 🏆\n<script>';
+
+let cookie = '';
+
+async function call(path, { method = 'GET', body, form, auth = true, origin = BASE, headers = {} } = {}) {
+  const h = { ...headers };
+  if (auth && cookie) h.Cookie = cookie;
+  if (method !== 'GET' && origin) h.Origin = origin;
+  let payload;
+  if (form) payload = form;
+  else if (body !== undefined) {
+    h['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+  return fetch(BASE + path, { method, headers: h, body: payload, redirect: 'manual' });
+}
+
+const getJson = async (path, opts) => (await call(path, opts)).json();
+
+function cookieOf(res) {
+  const raw = res.headers.get('set-cookie');
+  return raw ? raw.split(';')[0] : '';
+}
+
+const login = (password) => call('/api/login', { method: 'POST', body: { password }, auth: false });
+
+function uploadForm({ large = PNG, small = PNG, title = 'ảnh', ...rest } = {}) {
+  const f = new FormData();
+  f.set('large', new Blob([large]), 'large.bin');
+  f.set('small', new Blob([small]), 'small.bin');
+  f.set('title', title);
+  for (const [k, v] of Object.entries(rest)) f.set(k, String(v));
+  return f;
+}
+
+const upload = (opts) => call('/api/upload', { method: 'POST', form: uploadForm(opts) });
+const images = () => getJson('/data/images.json');
+
+async function expectError(res, status) {
+  expect(res.status).toBe(status);
+  const j = await res.json();
+  expect(typeof j.error).toBe('string');
+  return j;
+}
+
+describe.skipIf(!BASE)('API admin', () => {
+  it('chưa đăng nhập: PUT /api/exhibits trả 401', async () => {
+    await expectError(await call('/api/exhibits', { method: 'PUT', body: { revision: 1, frames: {} }, auth: false }), 401);
+  });
+
+  it('chưa đăng nhập: các API admin khác đều 401', async () => {
+    const cases = [
+      ['/api/rooms', 'GET'],
+      ['/api/backups', 'GET'],
+      ['/api/layout/draft', 'GET'],
+      ['/api/layout/draft', 'PUT'],
+      ['/api/layout/publish', 'POST'],
+      ['/api/upload', 'POST'],
+      ['/api/images/abcdef012345', 'PUT'],
+      ['/api/images/abcdef012345', 'DELETE'],
+      ['/api/backups/site-20200101000000.json/restore', 'POST'],
+      ['/api/password', 'POST'],
+    ];
+    for (const [path, method] of cases) {
+      const res = await call(path, { method, auth: false, body: method === 'GET' || path === '/api/upload' ? undefined : {} });
+      expect([path, method, res.status]).toEqual([path, method, 401]);
+    }
+  });
+
+  it('chưa đăng nhập: GET /api/session trả loggedIn false', async () => {
+    expect(await getJson('/api/session', { auth: false })).toEqual({ loggedIn: false });
+  });
+
+  it('đăng nhập xong GET /api/session trả loggedIn true, cookie đúng thuộc tính', async () => {
+    const res = await login(PASSWORD);
+    expect(res.status).toBe(200);
+    const raw = res.headers.get('set-cookie');
+    expect(raw).toMatch(/^umt_admin=/);
+    expect(raw).toMatch(/HttpOnly/i);
+    expect(raw).toMatch(/SameSite=Lax/i);
+    expect(raw).toMatch(/Path=\//i);
+    expect(raw).toMatch(/Max-Age=28800/i);
+    expect(raw).not.toMatch(/Secure/i);
+    cookie = cookieOf(res);
+    expect(await getJson('/api/session')).toEqual({ loggedIn: true });
+  });
+
+  it('login qua https thì cookie có Secure', async () => {
+    // Dùng mật khẩu đúng nên không tính vào bộ giới hạn.
+    const res = await call('/api/login', { method: 'POST', body: { password: PASSWORD }, auth: false, headers: { 'X-Forwarded-Proto': 'https' } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie')).toMatch(/Secure/i);
+  });
+
+  it('thân JSON hỏng hoặc thiếu mật khẩu: 400', async () => {
+    const bad = await fetch(`${BASE}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' });
+    await expectError(bad, 400);
+    await expectError(await call('/api/login', { method: 'POST', body: {}, auth: false }), 400);
+  });
+
+  describe('Origin', () => {
+    const put = (origin, extra) =>
+      call('/api/exhibits', { method: 'PUT', body: { revision: 0, frames: {} }, origin, ...extra });
+
+    it('thiếu Origin: 403', async () => {
+      await expectError(await put(null), 403);
+    });
+    it('Origin khác Host: 403', async () => {
+      await expectError(await put('https://evil.example'), 403);
+    });
+    it('Origin rỗng hoặc "null": 403', async () => {
+      await expectError(await put('null'), 403);
+    });
+    it('GET chỉ cần cookie', async () => {
+      expect((await call('/api/rooms', { origin: null })).status).toBe(200);
+    });
+  });
+
+  describe('/data', () => {
+    it('phục vụ 4 tên công khai kèm Cache-Control', async () => {
+      for (const n of ['site', 'layout', 'exhibits', 'images']) {
+        const res = await call(`/data/${n}.json`, { auth: false });
+        expect(res.status).toBe(200);
+        expect(res.headers.get('cache-control')).toBe('public, max-age=60');
+        expect(res.headers.get('content-type')).toMatch(/json/);
+        expect(Number.isInteger((await res.json()).revision)).toBe(true);
+      }
+    });
+    it('tên khác trả 404', async () => {
+      for (const n of ['auth.json', 'layout.draft.json', 'backups', 'site', '..%2Fauth.json', '%2e%2e%2fauth.json', 'SITE.JSON']) {
+        expect([n, (await call(`/data/${n}`, { auth: false })).status]).toEqual([n, 404]);
+      }
+    });
+  });
+
+  describe('ảnh', () => {
+    let id;
+
+    it('upload PNG: tiêu đề giữ nguyên văn', async () => {
+      const res = await upload({ title: TITLE, caption: 'c', credit: 'cr', achievement: 'a', w: 1600, h: 900 });
+      expect(res.status).toBe(200);
+      ({ imageId: id } = await res.json());
+      expect(id).toMatch(/^[a-f0-9]{12}$/);
+      const item = (await images()).items[id];
+      expect(item.title).toBe(TITLE);
+      expect(item).toMatchObject({ caption: 'c', credit: 'cr', achievement: 'a', w: 1600, h: 900 });
+      expect(item.createdAt).not.toBe('');
+    });
+
+    it('/uploads phục vụ ảnh theo loại thật, cache lâu dài', async () => {
+      for (const size of [1600, 512]) {
+        const res = await call(`/uploads/${id}-${size}.webp`, { auth: false });
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('image/png');
+        expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+        expect(Buffer.from(await res.arrayBuffer()).equals(PNG)).toBe(true);
+      }
+    });
+
+    it('/uploads từ chối tên lạ', async () => {
+      for (const n of [`${id}-800.webp`, `${id}.webp`, '..%2Fdata%2Fauth.json', 'abcdefabcdef-512.webp']) {
+        expect([n, (await call(`/uploads/${n}`, { auth: false })).status]).toEqual([n, 404]);
+      }
+    });
+
+    it('upload file văn bản: 415, kho ảnh không đổi', async () => {
+      const before = await images();
+      await expectError(await upload({ large: Buffer.from('đây là văn bản, không phải ảnh') }), 415);
+      await expectError(await upload({ small: Buffer.from('đây là văn bản, không phải ảnh') }), 415);
+      expect(await images()).toEqual(before);
+    });
+
+    it('upload 11 MB: 413, kho ảnh không đổi', async () => {
+      const before = await images();
+      await expectError(await upload({ large: Buffer.concat([PNG, Buffer.alloc(11 * 1024 * 1024)]) }), 413);
+      expect(await images()).toEqual(before);
+    });
+
+    it('thiếu file: 400', async () => {
+      const f = new FormData();
+      f.set('title', 'x');
+      await expectError(await call('/api/upload', { method: 'POST', form: f }), 400);
+    });
+
+    it('caption quá dài bị cắt như normalizeImages', async () => {
+      const res = await upload({ caption: 'x'.repeat(400) });
+      const { imageId } = await res.json();
+      expect((await images()).items[imageId].caption).toHaveLength(300);
+    });
+
+    it('upload đồng thời không mất ảnh', async () => {
+      const results = await Promise.all(Array.from({ length: 8 }, (_, i) => upload({ title: `song-song-${i}` })));
+      const ids = await Promise.all(results.map(async (r) => (await r.json()).imageId));
+      const { items } = await images();
+      for (const i of ids) expect(items[i]).toBeDefined();
+    });
+
+    it('PUT /api/images/<id> sửa thông tin', async () => {
+      const res = await call(`/api/images/${id}`, { method: 'PUT', body: { title: 'mới 🏆', caption: 'y'.repeat(400) } });
+      expect(res.status).toBe(200);
+      const item = (await images()).items[id];
+      expect(item.title).toBe('mới 🏆');
+      expect(item.caption).toHaveLength(300);
+      expect(item.credit).toBe('cr');
+    });
+
+    it('PUT/DELETE id lạ: 404', async () => {
+      await expectError(await call('/api/images/abcdefabcdef', { method: 'PUT', body: { title: 'x' } }), 404);
+      await expectError(await call('/api/images/abcdefabcdef', { method: 'DELETE' }), 404);
+      await expectError(await call('/api/images/..%2Fsite', { method: 'DELETE' }), 404);
+    });
+
+    it('DELETE xoá mục và cả hai file', async () => {
+      expect((await call(`/api/images/${id}`, { method: 'DELETE' })).status).toBe(200);
+      expect((await images()).items[id]).toBeUndefined();
+      expect((await call(`/uploads/${id}-1600.webp`, { auth: false })).status).toBe(404);
+      expect((await call(`/uploads/${id}-512.webp`, { auth: false })).status).toBe(404);
+    });
+  });
+
+  describe('exhibits', () => {
+    const frames = { 'shell-1': { s1: { imageId: 'abc', focusX: 0.2, focusY: 0.8 } } };
+
+    it('PUT đúng revision thì lưu và tăng revision', async () => {
+      const { revision } = await getJson('/data/exhibits.json');
+      const res = await call('/api/exhibits', { method: 'PUT', body: { revision, frames } });
+      expect(res.status).toBe(200);
+      expect((await res.json()).revision).toBe(revision + 1);
+      const now = await getJson('/data/exhibits.json');
+      expect(now.frames).toEqual(frames);
+      expect(now.revision).toBe(revision + 1);
+    });
+
+    it('revision cũ: 409', async () => {
+      const { revision } = await getJson('/data/exhibits.json');
+      await expectError(await call('/api/exhibits', { method: 'PUT', body: { revision: revision - 1, frames: {} } }), 409);
+      expect((await getJson('/data/exhibits.json')).frames).toEqual(frames);
+    });
+
+    it('thiếu revision hoặc frames: 400', async () => {
+      const { revision } = await getJson('/data/exhibits.json');
+      await expectError(await call('/api/exhibits', { method: 'PUT', body: { frames: {} } }), 400);
+      await expectError(await call('/api/exhibits', { method: 'PUT', body: { revision } }), 400);
+    });
+  });
+
+  describe('bố cục', () => {
+    it('chưa có nháp: trả bản đã xuất bản, revision 0', async () => {
+      const draft = await getJson('/api/layout/draft');
+      expect(draft.revision).toBe(0);
+      expect(draft.layout.floors).toEqual((await getJson('/data/layout.json')).floors);
+      expect(draft.site.floors).toEqual((await getJson('/data/site.json')).floors);
+    });
+
+    it('chưa có nháp: publish trả 400', async () => {
+      await expectError(await call('/api/layout/publish', { method: 'POST' }), 400);
+    });
+
+    it('PUT nháp rồi publish: /data/layout.json đổi theo', async () => {
+      const draft = await getJson('/api/layout/draft');
+      draft.layout.floors['1'].shellScale = 2.5;
+      draft.site.startFloor = '1';
+      const res = await call('/api/layout/draft', { method: 'PUT', body: draft });
+      expect(res.status).toBe(200);
+      const { revision } = await res.json();
+      expect(revision).toBe(1);
+
+      expect((await getJson('/data/layout.json')).floors['1'].shellScale).not.toBe(2.5);
+      expect((await getJson('/api/layout/draft')).layout.floors['1'].shellScale).toBe(2.5);
+
+      const pub = await call('/api/layout/publish', { method: 'POST' });
+      expect(pub.status).toBe(200);
+      expect((await getJson('/data/layout.json')).floors['1'].shellScale).toBe(2.5);
+    });
+
+    it('PUT nháp revision cũ: 409', async () => {
+      const draft = await getJson('/api/layout/draft');
+      await expectError(await call('/api/layout/draft', { method: 'PUT', body: { ...draft, revision: draft.revision - 1 } }), 409);
+    });
+
+    it('PUT nháp thiếu site hoặc layout: 400', async () => {
+      const draft = await getJson('/api/layout/draft');
+      await expectError(await call('/api/layout/draft', { method: 'PUT', body: { revision: draft.revision, site: draft.site } }), 400);
+      await expectError(await call('/api/layout/draft', { method: 'PUT', body: { revision: draft.revision, layout: draft.layout } }), 400);
+    });
+  });
+
+  it('GET /api/rooms liệt kê phòng và khung tầng, bỏ _lib và _sample', async () => {
+    const { rooms, shells } = await getJson('/api/rooms');
+    expect(rooms).toContainEqual({ id: 'coffee1', file: 'coffee1.js' });
+    expect(rooms.some((r) => r.id.startsWith('_'))).toBe(false);
+    expect(shells).toContain('1');
+  });
+
+  describe('sao lưu', () => {
+    it('liệt kê, không có auth', async () => {
+      const { backups } = await getJson('/api/backups');
+      expect(backups.length).toBeGreaterThan(0);
+      expect(backups.some((b) => b.file.startsWith('auth'))).toBe(false);
+      const { backups: only } = await getJson('/api/backups?name=exhibits');
+      expect(only.length).toBeGreaterThan(0);
+      expect(only.every((b) => b.name === 'exhibits')).toBe(true);
+    });
+
+    it('tên lạ: 400, không có file: 404', async () => {
+      for (const n of ['..%2F..%2Fauth.json', '..%5Cauth.json', 'auth-20260101000000.json', 'site.json']) {
+        await expectError(await call(`/api/backups/${n}/restore`, { method: 'POST' }), 400);
+      }
+      await expectError(await call('/api/backups/site-20200101000000.json/restore', { method: 'POST' }), 404);
+    });
+
+    it('khôi phục đưa nội dung cũ về và tăng revision', async () => {
+      const before = await getJson('/data/exhibits.json');
+      const { backups } = await getJson('/api/backups?name=exhibits');
+      const res = await call(`/api/backups/${backups[0].file}/restore`, { method: 'POST' });
+      expect(res.status).toBe(200);
+      const now = await getJson('/data/exhibits.json');
+      expect(now.frames).toEqual({});
+      expect(now.revision).toBe(before.revision + 1);
+    });
+  });
+
+  describe('đổi mật khẩu', () => {
+    const NEW_PASSWORD = 'mat-khau-moi-123';
+
+    it('sai mật khẩu hiện tại: 403; mới quá ngắn: 400', async () => {
+      await expectError(await call('/api/password', { method: 'POST', body: { current: 'sai', next: NEW_PASSWORD } }), 403);
+      await expectError(await call('/api/password', { method: 'POST', body: { current: PASSWORD, next: 'ngan' } }), 400);
+    });
+
+    it('đổi xong: phiên cũ mất hiệu lực, cookie mới dùng được, đăng nhập bằng mật khẩu mới', async () => {
+      const old = cookie;
+      const res = await call('/api/password', { method: 'POST', body: { current: PASSWORD, next: NEW_PASSWORD } });
+      expect(res.status).toBe(200);
+      cookie = cookieOf(res);
+      expect(cookie).not.toBe(old);
+      expect(await getJson('/api/session')).toEqual({ loggedIn: true });
+      expect(await getJson('/api/session', { auth: false, headers: { Cookie: old } })).toEqual({ loggedIn: false });
+      const again = await login(NEW_PASSWORD);
+      expect(again.status).toBe(200);
+    });
+  });
+
+  it('đăng xuất: xoá cookie, Origin lạ thì 403', async () => {
+    await expectError(await call('/api/logout', { method: 'POST', origin: 'https://evil.example' }), 403);
+    const res = await call('/api/logout', { method: 'POST' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie')).toMatch(/^umt_admin=;.*Max-Age=0/i);
+  });
+
+  // Phải để cuối: test này khoá địa chỉ đang chạy test.
+  it('sai mật khẩu 5 lần: lần thứ 6 nhận 429 kèm retryAfterMs', async () => {
+    for (let i = 0; i < 5; i++) await expectError(await login('sai-mat-khau'), 401);
+    const j = await expectError(await login('sai-mat-khau'), 429);
+    expect(j.retryAfterMs).toBeGreaterThan(0);
+    expect(j.retryAfterMs).toBeLessThanOrEqual(15 * 60 * 1000);
+  });
+});
+
+beforeAll(() => {
+  if (BASE && !PASSWORD) throw new Error('Thiếu ADMIN_PASSWORD');
+});
