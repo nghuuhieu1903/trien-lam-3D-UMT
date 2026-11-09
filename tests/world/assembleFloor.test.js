@@ -39,6 +39,9 @@ describe('assembleFloor', () => {
     expect(f1.world.z).toBeCloseTo(wz, 4);
     expect(f1.world.y).toBeCloseTo(fl.y, 4);
     expect(f1.kind).toBe('wall');
+    expect(f1.w).toBe(sample.meta.frames[0].w);
+    expect(f1.h).toBe(sample.meta.frames[0].h);
+    expect(f1.w).toBeGreaterThan(0);
     const sp = sample.meta.spawn;
     const [sx, sz] = toWorld([sp.x, sp.z], pl);
     expect(r.roomSpawns._sample.x).toBeCloseTo(sx, 6);

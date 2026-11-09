@@ -1,6 +1,6 @@
 // Kiểm tra giao diện bằng Chrome thật (puppeteer-core). Dùng: node scripts/smoke.mjs <kịch bản>
 // Biến môi trường: BASE_URL (mặc định http://localhost:3011), CHROME_PATH.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 
@@ -64,6 +64,53 @@ const scenarios = {
     console.log(`phòng giữ chỗ: ${placeholders.length ? placeholders.join(' | ') : '(không)'}`);
     const others = placeholders.filter((l) => !l.includes('sanh3'));
     if (others.length) errors.push(`Phòng không nạp được: ${others.join(' | ')}`);
+  },
+
+  // Ảnh trưng bày: dữ liệu mẫu chỉ có trong trình duyệt kiểm tra (chặn request), không nằm trong storage-seed.
+  async exhibit(page, shot, errors) {
+    const title = 'Giải Nhất 🏆 <script>x</script>';
+    const achievement = 'Huy chương Vàng cấp quốc gia\nGiải thưởng Sáng tạo 2025';
+    const thumb = readFileSync(path.resolve('public/panos/coffee/thumb.jpg'));
+    await page.setRequestInterception(true);
+    page.on('request', (req) => {
+      const url = new URL(req.url());
+      const json = (body) => req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+      if (url.pathname === '/data/exhibits.json') return json({ revision: 1, frames: { 'shell-1': { s1: { imageId: 'demo', focusX: 0.5, focusY: 0.5 } } } });
+      if (url.pathname === '/data/images.json') {
+        return json({ revision: 1, items: { demo: { title, caption: 'Mô tả ngắn', credit: 'Ảnh: Phòng Truyền thông', achievement, w: 1600, h: 900, createdAt: '2026-01-01T00:00:00Z' } } });
+      }
+      if (url.pathname.startsWith('/uploads/')) return req.respond({ status: 200, contentType: 'image/jpeg', body: thumb });
+      return req.continue();
+    });
+    await page.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    const placed = await page.evaluate(() => window.__umtDebug?.standBeforeFrame('shell-1', 's1'));
+    if (!placed) { errors.push('Không đặt được người chơi trước khung s1'); return; }
+    await sleep(2500); // camera bám theo, ảnh 1600 tải xong
+    await shot('near-frame');
+    const scriptsBefore = await page.evaluate(() => document.querySelectorAll('script').length);
+    await page.keyboard.press('KeyE');
+    await sleep(800);
+    await shot('panel');
+    const res = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid=exhibit-panel]');
+      return el ? { text: el.innerText, scripts: document.querySelectorAll('script').length, xInPanel: !!el.querySelector('script') } : null;
+    });
+    if (!res) { errors.push('Nhấn E không mở bảng ảnh trưng bày'); return; }
+    console.log(`panel: ${JSON.stringify(res.text)}`);
+    if (!res.text.includes('<script>x</script>')) errors.push('Tiêu đề không hiện nguyên chuỗi <script>x</script>');
+    if (!res.text.includes('🏆')) errors.push('Mất emoji trong tiêu đề');
+    if (res.xInPanel || res.scripts !== scriptsBefore) errors.push(`Có thẻ script mới trong DOM (${scriptsBefore} -> ${res.scripts})`);
+    if (!/thành tích/i.test(res.text)) errors.push('Thiếu mục Thành tích');
+    if (!/Huy chương Vàng cấp quốc gia\nGiải thưởng Sáng tạo 2025/.test(res.text)) errors.push('Mất xuống dòng của thành tích');
+    const lines = await page.evaluate(() => {
+      const p = [...document.querySelectorAll('[data-testid=exhibit-panel] p')].find((x) => x.innerText.includes('Huy chương'));
+      return p ? Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight)) : 0;
+    });
+    if (lines < 2) errors.push(`Thành tích hiển thị ${lines} dòng, cần ít nhất 2`);
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    if (await page.$('[data-testid=exhibit-panel]')) errors.push('Esc không đóng bảng');
   },
 };
 

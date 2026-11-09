@@ -21,6 +21,8 @@ import { createRoomCtx } from '@/lib/rooms/ctx';
 import { loadPiece, instantiatePiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import { assembleFloor } from '@/lib/world/assembleFloor';
 import { fetchPublicData } from '@/lib/data/client';
+import { createExhibitManager } from '@/lib/world/exhibits';
+import ExhibitPanel from '@/components/world/ExhibitPanel';
 import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight } from 'lucide-react';
 
 /* ---------------- Toạ độ sơ đồ ---------------- */
@@ -228,7 +230,7 @@ function buildPlayer(toon) {
 
 /** Nạp dữ liệu, khung tầng và các phòng rồi ghép thành một tầng */
 async function loadFloor(floorId) {
-  const { site, layout } = await fetchPublicData();
+  const { site, layout, exhibits, images } = await fetchPublicData();
   const fid = String(floorId ?? site.startFloor);
   const floorLayout = layout.floors[fid];
   if (!floorLayout) throw new Error(`Không có bố cục cho tầng ${fid}`);
@@ -247,7 +249,7 @@ async function loadFloor(floorId) {
   if (shell.isPlaceholder) throw new Error(shell.errors.join('; '));
   const assembly = assembleFloor(THREE, ctx, { floorId: fid, shell, rooms, floorLayout });
   if (assembly.issues.length) console.warn(`Tầng ${fid}: bố cục có vấn đề`, assembly.issues);
-  return { ctx, assembly, floorLayout };
+  return { ctx, assembly, floorLayout, exhibits, images };
 }
 
 /* ======================================================================= */
@@ -259,12 +261,14 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
   const joyRef = useRef({ x: 0, y: 0 });
   const nearbyRef = useRef(null);
   const pointsRef = useRef([]); // assembly.points của tầng đang xem
+  const exhibitRef = useRef(null); // createExhibitManager của tầng đang xem
 
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [floorSpots, setFloorSpots] = useState([]); // điểm tham quan trên tầng này: { node, x, z, pct }
   const [selected, setSelected] = useState(null); // node đang mở bảng ảnh thật
   const [selectedPoint, setSelectedPoint] = useState(null); // điểm thông tin đang mở
+  const [selectedExhibit, setSelectedExhibit] = useState(null); // ảnh trưng bày đang mở: { image, imageUrl }
   const [photoIdx, setPhotoIdx] = useState(0);
   const [nearby, setNearby] = useState(null); // 'node:<id>' | 'point:<i>'
   const [showMap, setShowMap] = useState(false);
@@ -278,6 +282,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
     if (!node) return;
     setPhotoIdx(0);
     setSelectedPoint(null);
+    setSelectedExhibit(null);
     setSelected(node);
   }, []);
 
@@ -285,11 +290,18 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
     if (!target) return;
     const [kind, ref] = [target.slice(0, target.indexOf(':')), target.slice(target.indexOf(':') + 1)];
     if (kind === 'node') { openSpot(ref); return; }
+    if (kind === 'frame') {
+      const [key, frameId] = [ref.slice(0, ref.lastIndexOf(':')), ref.slice(ref.lastIndexOf(':') + 1)];
+      const mgr = exhibitRef.current;
+      const ex = mgr && mgr.info(mgr.find(key, frameId));
+      if (ex) { setSelected(null); setSelectedPoint(null); setSelectedExhibit({ image: ex.image, imageUrl: ex.url }); }
+      return;
+    }
     const p = pointsRef.current[Number(ref)];
-    if (p) { setSelected(null); setSelectedPoint(p); }
+    if (p) { setSelected(null); setSelectedExhibit(null); setSelectedPoint(p); }
   }, [openSpot]);
 
-  useEffect(() => { pausedRef.current = !!selected || !!selectedPoint || showMap; }, [selected, selectedPoint, showMap]);
+  useEffect(() => { pausedRef.current = !!selected || !!selectedPoint || !!selectedExhibit || showMap; }, [selected, selectedPoint, selectedExhibit, showMap]);
   useEffect(() => { setIsTouch(window.matchMedia('(pointer: coarse)').matches); }, []);
   useEffect(() => { hintShown = true; const t = setTimeout(() => setShowHint(false), 9000); return () => clearTimeout(t); }, []);
 
@@ -304,7 +316,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
     setReady(false);
     setLoadError(null);
 
-    const start = ({ ctx, assembly, floorLayout }) => {
+    const start = ({ ctx, assembly, floorLayout, exhibits, images }) => {
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 400);
       const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -338,6 +350,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
       const hitTargets = [...spots.map((s) => s.hit), ...infoPoints.map((p) => p.hit)];
       pointsRef.current = assembly.points;
       setFloorSpots(placedNodes.map((p) => ({ ...p, pct: planToPct(...toPlan(p.x, p.z)) })));
+      const exhibitMgr = createExhibitManager(THREE, { frames: assembly.frames, exhibits, images });
+      exhibitRef.current = exhibitMgr;
       const player = buildPlayer(toon);
       scene.add(player.group);
 
@@ -428,6 +442,19 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
         state.rot = Math.atan2(s.x - state.x, s.z - state.z);
         state.camYaw = state.rot + Math.PI; state.target = null;
       };
+      // Chỉ phục vụ kiểm tra tự động (scripts/smoke.mjs), chỉ có khi mở với ?debug=1
+      if (new URLSearchParams(window.location.search).has('debug')) {
+        window.__umtDebug = {
+          standBeforeFrame: (key, frameId) => {
+            const rec = assembly.frames.find((f) => f.key === key && f.frameId === frameId);
+            if (!rec) return false;
+            const n = new THREE.Vector3(0, 0, 1).applyQuaternion(rec.mesh.getWorldQuaternion(new THREE.Quaternion()));
+            state.x = rec.world.x + n.x * 1.6; state.z = rec.world.z + n.z * 1.6;
+            state.rot = Math.atan2(-n.x, -n.z); state.camYaw = state.rot + Math.PI; state.target = null;
+            return true;
+          },
+        };
+      }
       apiRef.current.getState = () => ({ x: state.x, z: state.z, rot: state.rot, camYaw: state.camYaw });
 
       /* --- Bàn phím --- */
@@ -455,11 +482,17 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
         const r = el.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         raycaster.setFromCamera(ndc, camera);
       };
+      // khung ảnh có trưng bày bị tia chuột trúng (chỉ khi không bị quả cầu điểm che)
+      const pickFrame = () => {
+        const h = raycaster.intersectObjects(exhibitMgr.meshes, false)[0];
+        const rec = h && exhibitMgr.pick(h.object);
+        return rec ? `frame:${rec.key}:${rec.frameId}` : null;
+      };
       const onPointerDown = (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId }; el.setPointerCapture(e.pointerId); };
       const onPointerMove = (e) => {
         if (!drag) {
           // đổi con trỏ khi rê lên điểm tham quan
-          setRay(e); el.style.cursor = raycaster.intersectObjects(hitTargets).length ? 'pointer' : 'grab';
+          setRay(e); el.style.cursor = raycaster.intersectObjects(hitTargets).length || pickFrame() ? 'pointer' : 'grab';
           return;
         }
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
@@ -470,7 +503,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
         if (drag && drag.moved < 6 && !pausedRef.current) {
           setRay(e);
           const hit = raycaster.intersectObjects(hitTargets)[0];
+          const frameTarget = pickFrame();
           if (hit) apiRef.current.open?.(hit.object.userData.target);
+          else if (frameTarget) apiRef.current.open?.(frameTarget);
           else if (raycaster.ray.intersectPlane(groundPlane, groundHit) && pointInPoly(groundHit.x, groundHit.z, walkable)) {
             state.target = [groundHit.x, groundHit.z]; state.stuck = 0;
           }
@@ -579,6 +614,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
           }
           if (s.label) s.label.visible = showLabel;
         });
+        const nf = exhibitMgr.nearest(state.x, state.z);
+        if (nf && nf.distance < nearD) { nearD = nf.distance; near = `frame:${nf.rec.key}:${nf.rec.frameId}`; }
+        exhibitMgr.update(state.x, state.z);
         if (near !== nearbyRef.current) { nearbyRef.current = near; setNearby(near); }
 
         env.clouds.forEach((c, i) => { c.position.x += dt * (0.4 + (i % 3) * 0.15); if (c.position.x > 130) c.position.x = -110; });
@@ -612,6 +650,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
         el.removeEventListener('pointerdown', onPointerDown); el.removeEventListener('pointermove', onPointerMove); el.removeEventListener('pointerup', onPointerUp); el.removeEventListener('wheel', onWheel);
         scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((mm) => { mm.map?.dispose?.(); mm.gradientMap?.dispose?.(); mm.dispose?.(); }); });
         scene.background?.dispose?.();
+        exhibitMgr.dispose();
+        delete window.__umtDebug;
+        exhibitRef.current = null;
         glowTex = null;
         pointsRef.current = [];
         renderer.dispose();
@@ -640,7 +681,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
   // Hàm cho vòng lặp 3D gọi ngược ra giao diện
   apiRef.current.open = openTarget;
   apiRef.current.toggleMap = () => setShowMap((v) => !v);
-  apiRef.current.closeAll = () => { setSelected(null); setSelectedPoint(null); setShowMap(false); setShowMenu(false); };
+  apiRef.current.closeAll = () => { setSelected(null); setSelectedPoint(null); setSelectedExhibit(null); setShowMap(false); setShowMenu(false); };
 
   const goTo = (nodeId) => { apiRef.current.teleport?.(nodeId); setShowMap(false); setShowMenu(false); openSpot(nodeId); };
   const open360 = (nodeId) => { if (playerStateRef) playerStateRef.current = apiRef.current.getState?.(); onOpen360?.(nodeId); };
@@ -658,6 +699,11 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
   const photos = selected ? getPhotos(selected) : [];
   const nearNode = nearby?.startsWith('node:') ? getNode(nearby.slice(5)) : null;
   const nearPoint = nearby?.startsWith('point:') ? pointsRef.current[Number(nearby.slice(6))] : null;
+  const nearFrame = nearby?.startsWith('frame:') ? (() => {
+    const ref = nearby.slice(6), i = ref.lastIndexOf(':');
+    const mgr = exhibitRef.current;
+    return mgr ? mgr.info(mgr.find(ref.slice(0, i), ref.slice(i + 1))) : null;
+  })() : null;
   const pointNode = selectedPoint ? TOUR_DATA.nodes.find((n) => n.roomId === selectedPoint.key) : null;
 
   return (
@@ -707,7 +753,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
       )}
 
       {/* Hướng dẫn điều khiển lúc mới vào */}
-      {showHint && !selected && !selectedPoint && (
+      {showHint && !selected && !selectedPoint && !selectedExhibit && (
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 translate-y-16 z-20 pointer-events-none bg-surface/95 rounded-card shadow-xl px-6 py-4 text-center">
           {isTouch ? (
             <p className="text-sm font-semibold text-fg">Dùng cần điều khiển góc trái để đi · vuốt để nhìn xung quanh</p>
@@ -731,7 +777,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
       )}
 
       {/* Gợi ý khi đứng gần một điểm */}
-      {nearPoint && !selected && !selectedPoint && !showMap && (
+      {nearPoint && !selected && !selectedPoint && !selectedExhibit && !showMap && (
         <button
           onClick={() => openTarget(nearby)}
           className="absolute bottom-36 left-1/2 -translate-x-1/2 z-20 max-w-[90vw] bg-surface rounded-full shadow-xl pl-5 pr-5 py-3 flex items-center gap-3 hover:scale-105 transition-transform"
@@ -742,7 +788,18 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
         </button>
       )}
 
-      {nearNode && !selected && !selectedPoint && !showMap && (
+      {nearFrame && !selected && !selectedPoint && !selectedExhibit && !showMap && (
+        <button
+          onClick={() => openTarget(nearby)}
+          className="absolute bottom-36 left-1/2 -translate-x-1/2 z-20 max-w-[90vw] bg-surface rounded-full shadow-xl pl-5 pr-5 py-3 flex items-center gap-3 hover:scale-105 transition-transform"
+        >
+          <span className="text-sm font-bold text-fg truncate">{nearFrame.image.title || 'Ảnh trưng bày'}</span>
+          {!isTouch && <kbd className="text-xs font-bold bg-overlay text-white rounded px-2 py-1">E</kbd>}
+          <Eye className="w-4 h-4 text-primary flex-none" />
+        </button>
+      )}
+
+      {nearNode && !selected && !selectedPoint && !selectedExhibit && !showMap && (
         <button
           onClick={() => openSpot(nearNode.id)}
           className="absolute bottom-36 left-1/2 -translate-x-1/2 z-20 bg-surface rounded-full shadow-xl pl-2 pr-5 py-2 flex items-center gap-3 hover:scale-105 transition-transform"
@@ -755,7 +812,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
       )}
 
       {/* Nút MAP VIEW giữa đáy */}
-      {!selected && !selectedPoint && (
+      {!selected && !selectedPoint && !selectedExhibit && (
         <button onClick={() => setShowMap(true)} className="group absolute bottom-0 left-1/2 -translate-x-1/2 z-20 w-56 h-28 rounded-t-full bg-surface shadow-2xl flex flex-col items-center justify-end pb-2 hover:-translate-y-1 transition-transform">
           <img src={TOUR_DATA.floorplan.image} alt="" className="w-24 h-16 object-contain mb-1 group-hover:scale-110 transition-transform" />
           <span className="text-xs font-extrabold tracking-wider text-fg flex items-center gap-1"><MapIcon className="w-3.5 h-3.5" /> MAP VIEW</span>
@@ -763,7 +820,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
       )}
 
       {/* Cần điều khiển ảo */}
-      {isTouch && !selected && !selectedPoint && !showMap && (
+      {isTouch && !selected && !selectedPoint && !selectedExhibit && !showMap && (
         <div ref={joyBase} onTouchStart={onJoy} onTouchMove={onJoy} onTouchEnd={endJoy} className="absolute left-6 bottom-8 z-20 w-28 h-28 rounded-full bg-surface/40 border-2 border-white/80 backdrop-blur-sm">
           <div className="absolute left-1/2 top-1/2 w-12 h-12 -ml-6 -mt-6 rounded-full bg-surface shadow-lg" style={{ transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)` }} />
         </div>
@@ -841,6 +898,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
           </div>
         </div>
       )}
+
+      {selectedExhibit && <ExhibitPanel image={selectedExhibit.image} imageUrl={selectedExhibit.imageUrl} onClose={() => setSelectedExhibit(null)} />}
 
       {/* BẢNG ĐIỂM THÔNG TIN TRONG PHÒNG */}
       {selectedPoint && (

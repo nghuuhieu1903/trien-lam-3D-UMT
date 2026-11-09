@@ -1,0 +1,239 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import {
+  resolveExhibit,
+  chooseLevel,
+  coverFit,
+  createExhibitManager,
+  LEVEL_NEAR_M,
+  LEVEL_FAR_M,
+} from '../../lib/world/exhibits.js';
+
+const exhibits = {
+  frames: {
+    'shell-1': { s1: { imageId: 'a', focusX: 0.25, focusY: 0.75 }, s2: { imageId: 'gone', focusX: 0.5, focusY: 0.5 } },
+  },
+};
+const images = { items: { a: { title: 'Giải Nhất', caption: '', credit: '', achievement: '', w: 2000, h: 1000 } } };
+
+describe('resolveExhibit', () => {
+  it('trả ảnh và tiêu điểm khi đã gán', () => {
+    const r = resolveExhibit(exhibits, images, 'shell-1', 's1');
+    expect(r.imageId).toBe('a');
+    expect(r.image.title).toBe('Giải Nhất');
+    expect(r.focusX).toBe(0.25);
+    expect(r.focusY).toBe(0.75);
+  });
+  it('null khi chưa gán', () => {
+    expect(resolveExhibit(exhibits, images, 'shell-1', 's9')).toBeNull();
+    expect(resolveExhibit(exhibits, images, 'nokey', 's1')).toBeNull();
+  });
+  it('null khi ảnh đã bị xoá khỏi images.items (Review Focus 1)', () => {
+    expect(resolveExhibit(exhibits, images, 'shell-1', 's2')).toBeNull();
+  });
+  it('không bị khoá kiểu prototype đánh lừa', () => {
+    expect(resolveExhibit(exhibits, images, 'constructor', 'toString')).toBeNull();
+    expect(resolveExhibit({ frames: { k: { f: { imageId: 'constructor' } } } }, images, 'k', 'f')).toBeNull();
+  });
+  it('chịu được dữ liệu thiếu', () => {
+    expect(resolveExhibit(null, null, 'k', 'f')).toBeNull();
+    expect(resolveExhibit({}, {}, 'k', 'f')).toBeNull();
+  });
+});
+
+describe('chooseLevel', () => {
+  it('chọn bản ảnh theo khoảng cách', () => {
+    expect(LEVEL_NEAR_M).toBe(12);
+    expect(LEVEL_FAR_M).toBe(40);
+    expect(chooseLevel(5)).toBe(1600);
+    expect(chooseLevel(20)).toBe(512);
+    expect(chooseLevel(50)).toBeNull();
+    expect(chooseLevel(12)).toBe(512);
+    expect(chooseLevel(40)).toBeNull();
+  });
+});
+
+describe('coverFit', () => {
+  it('ảnh rộng hơn khung: cắt hai bên theo focusX', () => {
+    const c = coverFit(2, 1, 0, 0.5);
+    expect(c.repeatX).toBeCloseTo(0.5);
+    expect(c.repeatY).toBe(1);
+    expect(c.offsetX).toBeCloseTo(0);
+    expect(coverFit(2, 1, 1, 0.5).offsetX).toBeCloseTo(0.5);
+  });
+  it('ảnh cao hơn khung: cắt trên dưới, focusY=0 là mép trên', () => {
+    const c = coverFit(0.5, 1, 0.5, 0);
+    expect(c.repeatX).toBe(1);
+    expect(c.repeatY).toBeCloseTo(0.5);
+    expect(c.offsetY).toBeCloseTo(0.5);
+    expect(coverFit(0.5, 1, 0.5, 1).offsetY).toBeCloseTo(0);
+  });
+  it('cùng tỉ lệ: không cắt', () => {
+    expect(coverFit(1.5, 1.5, 0.3, 0.3)).toEqual({ repeatX: 1, repeatY: 1, offsetX: 0, offsetY: 0 });
+  });
+});
+
+function fakeFrame(frameId, x, w = 1.6, h = 1.1) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial());
+  mesh.name = 'frame:' + frameId;
+  mesh.material.clippingPlanes = [new THREE.Plane()];
+  return { key: 'shell-1', frameId, mesh, kind: 'wall', world: { x, y: 1.7, z: 0 }, w, h };
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe('createExhibitManager', () => {
+  const setup = () => {
+    const shared = new THREE.MeshBasicMaterial();
+    const filled = fakeFrame('s1', 0);
+    const gone = fakeFrame('s2', 5);
+    const empty = fakeFrame('s3', 10);
+    filled.mesh.material = shared;
+    empty.mesh.material = shared;
+    const requested = [];
+    let t = 0;
+    const loadTexture = (url) => {
+      requested.push(url);
+      return Promise.resolve(new THREE.Texture({ width: 2000, height: 1000 }));
+    };
+    const m = createExhibitManager(THREE, {
+      frames: [filled, gone, empty],
+      exhibits,
+      images,
+      loadTexture,
+      logoUrl: null,
+      now: () => t,
+    });
+    return { m, filled, gone, empty, shared, requested, tick: (ms) => (t += ms) };
+  };
+
+  it('pick chỉ trả khung có ảnh; khung trống và ảnh đã xoá trả null', () => {
+    const { m, filled, gone, empty } = setup();
+    expect(m.pick(filled.mesh)).toBe(filled);
+    expect(m.pick(gone.mesh)).toBeNull();
+    expect(m.pick(empty.mesh)).toBeNull();
+    expect(m.pick(new THREE.Object3D())).toBeNull();
+    m.dispose();
+  });
+
+  it('tải bản 1600 khi ở gần, không dùng chung vật liệu và giữ clippingPlanes', async () => {
+    const { m, filled, shared, requested } = setup();
+    const planes = filled.mesh.material.clippingPlanes;
+    m.update(0, 0);
+    await flush();
+    expect(requested).toContain('/uploads/a-1600.webp');
+    expect(filled.mesh.material).not.toBe(shared);
+    expect(filled.mesh.material.map).toBeTruthy();
+    expect(filled.mesh.material.map.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(filled.mesh.material.clippingPlanes).toEqual(planes);
+    expect(shared.map).toBeNull();
+    m.dispose();
+  });
+
+  it('khung trống dùng tấm riêng, không đụng vật liệu dùng chung', () => {
+    const { m, empty, shared } = setup();
+    expect(empty.mesh.material).not.toBe(shared);
+    expect(empty.mesh.material.clippingPlanes).toBeTruthy();
+    m.dispose();
+  });
+
+  it('xa 20 m dùng 512, rồi lại gần thì nâng lên 1600 và huỷ ảnh cũ', async () => {
+    const { m, filled, requested, tick } = setup();
+    m.update(0, 20);
+    await flush();
+    expect(requested).toEqual(['/uploads/a-512.webp']);
+    const old = filled.mesh.material.map;
+    let disposed = false;
+    old.addEventListener('dispose', () => (disposed = true));
+    tick(1000);
+    m.update(0, 3);
+    await flush();
+    expect(requested).toEqual(['/uploads/a-512.webp', '/uploads/a-1600.webp']);
+    expect(disposed).toBe(true);
+    m.dispose();
+  });
+
+  it('xa 50 m không tải; kiểm tra bị giới hạn nhịp và không tải lại mức đã có', async () => {
+    const { m, requested, tick } = setup();
+    m.update(0, 50);
+    await flush();
+    expect(requested).toEqual([]);
+    tick(1000);
+    m.update(0, 0);
+    await flush();
+    const n = requested.length;
+    m.update(0, 0); // chưa tới nhịp
+    tick(1000);
+    m.update(0, 0); // đã có bản 1600
+    await flush();
+    expect(requested.length).toBe(n);
+    m.dispose();
+  });
+
+  it('tải lỗi: khung giữ nguyên, không ném lỗi, cảnh báo một lần', async () => {
+    const f = fakeFrame('s1', 0);
+    let calls = 0;
+    const warns = [];
+    const orig = console.warn;
+    console.warn = (...a) => warns.push(a);
+    let t = 0;
+    const m = createExhibitManager(THREE, {
+      frames: [f],
+      exhibits,
+      images,
+      loadTexture: () => { calls++; return Promise.reject(new Error('404')); },
+      logoUrl: null,
+      now: () => t,
+    });
+    try {
+      m.update(0, 0);
+      await flush();
+      t += 1000;
+      m.update(0, 0);
+      await flush();
+      expect(f.mesh.material.map ?? null).toBeNull();
+      expect(warns.length).toBe(1);
+      expect(calls).toBe(1);
+    } finally {
+      console.warn = orig;
+      m.dispose();
+    }
+  });
+
+  it('chỉ tải tối đa 4 ảnh cùng lúc', async () => {
+    const frames = [];
+    const ex = { frames: { 'shell-1': {} } };
+    const im = { items: {} };
+    for (let i = 0; i < 8; i++) {
+      frames.push(fakeFrame('f' + i, i));
+      ex.frames['shell-1']['f' + i] = { imageId: 'i' + i, focusX: 0.5, focusY: 0.5 };
+      im.items['i' + i] = { title: 't', caption: '', credit: '', achievement: '', w: 100, h: 100 };
+    }
+    let active = 0;
+    let peak = 0;
+    const resolvers = [];
+    const m = createExhibitManager(THREE, {
+      frames,
+      exhibits: ex,
+      images: im,
+      logoUrl: null,
+      now: () => 0,
+      loadTexture: () =>
+        new Promise((res) => {
+          active++;
+          peak = Math.max(peak, active);
+          resolvers.push(() => {
+            active--;
+            res(new THREE.Texture({ width: 100, height: 100 }));
+          });
+        }),
+    });
+    m.update(0, 0);
+    await flush();
+    expect(peak).toBe(4);
+    expect(resolvers.length).toBe(4);
+    resolvers.splice(0).forEach((r) => r());
+    await flush();
+    m.dispose();
+  });
+});
