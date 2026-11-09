@@ -45,6 +45,21 @@ const scenarios = {
     await page.keyboard.press('Escape');
     await sleep(300);
 
+    // Dịch chuyển vào Coffee: camera mặc định cao hơn trần nên phần trên phải bị cắt, thấy rõ nhân vật
+    await page.evaluate(() => document.querySelector('button[aria-label=Menu]').click());
+    await sleep(300);
+    const inCoffee = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('.z-30 button')].find((x) => /Khu Coffee/.test(x.innerText));
+      if (!b) return false;
+      b.click();
+      return true;
+    });
+    if (!inCoffee) errors.push('Menu không có Khu Coffee');
+    await sleep(1200);
+    await page.keyboard.press('Escape');
+    await sleep(2000);
+    await shot('inside-coffee');
+
     const placeholders = logs.filter((l) => l.includes('dùng hộp giữ chỗ'));
     console.log(`phòng giữ chỗ: ${placeholders.length ? placeholders.join(' | ') : '(không)'}`);
     const others = placeholders.filter((l) => !l.includes('sanh3'));

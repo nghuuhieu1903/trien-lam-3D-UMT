@@ -26,7 +26,7 @@ export const meta = {
     {
       id: 'lh-bonsai-desk',
       title: 'Quầy Thủ Thư, Cây Bonsai Đá Đỏ Phong Thủy & Lan Can "UMT LIBRARY"',
-      tag: 'Khu vực Trung tâm Sảnh Thư viện (pano_f_11, thumb_10)',
+      tag: 'Khu vực Trung tâm Sảnh Thư viện',
       desc: 'Quầy thủ thư gỗ sồi mặt đá trắng đặt trên đảo thảm tròn xanh dương. Trên mặt quầy nổi bật với chậu Cây Bonsai Đá Đỏ trong chậu gốm đỏ khắc chữ vàng "Giảng viên... UMT Kính tặng", đèn bàn LED trắng uốn cong, lịch để bàn xanh, cùng thủ thư áo đen và bạn sinh viên áo đỏ đô. Phía sau là dải lan can kính xanh dương đậm mang chữ "+ UMT LIBRARY".',
       specs: [
         { label: 'Điểm nhấn quầy', value: 'Bonsai Đá Đỏ & Đèn LED cong' },
@@ -37,7 +37,7 @@ export const meta = {
     {
       id: 'lh-sailboat-shelves',
       title: 'Hai Dãy Kệ Sách Gỗ Thấp Uốn Cong & Mô Hình Thuyền Buồm UMT',
-      tag: 'Khu Sách Mở Phía Trái (pano_l_11)',
+      tag: 'Khu Sách Mở Phía Trái',
       // mã màu trong câu gốc đổi theo màu navy của dự án (test cấm chuỗi màu cũ trong mã nguồn phòng)
       desc: 'Hai dãy kệ sách gỗ 3 tầng uốn cong bo tròn hai đầu đặt trên nền thảm xám phối các đảo tròn xanh dương. Trên đỉnh kệ đầu tiên trưng bày Mô hình Thuyền buồm UMT với cánh buồm xanh navy (#1E376C) và trắng, kế bên là bạn nam mặc áo trắng đeo kính và bạn nam mặc áo polo UMT đang đứng đọc sách.',
       specs: [
@@ -49,7 +49,7 @@ export const meta = {
     {
       id: 'lh-newspaper-column',
       title: 'Cột Trụ Bê Tông Tròn, Kệ Báo 5 Tầng & Giá Vẽ Tạp Chí "NGƯỜI ĐÔ THỊ"',
-      tag: 'Khu Báo Chí & Tự Học Phía Sau (pano_b_11)',
+      tag: 'Khu Báo Chí & Tự Học Phía Sau',
       desc: 'Cột trụ bê tông tròn lớn đặt giữa đảo thảm tròn xanh dương. Ngay sát cột là kệ sắt trắng 5 tầng xếp đầy báo in hằng ngày và giá vẽ gỗ nhỏ trưng bày ấn phẩm "NGƯỜI ĐÔ THỊ". Ở bàn học bên trái là bạn nam mặc áo polo UMT đeo đồng hồ đang chống cằm chăm chú đọc sách.',
       specs: [
         { label: 'Ấn phẩm', value: 'Kệ báo 5 tầng & Tạp chí Đô Thị' },
@@ -60,7 +60,7 @@ export const meta = {
     {
       id: 'lh-group-study',
       title: 'Bàn Thảo Luận Nhóm 4 Ghế Gỗ, Bàn Dài Tự Học & Trần Lam Gỗ Sọc',
-      tag: 'Khu Học Nhóm Phía Phải (pano_r_11, pano_u_11)',
+      tag: 'Khu Học Nhóm Phía Phải',
       desc: 'Cụm bàn vuông mặt gỗ kết hợp 4 ghế gỗ tối màu có tay vịn nơi hai bạn nữ sinh viên mặc đồng phục UMT đang ngồi trao đổi bài học. Dọc vách gỗ bên phải là bàn dài tự học có ổ cắm điện và ghế xoay lưới đen, phía trên là hệ trần lam gỗ sọc song song gắn đèn ống trụ đen hiện đại.',
       specs: [
         { label: 'Trần kiến trúc', value: 'Lam gỗ sọc song song & Đèn ống' },

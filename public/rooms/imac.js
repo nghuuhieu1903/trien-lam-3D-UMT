@@ -25,7 +25,7 @@ export const meta = {
     {
       id: 'imac-left-row',
       title: 'Dãy Máy Tính Apple iMac 24" M-Series (Tường Trái)',
-      tag: 'Khu Thực Hành Đồ Họa (pano_l_4, pano_f_4)',
+      tag: 'Khu Thực Hành Đồ Họa',
       desc: 'Dãy bàn gỗ dài khung chân sắt sơn tĩnh điện trắng chạy dọc tường trái, trang bị đồng bộ dàn máy tính Apple iMac 24-inch màu Xanh Dương (Blue) với màn hình Retina 4.5K, bàn phím không dây Magic Keyboard, chuột Magic Mouse và ghế xoay/quỳ lưới đen hiện đại.',
       specs: [
         { label: 'Thiết bị', value: 'Apple iMac 24" M-Series Blue' },
@@ -36,7 +36,7 @@ export const meta = {
     {
       id: 'imac-island',
       title: 'Đảo Bàn Đôi Apple iMac 24" Trung Tâm (Back-to-Back)',
-      tag: 'Trung Tâm Phòng Lab (pano_r_4, pano_f_4)',
+      tag: 'Trung Tâm Phòng Lab',
       desc: 'Cụm bàn đôi trung tâm bố trí các máy Apple iMac 24" quay lưng vào nhau (mặt lưng xanh navy đậm nổi bật với logo Táo bạc và chân đế nhôm xanh vát chéo), tối ưu hóa không gian làm việc nhóm và thực hành thiết kế truyền thông đa phương tiện.',
       specs: [
         { label: 'Bố cục', value: '2 Hàng iMac Quay Lưng Đôi' },
@@ -47,7 +47,7 @@ export const meta = {
     {
       id: 'imac-boxes',
       title: 'Tháp Vỏ Hộp Apple iMac & Cửa Kính Ra Vào',
-      tag: 'Góc Phải Phòng Lab (pano_f_4, pano_r_4)',
+      tag: 'Góc Phải Phòng Lab',
       desc: 'Điểm nhấn thú vị ngay góc phải phòng máy là chồng vỏ hộp Apple iMac chính hãng màu trắng xếp cao kịch trần với nhãn màu xanh dương đặc trưng. Kế bên là cửa kính đôi khung nhôm xám đen dán decal sọc mờ mang chữ UMT.',
       specs: [
         { label: 'Điểm nhấn', value: 'Tháp 11 Hộp Apple iMac' },
@@ -58,7 +58,7 @@ export const meta = {
     {
       id: 'imac-teacher',
       title: 'Bàn Giảng Viên, Bảng Từ Trắng & Màn Chiếu',
-      tag: 'Khu vực Giảng dạy (pano_b_4)',
+      tag: 'Khu vực Giảng dạy',
       desc: 'Phía cuối phòng (+Z) là khu vực giảng dạy với bàn giảng viên màu trắng có bánh xe di động, micro không dây, bút lông bảng và ghế xoay lưới xanh dương. Trên tường là bảng từ trắng khổ lớn và màn chiếu kéo tay viền đen phục vụ hướng dẫn thực hành.',
       specs: [
         { label: 'Trang bị GV', value: 'Bàn di động + Ghế xanh + Micro' },
@@ -69,7 +69,7 @@ export const meta = {
     {
       id: 'imac-balcony',
       title: 'Vách Kính Lớn Nhìn Ra Ban Công & Logo UMT',
-      tag: 'Mặt Tiền Phòng Máy (pano_f_4)',
+      tag: 'Mặt Tiền Phòng Máy',
       desc: 'Toàn bộ mặt tường phía trước (-Z) là hệ vách kính kịch trần gồm 3 khoang lớn dán dải decal mờ in logo UMT, mở ra tầm nhìn thoáng đãng hướng ra lan can ban công và khuôn viên xanh mát bên ngoài.',
       specs: [
         { label: 'Mặt dựng', value: 'Vách kính 3 khoang Decal UMT' },
@@ -80,7 +80,7 @@ export const meta = {
     {
       id: 'imac-ceiling',
       title: 'Trần Mở Kỹ Thuật, Đèn LED Thanh & Điều Hòa Cassette',
-      tag: 'Hệ thống Trần (pano_u_4, pano_b_4)',
+      tag: 'Hệ thống Trần',
       desc: 'Trần phòng máy kết hợp các dải thạch cao trắng tích hợp đèn LED âm trần và khe kỹ thuật trung tâm sơn hồng đất, lộ khung thép, đường ống chữa cháy đỏ, miệng gió hồi sọc dài và máy lạnh âm trần Cassette.',
       specs: [
         { label: 'Làm mát', value: 'Cassette 4 hướng + Lưới gió dài' },

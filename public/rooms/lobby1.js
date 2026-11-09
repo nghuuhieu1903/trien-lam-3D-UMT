@@ -29,7 +29,7 @@ export const meta = {
     {
       id: 'lob-welcome-lounge',
       title: 'Phòng Tiếp Đón Phụ Huynh - Học Sinh & Kệ Brochure Zíc-Zắc',
-      tag: 'Khu Tư Vấn Tuyển Sinh (pano_f_6, thumb_5)',
+      tag: 'Khu Tư Vấn Tuyển Sinh',
       desc: 'Phòng kính sang trọng với biển hiệu xanh "PHÒNG TIẾP ĐÓN PHỤ HUYNH - HỌC SINH", tay nắm cửa gỗ sồi dài và kệ trưng bày brochure zíc-zắc màu đen đặt ngay vách kính. Bên trong bố trí 2 cụm bàn tròn tư vấn: bên phải là cô tư vấn viên áo vest kem đang hướng dẫn 2 bạn nam sinh viên trước vách lam gỗ đứng; bên trái là bàn tư vấn ghế nệm vàng nghệ cùng tranh khung cảnh tòa nhà UMT.',
       specs: [
         { label: 'Không gian', value: 'Vách kính & Lam gỗ sọc đứng' },
@@ -40,7 +40,7 @@ export const meta = {
     {
       id: 'lob-one-umt-poster',
       title: 'Bảng Giá Vẽ Gỗ "ONE UMT HUB — Điểm Đến Hỗ Trợ Sinh Viên"',
-      tag: 'Trung tâm Hỗ trợ Sinh viên (pano_b_6)',
+      tag: 'Trung tâm Hỗ trợ Sinh viên',
       desc: 'Bảng thông tin "ONE UMT HUB - Điểm đến hỗ trợ sinh viên từ nhập học đến tốt nghiệp" đặt trên giá vẽ gỗ 3 chân (Easel) ngay trước vách kính vát góc. Poster chia làm 3 cột: Thủ tục Học vụ, Thủ tục Tài chính và Thủ tục Hành chính kèm mã QR tra cứu nhanh.',
       specs: [
         { label: 'Vị trí', value: 'Tầng 1 - Tòa nhà Sáng Tạo UMT' },
@@ -51,7 +51,7 @@ export const meta = {
     {
       id: 'lob-hub-counter',
       title: 'Cửa Kính Nơ Đỏ, Quầy Tiếp Nhận & Cột Gỗ Tròn ONE UMT HUB',
-      tag: 'Bên trong ONE UMT HUB (pano_b_6)',
+      tag: 'Bên trong ONE UMT HUB',
       desc: 'Lối vào ONE UMT HUB nổi bật với đôi nơ nhung đỏ trang trí trên tay nắm cửa gỗ. Bên trong là quầy tiếp nhận xám hiện đại trưng bày bộ Mascot UMT, cờ Tổ quốc, sa bàn quy hoạch UMT và dòng chữ thân thiện "ONE UMT HUB - TỤI TUI Ở ĐÂY NÈ", kế bên khối trụ tròn ốp gỗ lớn và chậu cây xanh tươi mát.',
       specs: [
         { label: 'Điểm nhấn', value: 'Nơ đỏ cửa kính & Cột tròn gỗ' },
@@ -62,7 +62,7 @@ export const meta = {
     {
       id: 'lob-left-corridor',
       title: 'Văn Phòng Mở ONE UMT HUB & Hành Lang Kính Cây Xanh',
-      tag: 'Hành lang Phía Đông (pano_l_6)',
+      tag: 'Hành lang Phía Đông',
       desc: 'Dọc hành lang bên trái là vách kính nhìn suốt vào không gian làm việc mở của chuyên viên ONE UMT HUB với dãy bàn chữ L và vách ngăn nỉ xanh dương. Phía đối diện là bức tường cong ốp gỗ nâu đỏ dẫn ra khung cửa kính lớn ngập tràn ánh sáng với hàng chậu cây cảnh xanh mát.',
       specs: [
         { label: 'Bên trái', value: 'Khu bàn làm việc chuyên viên Hub' },
@@ -73,7 +73,7 @@ export const meta = {
     {
       id: 'lob-right-corridor',
       title: 'Vách Lam Gỗ Ngang & Cửa Chính "LỐI VÀO" Tòa Nhà',
-      tag: 'Hành lang Phía Tây (pano_r_6)',
+      tag: 'Hành lang Phía Tây',
       desc: 'Hành lang bên phải gây ấn tượng với hệ lam gỗ sồi chạy ngang bao quanh Phòng Tiếp Đón, đối diện là mảng tường gỗ nâu đỏ gắn các khối gỗ nổi nghệ thuật, dẫn thẳng ra tiền sảnh cửa kính chính có cổng chào xanh "LỐI VÀO" và standee thông tin học phí.',
       specs: [
         { label: 'Kiến trúc', value: 'Hệ lam gỗ ngang & Tường gỗ nổi' },
@@ -84,7 +84,7 @@ export const meta = {
     {
       id: 'lob-ceiling',
       title: 'Trần Sơn Hiệu Ứng Nghệ Thuật Cam Đất & Sàn Đá Lát Chéo',
-      tag: 'Kiến trúc Nội thất Sảnh (pano_u_6, pano_d_6)',
+      tag: 'Kiến trúc Nội thất Sảnh',
       desc: 'Điểm đặc trưng của Sảnh Tầng 1 là mặt trần sơn hiệu ứng cọ nghệ thuật màu nâu cam đất nung (Terracotta Sponge Finish) ấm áp, kết hợp hệ đèn Downlight tròn ánh sáng vàng và các dải miệng gió điều hòa sọc trắng dài, hài hòa cùng sàn gạch đá Terrazzo xám sáng lát chéo 45 độ.',
       specs: [
         { label: 'Trần sảnh', value: 'Sơn hiệu ứng Cam Đất & Downlight' },

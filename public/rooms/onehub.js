@@ -23,7 +23,7 @@ export const meta = {
     {
       id: 'hub-center-bay',
       title: 'Quầy Tư Vấn Sinh Viên & Vách Ngăn Nỉ Xanh Bo Tròn',
-      tag: 'Khu Tư Vấn Một Cửa (pano_f_7, thumb_6)',
+      tag: 'Khu Tư Vấn Một Cửa',
       desc: 'Khoang tư vấn trung tâm được ngăn cách bởi hệ vách nỉ tiêu âm màu xanh dương bo tròn viền đen có dán mã QR đánh giá dịch vụ. Phía trong là cô chuyên viên đeo kính đang giải đáp thủ tục trên laptop Dell cho hai bạn nữ sinh viên mặc áo đỏ đô và áo xanh da trời.',
       specs: [
         { label: 'Thiết kế', value: 'Vách nỉ xanh bo tròn + QR Code' },
@@ -34,7 +34,7 @@ export const meta = {
     {
       id: 'hub-brand-wall',
       title: 'Tường Xanh "ONE UMT+" Chữ Nổi 3D & Dây Đèn Quả Cầu Thủy Tinh',
-      tag: 'Điểm Nhấn Thương Hiệu (pano_f_7, pano_l_7)',
+      tag: 'Điểm Nhấn Thương Hiệu',
       desc: 'Mảng tường thương hiệu màu xanh Teal nổi bật với bộ chữ nổi 3D phát sáng "ONE UMT+" (bên trong chữ O có tiểu cảnh mini và dấu cộng trang trí hoa). Phía trên thả trần 12 sợi dây đèn LED đom đóm gắn quả cầu thủy tinh trong suốt lung linh.',
       specs: [
         { label: 'Thương hiệu', value: 'Chữ nổi 3D ONE UMT+ phát sáng' },
@@ -45,10 +45,10 @@ export const meta = {
     {
       id: 'hub-left-bays',
       title: 'Dãy 4 Khoang Tư Vấn & Standee Sacombank - UMT 0% Lãi Suất',
-      tag: 'Hành Lang Phía Trái (pano_l_7, pano_d_7)',
+      tag: 'Hành Lang Phía Trái',
       desc: 'Dãy 4 khoang tư vấn liên tiếp với các bạn sinh viên mặc áo xanh UMT và áo trắng đang ngồi trên ghế nhựa đúc màu xanh rêu nhạt (sage green) chân sắt đen. Cuối lối đi là 2 tấm Standee chương trình "Trả góp lãi suất 0% Sacombank - UMT" cùng hệ tủ hồ sơ xám.',
       specs: [
-        { label: 'Ghế ngồi', value: 'Ghế Sage Green chân đen (pano_d_7)' },
+        { label: 'Ghế ngồi', value: 'Ghế Sage Green chân đen' },
         { label: 'Cuối sảnh', value: '2 Standee Hỗ trợ Tài chính 0%' },
       ],
       x: -4.2, y: 1.35, z: -0.5, standX: -2.6, standZ: 1.25,
@@ -56,8 +56,8 @@ export const meta = {
     {
       id: 'hub-window-blinds',
       title: 'Bục Ghế Ngồi Chờ Xám, Hộp Cột Gỗ & Rèm Sáo Gỗ Ngang',
-      tag: 'Dãy Cửa Sổ Nhìn Ra Lounge (pano_b_7, pano_l_7, pano_d_7)',
-      desc: 'Hệ khung cửa sổ lớn ốp gỗ sồi sáng màu kết hợp bục ghế ngồi chờ màu xám tích hợp ổ cắm điện đồng ở mặt trước (pano_d_7). Lớp kính dán chữ "ONE UMT" đi kèm hệ rèm sáo gỗ ngang nhìn xuyên ra khu vực bàn ghế sắc màu của Student Lounge bên ngoài.',
+      tag: 'Dãy Cửa Sổ Nhìn Ra Lounge',
+      desc: 'Hệ khung cửa sổ lớn ốp gỗ sồi sáng màu kết hợp bục ghế ngồi chờ màu xám tích hợp ổ cắm điện đồng ở mặt trước. Lớp kính dán chữ "ONE UMT" đi kèm hệ rèm sáo gỗ ngang nhìn xuyên ra khu vực bàn ghế sắc màu của Student Lounge bên ngoài.',
       specs: [
         { label: 'Tiện ích chờ', value: 'Bục ghế xám dài + Ổ cắm điện' },
         { label: 'Cửa sổ', value: 'Rèm sáo gỗ ngang & Decal ONE UMT' },
@@ -67,7 +67,7 @@ export const meta = {
     {
       id: 'hub-right-peach',
       title: 'Quầy Kệ Cong Hoa Đào, Mascot UMT, Cột Tròn Gỗ & Cửa Ra Sảnh',
-      tag: 'Khu Tiếp Đón Phía Phải (pano_r_7)',
+      tag: 'Khu Tiếp Đón Phía Phải',
       desc: 'Phía bên phải phòng nổi bật với khối cột tròn lớn ốp gỗ sồi kèm chậu cây xanh mát và gấu bông trên kệ. Phía cuối là hệ tủ kệ cong màu xám trưng bày bình hoa đào hồng rực rỡ, cờ Tổ quốc, bộ Mascot UMT và cửa kính có biển "EXIT LỐI THOÁT" thông ra Sảnh Tầng 1.',
       specs: [
         { label: 'Trang trí', value: 'Bình Hoa Đào + Cờ Đỏ + Mascot UMT' },

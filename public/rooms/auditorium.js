@@ -25,7 +25,7 @@ export const meta = {
     {
       id: 'aud-led',
       title: 'Màn Hình LED "UMT - You Make Tomorrow"',
-      tag: 'Sân khấu Chính (pano_r_2)',
+      tag: 'Sân khấu Chính',
       desc: 'Màn hình LED cỡ lớn đặt tại trung tâm sân khấu bên phải (+X), hiển thị thông điệp thương hiệu "UMT - YOU MAKE TOMORROW" với chữ 3D nổi, tòa nhà UMT, hai sinh viên năng động và dải lụa đa sắc.',
       specs: [
         { label: 'Công nghệ', value: 'LED P2.5 Siêu nét' },
@@ -36,7 +36,7 @@ export const meta = {
     {
       id: 'aud-cubes',
       title: 'Khối Biểu Tượng U-M-T 3D & Rèm Nhung Đỏ',
-      tag: 'Góc Trái Sân Khấu (pano_f_2, thumb_2)',
+      tag: 'Góc Trái Sân Khấu',
       desc: 'Cụm mô hình khối lập phương 3D màu xanh dương xếp tầng mang chữ "U - U / M / T - T" kèm biểu tượng dấu cộng đa sắc của Đại học UMT, đặt nổi bật trên mặt sàn gỗ sân khấu có viền vàng an toàn.',
       specs: [
         { label: 'Điểm nhấn', value: 'Khối Decor UMT 3 tầng' },
@@ -47,7 +47,7 @@ export const meta = {
     {
       id: 'aud-podium',
       title: 'Bục Phát Biểu UMT & Lẵng Hoa Tươi',
-      tag: 'Góc Phải Sân Khấu (pano_b_2, pano_r_2)',
+      tag: 'Góc Phải Sân Khấu',
       desc: 'Bục phát biểu bằng gỗ phủ sơn đỏ nâu sang trọng in logo UMT cùng lẵng hoa tươi nhiều màu sắc trên mặt bục, hướng tầm nhìn bao quát toàn bộ khán đài.',
       specs: [
         { label: 'Thiết kế', value: 'Gỗ đỏ nâu + Hoa tươi' },
@@ -58,7 +58,7 @@ export const meta = {
     {
       id: 'aud-truss',
       title: 'Khung Truss Đen & 14 Đèn Spotlight Sân Khấu',
-      tag: 'Trần Hội Trường (pano_u_2)',
+      tag: 'Trần Hội Trường',
       desc: 'Hệ khung giàn hợp kim đen treo dọc trần hội trường, trang bị 14 đèn Par LED và Moving Head ánh sáng xanh dương chiếu thẳng vào sân khấu, kết hợp trần ô vuông cách âm và đèn Downlight vàng ấm.',
       specs: [
         { label: 'Chiếu sáng', value: '14 Đèn Spotlight Xanh Dương' },
@@ -69,7 +69,7 @@ export const meta = {
     {
       id: 'aud-vip',
       title: 'Bàn Đại Biểu VIP & Khán Đài Bậc Thang 8 Hàng',
-      tag: 'Khu vực Khán giả (pano_l_2)',
+      tag: 'Khu vực Khán giả',
       desc: 'Hai dãy bàn gỗ dài hàng đầu dành cho Ban Giám hiệu và đại biểu VIP. Phía sau là 8 hàng ghế nệm xanh dương (xen kẽ các ghế màu kem) tay vịn gỗ xếp theo bậc thang hai bên lối đi trung tâm.',
       specs: [
         { label: 'Hàng đầu', value: '2 Dãy bàn gỗ Đại biểu VIP' },
@@ -80,7 +80,7 @@ export const meta = {
     {
       id: 'aud-booth',
       title: 'Cầu Thang Sọc Trung Tâm & Phòng Điều Khiển',
-      tag: 'Đỉnh Khán Đài (pano_l_2)',
+      tag: 'Đỉnh Khán Đài',
       desc: 'Lối đi bậc thang trung tâm trải thảm phối sọc xanh - xám dẫn lên đỉnh khán đài. Phía trên cùng là Phòng điều khiển âm thanh - ánh sáng với ô cửa kính quan sát ngang và rèm nhung đỏ.',
       specs: [
         { label: 'Khu kỹ thuật', value: 'Phòng Âm thanh & Ánh sáng' },

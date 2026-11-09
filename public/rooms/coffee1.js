@@ -30,7 +30,7 @@ export const meta = {
     {
       id: 'cf-curved-bar',
       title: 'Quầy Bar Coffee Gỗ Sồi Cong, Viền Đồng & Vòm Gỗ Kịch Trần',
-      tag: 'Quầy Pha Chế Trung Tâm (pano_l_9, pano_b_9)',
+      tag: 'Quầy Pha Chế Trung Tâm',
       desc: 'Quầy pha chế thiết kế uốn cong mềm mại ốp gỗ sồi sọc đứng, mặt quầy viền đồng ánh kim ấm áp kết hợp đèn LED hắt chân quầy và thanh gác chân bằng đồng chạy dọc theo đường cong. Phía trên là khối vòm trụ gỗ khổng lồ cao kịch trần đồng bộ. Bên trong quầy có 2 Barista mặc áo polo UMT đang pha chế và trao ly nước cam cho bạn nam sinh viên mặc áo UMT xanh.',
       specs: [
         { label: 'Kiến trúc quầy', value: 'Gỗ sồi uốn cong + Viền đồng LED' },
@@ -41,7 +41,7 @@ export const meta = {
     {
       id: 'cf-student-tables',
       title: 'Khu Bàn Tròn Đá Trắng & Ghế Nhựa Đục Lỗ Đa Sắc (Vàng - Xanh - Cam)',
-      tag: 'Khu Sinh Viên Ngồi Học & Trò Chuyện (pano_f_9, thumb_8)',
+      tag: 'Khu Sinh Viên Ngồi Học & Trò Chuyện',
       desc: 'Không gian mở ngập tràn ánh sáng tự nhiên với hàng loạt bàn tròn mặt đá cẩm thạch trắng chân trụ đen, kết hợp những chiếc ghế nhựa đục lỗ rực rỡ sắc màu: Vàng tươi, Xanh cốm (Lime), Cam đỏ và Xanh biển. Ngay bàn đầu tiên là hai bạn nam sinh viên (một bạn mặc áo trắng số "87" và một bạn áo thun trắng) đang ngồi thưởng thức trà đào/cà phê đá.',
       specs: [
         { label: 'Bàn ghế', value: 'Bàn đá tròn + Ghế Vàng/Xanh/Cam' },
@@ -52,7 +52,7 @@ export const meta = {
     {
       id: 'cf-lounge-sofas',
       title: 'Khu Sofa Da Xám, Đèn Trụ Gỗ Tròn Khổng Lồ & Tranh Toàn Cảnh UMT',
-      tag: 'Khu Lounge Thư Giãn Phía Sau (pano_b_9, pano_u_9)',
+      tag: 'Khu Lounge Thư Giãn Phía Sau',
       desc: 'Khu vực sofa thư giãn gồm các băng ghế sofa nệm da màu xám ghi kết hợp tựa lưng vải bố kem, đặt quanh bàn trà gỗ vuông có chậu cây xanh nhỏ. Ngay phía trên treo lơ lửng khối Đèn Trụ Gỗ Tròn khổng lồ với mặt đáy phát sáng trắng dịu mắt. Trên tường xám phía sau là bức tranh quy hoạch tổng thể khuôn viên Đại học UMT xanh mát và vách lam sọc đứng.',
       specs: [
         { label: 'Đèn điểm nhấn', value: 'Trụ đèn gỗ treo trần Ø2.2m' },
@@ -63,7 +63,7 @@ export const meta = {
     {
       id: 'cf-ring-chandelier',
       title: 'Đèn Vòng Lụa Đồng Treo Trần, Cột Bê Tông & Cửa Sổ Lam Gỗ',
-      tag: 'Kiến Trúc Trần Đôi & Tường Phải (pano_f_9, pano_r_9, pano_u_9)',
+      tag: 'Kiến Trúc Trần Đôi & Tường Phải',
       desc: 'Trên trần thông tầng cao 5.4m là dải đèn vòng tròn (Ring Chandelier) mạ đồng phát sáng uốn lượn mềm mại quanh hai cột trụ bê tông xám lớn, kết hợp các rãnh đèn ray đen âm trần. Phía tường bên phải ốp gỗ trắng ngang và hệ cửa sổ rèm sáo gỗ nhìn thẳng vào trung tâm ONE UMT HUB.',
       specs: [
         { label: 'Chiếu sáng trần', value: 'Vòng LED Đồng + Rãnh Ray Đen' },
@@ -74,7 +74,7 @@ export const meta = {
     {
       id: 'cf-hub-portal',
       title: 'Cổng Vòm Ốp Gỗ Chữ Nổi 3D & Lối Thông Sang Sảnh ONE UMT HUB',
-      tag: 'Lối Đi Liên Thông Nội Khu (pano_r_9)',
+      tag: 'Lối Đi Liên Thông Nội Khu',
       desc: 'Cổng kết nối từ khu vực Coffee Tầng 1 sang Sảnh Tầng 1 và ONE UMT HUB được ốp gỗ nâu ấm áp với chữ nổi 3D trắng khổng lồ ở vách cong và hệ vách lam gỗ ngang hai bên cửa kính. Kế bên trên sàn đá Terrazzo xám bo cong là đôn ghế tròn nơi bạn nam sinh viên mặc áo hoodie đen đang ngồi lướt điện thoại.',
       specs: [
         { label: 'Thiết kế cổng', value: 'Vòm gỗ nâu + Chữ 3D nổi + Lam gỗ' },

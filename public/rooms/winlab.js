@@ -24,7 +24,7 @@ export const meta = {
     {
       id: 'win-island',
       title: 'Đảo Bàn Đôi Máy Tính ASUS & Thùng PC Gầm Bàn',
-      tag: 'Khu vực Thực hành Chính (pano_f_5, pano_l_5, pano_d_5)',
+      tag: 'Khu vực Thực hành Chính',
       desc: 'Hệ thống bàn đôi mặt gỗ sáng màu khung chân sắt trắng tích hợp lỗ luồn dây tròn màu trắng. Trang bị đồng bộ màn hình ASUS 24-inch viền mỏng đen có logo ASUS bạc phía sau, bàn phím cơ/giả cơ full-size đen, chuột quang có dây và thùng máy PC (Case) đặt gọn dưới khung chân bàn.',
       specs: [
         { label: 'Màn hình', value: 'ASUS 24" FHD (Logo ASUS sau)' },
@@ -35,7 +35,7 @@ export const meta = {
     {
       id: 'win-right-wall',
       title: 'Dãy 8 Máy Tính ASUS Chạy Dọc Tường Phải',
-      tag: 'Khu Thực hành Mở rộng (pano_r_5)',
+      tag: 'Khu Thực hành Mở rộng',
       desc: 'Dãy bàn dài kê sát bức tường bên phải với 8 bộ máy tính ASUS xếp liền kề ngay ngắn. Phía trên trần là máy chiếu trắng treo cố định với ống ruột gà bọc dây tín hiệu và hệ thống ống gió bạc lộ thiên.',
       specs: [
         { label: 'Số lượng', value: '8 Bộ PC ASUS Liên tiếp' },
@@ -47,7 +47,7 @@ export const meta = {
     {
       id: 'win-teacher',
       title: 'Bàn Giảng Viên, Bảng Từ Trắng & Màn Chiếu Kéo Tay',
-      tag: 'Khu vực Giảng dạy (pano_b_5)',
+      tag: 'Khu vực Giảng dạy',
       desc: 'Cuối phòng Lab (+Z) bố trí bàn giảng viên trắng có bánh xe di động, micro không dây, túi bút lông và ghế xoay lưới xanh dương. Trên tường là bảng từ trắng tràn viền ở giữa và màn chiếu viền đen bên trái.',
       specs: [
         { label: 'Bàn Giảng viên', value: 'Bàn trắng + Micro + Ghế xanh' },
@@ -58,7 +58,7 @@ export const meta = {
     {
       id: 'win-balcony-door',
       title: 'Cửa Kính Khung Nhôm Xanh Đen & Vách Kính Ban Công "+ UMT"',
-      tag: 'Mặt Tiền Phòng Lab (pano_f_5, thumb_4)',
+      tag: 'Mặt Tiền Phòng Lab',
       desc: 'Mặt tiền phòng Lab (-Z) là hệ vách kính lớn kịch trần dán dải decal mờ mang chữ "+ UMT", tích hợp cửa kính 1 cánh khung nhôm xanh đen có tay nắm ở chính giữa mở trực tiếp ra hành lang ban công thoáng đãng.',
       specs: [
         { label: 'Cửa ban công', value: 'Cửa kính khung nhôm xanh đen' },
@@ -69,7 +69,7 @@ export const meta = {
     {
       id: 'win-ceiling',
       title: 'Khe Kỹ Thuật Trần, Đường Ống Bảo Ôn & Điều Hòa Cassette',
-      tag: 'Hệ thống Kỹ thuật Trần (pano_u_5, pano_b_5, pano_f_5)',
+      tag: 'Hệ thống Kỹ thuật Trần',
       desc: 'Trần phòng Lab kết hợp các tấm thạch cao trắng gắn đèn LED thanh dài và các khe kỹ thuật lộ đường ống đồng bọc bảo ôn trắng uốn góc vuông, ống gió tôn kẽm, ống cứu hỏa đỏ và 2 máy lạnh Cassette 4 hướng.',
       specs: [
         { label: 'Làm mát', value: '2 Máy lạnh Cassette Âm trần' },

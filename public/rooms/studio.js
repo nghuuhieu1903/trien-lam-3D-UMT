@@ -24,7 +24,7 @@ export const meta = {
     {
       id: 'stu-cyc',
       title: 'Phông Trắng Vô Cực (Cyclorama) & Mẫu Cầm Mascot UMT',
-      tag: 'Khu vực Chụp Chính (pano_f_3)',
+      tag: 'Khu vực Chụp Chính',
       desc: 'Phông trắng vô cực (Infinity Cove / Cyclorama) được xử lý bo cong liền mạch giữa sàn và tường giúp triệt tiêu góc khuất bóng đổ. Ở chính giữa là bạn nữ sinh viên ngồi trên ghế đẩu gỗ cao, ôm thú bông Mascot Robot UMT xanh trắng, dưới chân ghế là chiếc balo UMT đen-xanh phối viền đỏ.',
       specs: [
         { label: 'Phông nền', value: 'Cyclorama Trắng + Phông cuốn' },
@@ -35,7 +35,7 @@ export const meta = {
     {
       id: 'stu-director',
       title: 'Bàn Đạo Diễn, Laptop & Gấu Bông Teddy UMT',
-      tag: 'Khu vực Đạo diễn (pano_l_3)',
+      tag: 'Khu vực Đạo diễn',
       desc: 'Bàn điều khiển hiện trường mang logo UMT đặt bên trái phòng Studio. Trên mặt bàn có chiếc MacBook Pro để kiểm tra hình ảnh (tethering/monitoring), điện thoại, bình giữ nhiệt xanh pastel và chú Gấu bông Teddy nâu mặc áo thun xanh UMT. Phía sau là bạn đạo diễn đang chỉ tay hướng dẫn và bạn thư ký trường quay cầm kịch bản.',
       specs: [
         { label: 'Thiết bị bàn', value: 'MacBook + Bình nước + Gấu UMT' },
@@ -46,7 +46,7 @@ export const meta = {
     {
       id: 'stu-cinema',
       title: 'Máy Quay Cinema Trên Tripod & Đèn Cầu Lantern Softbox',
-      tag: 'Tổ Quay Phim (pano_l_3, pano_f_3)',
+      tag: 'Tổ Quay Phim',
       desc: 'Hệ thống máy quay Cinema chuyên nghiệp gắn ống kính Cine, màn hình rời và đèn LED trợ sáng hồng-trắng đặt trên chân máy Tripod đôi vững chắc. Bạn nữ quay phim mặc áo UMT và quần kẻ sọc đen trắng đang điều khiển tay lia (pan bar), cùng bạn nam kỹ thuật ánh sáng đang chỉnh đèn lồng tản sáng Godox.',
       specs: [
         { label: 'Máy quay', value: 'Cinema Rig + Tripod Thủy lực' },
@@ -57,7 +57,7 @@ export const meta = {
     {
       id: 'stu-photo',
       title: 'Nhiếp Ảnh Gia UMT & Đèn Octabox Godox Cỡ Lớn',
-      tag: 'Khu Nhiếp Ảnh (pano_r_3)',
+      tag: 'Khu Nhiếp Ảnh',
       desc: 'Bên phải trường quay là bạn nam nhiếp ảnh gia mặc áo polo UMT xanh dương cổ đỏ đang ngắm chụp qua máy ảnh Mirrorless gắn ống kính Tele trên chân máy Tripod. Kế bên là đèn Flash Studio gắn chóa bát giác (Octabox) Godox cỡ lớn trên chân inox cao.',
       specs: [
         { label: 'Máy ảnh', value: 'Full-frame + Lens 70-200mm' },
@@ -68,7 +68,7 @@ export const meta = {
     {
       id: 'stu-curtain',
       title: 'Rèm Nhung Đen Tiêu Âm, Tủ Thiết Bị & Cửa Kính STUDIO',
-      tag: 'Khu vực Hậu trường (pano_b_3)',
+      tag: 'Khu vực Hậu trường',
       desc: 'Phía sau phòng Studio được trang bị hệ rèm nhung đen xếp ly cao kịch trần giúp kiểm soát ánh sáng phản xạ và tiêu âm. Góc trái là tủ gỗ cao đựng ống kính/thiết bị, góc phải là cửa kính đôi khung đen dán decal chuyển sắc hồng - tím - cam mang dòng chữ "STUDIO".',
       specs: [
         { label: 'Kiểm soát sáng', value: 'Rèm đen cản sáng 100%' },
@@ -79,7 +79,7 @@ export const meta = {
     {
       id: 'stu-ceiling',
       title: 'Hệ Trần Đèn LED, Máy Lạnh Cassette & Máy Chiếu Panasonic',
-      tag: 'Trần Studio (pano_u_3, pano_f_3)',
+      tag: 'Trần Studio',
       desc: 'Trần Studio gồm các tấm thạch cao trắng tích hợp dải đèn LED âm trần ánh sáng chuẩn (CRI > 90), các dàn lạnh âm trần Cassette 4 hướng, lưới hồi gió lớn và máy chiếu Panasonic phục vụ trình chiếu visual lên phông nền.',
       specs: [
         { label: 'Điều hòa', value: 'Cassette âm trần + Lưới gió' },

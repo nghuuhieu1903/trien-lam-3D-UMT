@@ -37,6 +37,18 @@ describe('hotspotCount helper', () => {
   });
 });
 
+describe.each(EXTRACTED_IDS)('chữ hiện cho khách của phòng %s', (id) => {
+  it('không lộ tên file nội bộ (pano_, thumb_) trong điểm thông tin', async () => {
+    const { meta } = await loadPiece(url('public', 'rooms', `${id}.js`), { expectedId: id });
+    const leaks = (meta.points || []).flatMap((p) =>
+      [p.title, p.tag, p.desc, ...(p.specs || []).flatMap((s) => [s.label, String(s.value)])]
+        .filter((t) => typeof t === 'string' && /pano_|thumb_/i.test(t))
+        .map((t) => `${p.id}: ${t}`),
+    );
+    expect(leaks).toEqual([]);
+  });
+});
+
 describe.each(EXTRACTED_IDS)('phòng tách %s', (id) => {
   let piece;
   let result;

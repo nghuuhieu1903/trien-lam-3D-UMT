@@ -25,7 +25,7 @@ export const meta = {
     {
       id: 'atr-grand-stairs',
       title: 'Cầu Thang Khán Đài Thư Viện ("UMT+ LIBRARY") & Cột "STUDENT COMMUNITY"',
-      tag: 'Trung tâm Sảnh Chính (pano_f_12, thumb_11)',
+      tag: 'Trung tâm Sảnh Chính',
       desc: 'Cầu thang lớn dẫn lên Sảnh Thư Viện UMT được thiết kế gồm 2 lối bậc gỗ sồi có đèn LED hắt sáng hai bên và khán đài bậc thang màu xanh da trời (#53C8E9) ở chính giữa nơi sinh viên ngồi đọc sách, trò chuyện. Phía trên đỉnh cầu thang là dải kính xanh navy "UMT+ LIBRARY", vòm trần lam gỗ hình elip và cột trụ bê tông tròn lớn khắc dòng chữ dọc "STUDENT COMMUNITY".',
       specs: [
         { label: 'Kiến trúc', value: 'Khán đài Xanh Cyan + 2 Cầu thang gỗ' },
@@ -36,7 +36,7 @@ export const meta = {
     {
       id: 'atr-bookstore',
       title: 'Không Gian Sách & Học Liệu UMT BOOKSTORE',
-      tag: 'Cánh Phải Sảnh Chính (pano_f_12)',
+      tag: 'Cánh Phải Sảnh Chính',
       desc: 'Phân khu UMT BOOKSTORE (nằm ở mũi đảo Pod bên phải trên sơ đồ.jpg) nổi bật với mặt tiền ốp gỗ sáng uốn cong, dòng chữ nổi 3D phát sáng "UMT BOOKSTORE", hệ vách kính trưng bày hàng trăm đầu sách đa sắc màu và dải lồng đèn đỏ trang trí ngay lối vào.',
       specs: [
         { label: 'Vị trí Sơ đồ', value: 'Đảo BOOK STORE (Góc phải dưới)' },
@@ -47,7 +47,7 @@ export const meta = {
     {
       id: 'atr-exhibition-pods',
       title: 'Chuỗi 6 Trụ Gỗ Triển Lãm Ngành Học, Học Bổng Global & CLB UMT',
-      tag: 'Hành Lang Kính Cong Phía Đông - Nam (pano_r_12, pano_b_12)',
+      tag: 'Hành Lang Kính Cong Phía Đông - Nam',
       desc: 'Hệ thống 6 bục gỗ sồi uốn cong nối tiếp nhau dọc theo vách kính lớn, bên trên dựng các trụ hộp đèn cong giới thiệu: (1) "A UNIVERSITY OF HAPPINESS AND SUCCESS", (2) "CÁC CÂU LẠC BỘ TIÊN PHONG TẠI UMT", (3) "SINH VIÊN ĐẠT HỌC BỔNG GLOBAL", (4) "NGÀNH QUẢN TRỊ KINH DOANH", (5) "NGÀNH QUẢN LÝ THỂ DỤC THỂ THAO", và (6) "NGÀNH CÔNG NGHỆ THÔNG TIN & ĐA PHƯƠNG TIỆN".',
       specs: [
         { label: 'Số lượng trụ', value: '6 Trụ Lightbox Gỗ Cong 2 Mặt' },
@@ -58,7 +58,7 @@ export const meta = {
     {
       id: 'atr-vnpr-stage',
       title: 'Sân Khấu Sự Kiện Sảnh Chính ("VNPR AWARDS 2025") & Băng Ghế Gỗ Cửa Sổ',
-      tag: 'Khu Sân Khấu Chính & Lối Vào (pano_l_12, pano_d_12)',
+      tag: 'Khu Sân Khấu Chính & Lối Vào',
       desc: 'Khu vực "SÂN KHẤU CHÍNH" và "LỐI VÀO" trên sơ đồ Tầng 1: nổi bật với phông nền LED sự kiện vinh danh "Giải thưởng VNPR AWARDS 2025 — Best University Initiative in PR Education" và bảng "UMT CREATIVE TOWER". Dọc vách kính bên trái là băng ghế gỗ sồi uốn cong đón nắng sớm và hàng cây xanh.',
       specs: [
         { label: 'Giải thưởng', value: 'VNPR Awards 2025 - PR Education' },
@@ -69,7 +69,7 @@ export const meta = {
     {
       id: 'atr-coffee-link',
       title: 'Không Gian Liên Thông Sang Quầy Bar Coffee Tầng 1',
-      tag: 'Cánh Trái Sảnh Chính (pano_f_12)',
+      tag: 'Cánh Trái Sảnh Chính',
       desc: 'Từ phía bên trái chân cầu thang Thư viện, không gian mở thông suốt sang khu vực Coffee Tầng 1 với khối vòm trụ gỗ tròn treo trần đặc trưng và khu sofa thư giãn.',
       specs: [
         { label: 'Liên thông', value: 'Coffee Tầng 1 & Student Lounge' },

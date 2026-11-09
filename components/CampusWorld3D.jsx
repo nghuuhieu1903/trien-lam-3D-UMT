@@ -43,7 +43,9 @@ const loadSceneColors = () => {
 let hintShown = false; // bảng hướng dẫn điều khiển chỉ hiện ở lần vào đầu tiên
 const SPAWN_VIEW = { rot: Math.PI / 2, camYaw: -Math.PI / 2 }; // đứng ở lối vào, nhìn về phía Đông
 const LABEL_RANGE = 14; // tên điểm thông tin chỉ hiện trong bán kính này
-const POINT_RANGE = 2.6; // đứng trong bán kính này thì gợi ý mở điểm thông tin
+const POINT_RANGE = 2.6; // đứng cách chỗ đứng của điểm trong bán kính này thì gợi ý mở điểm thông tin
+const CUT_HEIGHT = 3.2; // camera cao hơn mức này thì cắt phần phòng/khung tầng phía trên (nhìn kiểu nhà búp bê)
+const NO_CUT = 1e6;
 
 /* ---------------- Tiện ích hình học ---------------- */
 const pointInPoly = (x, z, poly) => {
@@ -191,7 +193,7 @@ function buildSpots(scene, placed) {
 /** Điểm thông tin trong phòng: quả cầu sáng nhỏ; tên chỉ tạo và hiện khi người chơi ở gần */
 function buildInfoPoints(scene, points) {
   return points.map((p, i) => {
-    const { x, y, z } = p.world;
+    const { x, y, z, standX, standZ } = p.world;
     const g = new THREE.Group(); g.position.set(x, 0, z);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: getGlowTexture(), depthWrite: false, transparent: true }));
     glow.position.y = y; glow.scale.set(0.7, 0.7, 1); g.add(glow);
@@ -200,7 +202,7 @@ function buildInfoPoints(scene, points) {
     const hit = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     hit.position.y = y; hit.userData.target = `point:${i}`; g.add(hit);
     scene.add(g);
-    return { target: `point:${i}`, x, y, z, group: g, glow, halo, hit, title: p.point.title, label: null };
+    return { target: `point:${i}`, x, y, z, standX, standZ, group: g, glow, halo, hit, title: p.point.title, label: null };
   });
 }
 
@@ -311,12 +313,20 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.localClippingEnabled = true;
       container.appendChild(renderer.domElement);
 
-      const { toon } = ctx;
+      // Bộ vật liệu riêng cho người chơi và cảnh ngoài trời: ctx.toon dùng chung vật liệu theo màu với phòng,
+      // nếu dùng chung thì mặt cắt trần sẽ cắt luôn cả mây và cây.
+      const { toon } = createRoomCtx(THREE);
       const { walkable, segments, anchors, roomSpawns, updaters } = assembly;
       scene.add(assembly.group);
       assembly.group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
+      const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), CUT_HEIGHT);
+      assembly.group.traverse((o) => {
+        if (o.isSprite || !o.material) return; // biển chữ luôn hiện đủ
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.clippingPlanes = [cutPlane]; });
+      });
 
       const toPlan = makeToPlan(floorLayout.plan?.pxPerMeter || 40 / floorLayout.shellScale);
       const placedNodes = TOUR_DATA.nodes
@@ -546,6 +556,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
         camera.position.lerp(want, Math.min(1, dt * 8));
         camTarget.lerp(new THREE.Vector3(state.x, 1.4, state.z), Math.min(1, dt * 10));
         camera.lookAt(camTarget);
+        cutPlane.constant = camera.position.y > CUT_HEIGHT ? CUT_HEIGHT : NO_CUT;
 
         // Điểm tham quan và điểm thông tin: nhấp nháy + tìm điểm gần nhất
         let near = null, nearD = Infinity;
@@ -559,9 +570,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
         infoPoints.forEach((s, i) => {
           const p = (Math.sin(t * 2.2 + i) + 1) / 2;
           s.halo.scale.setScalar(0.9 + p * 0.7); s.halo.material.opacity = 0.4 - p * 0.3;
-          const d = Math.hypot(s.x - state.x, s.z - state.z);
-          if (d < POINT_RANGE && d < nearD) { nearD = d; near = s.target; }
-          const showLabel = d < LABEL_RANGE;
+          const standD = Math.hypot(s.standX - state.x, s.standZ - state.z);
+          if (standD < POINT_RANGE && standD < nearD) { nearD = standD; near = s.target; }
+          const showLabel = Math.hypot(s.x - state.x, s.z - state.z) < LABEL_RANGE;
           if (showLabel && !s.label) {
             s.label = makeLabel(shortTitle(s.title), { size: 0.6, border: COLORS.navy });
             s.label.position.y = s.y + 0.7; s.group.add(s.label);

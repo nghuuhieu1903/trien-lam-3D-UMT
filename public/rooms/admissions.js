@@ -22,7 +22,7 @@ export const meta = {
     {
       id: 'adm-glass-room',
       title: 'Phòng Kính Ban Giám Đốc, 4 Ghế Đa Sắc & Máy In Brother',
-      tag: 'Mặt Trước Phòng Tuyển Sinh (pano_f_8, thumb_7)',
+      tag: 'Mặt Trước Phòng Tuyển Sinh',
       desc: 'Phòng làm việc & tiếp khách riêng ngăn bằng vách kính cường lực dán dải decal hộp quà đỏ-vàng dọc chân kính. Ngay phía trong kính là hàng 4 chiếc ghế nhựa đục lỗ rực rỡ (1 Xanh biển, 2 Xanh lá, 1 Vàng tươi), bàn làm việc của Quản lý cùng cây xanh và bảng lật flipchart. Bên trái ngoài vách kính là tủ gỗ đặt máy in đa năng Brother đen.',
       specs: [
         { label: 'Điểm nhấn', value: '4 Ghế Xanh - Lá - Vàng & Decal Quà' },
@@ -33,7 +33,7 @@ export const meta = {
     {
       id: 'adm-consult-table',
       title: 'Bàn Tư Vấn Tuyển Sinh, Vòng Quay May Mắn & Tranh Hoa Sen',
-      tag: 'Khu Tư Vấn Trực Tiếp (pano_l_8)',
+      tag: 'Khu Tư Vấn Trực Tiếp',
       desc: 'Bàn tư vấn gỗ sáng màu nơi hai chuyên viên Tuyển sinh mặc áo polo trắng UMT đang tư vấn trực tiếp cùng laptop Dell cho hai bạn học sinh/phụ huynh ngồi trên ghế xoay lưới xám. Phía sau là Vòng Quay May Mắn (Lucky Wheel), giá vẽ Tranh Hoa Sen xanh-vàng rực rỡ và bảng sơ đồ tư duy UMT.',
       specs: [
         { label: 'Trải nghiệm', value: 'Vòng Quay May Mắn Quà Tặng UMT' },
@@ -44,7 +44,7 @@ export const meta = {
     {
       id: 'adm-bear-tree',
       title: 'Tháp Cây Thông Gấu Bông Teddy UMT Khổng Lồ',
-      tag: 'Góc Check-in Đặc Trưng (pano_l_8, pano_b_8)',
+      tag: 'Góc Check-in Đặc Trưng',
       desc: 'Biểu tượng check-in cực kỳ độc đáo của Phòng Tuyển Sinh UMT: hai cây thông hình tháp nón được xếp hoàn toàn từ hàng chục chú Gấu bông Teddy nâu mặc áo thun xanh dương in chữ UMT, kế bên là cờ lưu niệm đỏ và các ngôi sao vàng treo trên vách kính.',
       specs: [
         { label: 'Cấu tạo', value: 'Tháp 6 tầng Gấu bông Teddy UMT' },
@@ -55,7 +55,7 @@ export const meta = {
     {
       id: 'adm-certificates-desk',
       title: 'Dãy Bàn Chữ L, Bộ Sưu Tập Bằng Khen & Cột Tròn Xám',
-      tag: 'Khu Làm Việc Chuyên Viên (pano_r_8, pano_b_8)',
+      tag: 'Khu Làm Việc Chuyên Viên',
       desc: 'Hệ thống bàn làm việc chữ L chân sắt trắng có vách kính mờ bo tròn ngăn cách. Dọc trên mặt bàn trưng bày trang trọng hàng loạt khung Giấy Khen ("Team 2"), Thư Cảm Ơn các trường THPT, ảnh tập thể, bình hoa khô và cặp Gấu bông UMT. Phía sau là cột trụ tròn lớn màu xám bê tông và tường hiệu ứng cam đất.',
       specs: [
         { label: 'Thành tích', value: '14+ Khung Giấy Khen & Thư Cảm Ơn' },
@@ -66,7 +66,7 @@ export const meta = {
     {
       id: 'adm-curved-beam',
       title: 'Dầm Vòm Trần Màu Đồng Cam Đất, Miệng Gió Xoáy & Nơ Hồng',
-      tag: 'Kiến Trúc Trần & Lối Ra Sảnh (pano_u_8, pano_l_8, pano_b_8)',
+      tag: 'Kiến Trúc Trần & Lối Ra Sảnh',
       desc: 'Trên trần nổi bật với dải dầm vòm cong mềm mại sơn hiệu ứng màu nâu đồng/cam đất có hắt sáng LED ấm áp, kết hợp các miệng gió điều hòa khuếch tán tròn xoáy treo nơ hồng lớn rực rỡ. Cửa kính đôi bên trái có biển "EXIT LỐI THOÁT" dẫn thẳng ra hành lang Sảnh Tầng 1 và ONE UMT HUB.',
       specs: [
         { label: 'Điểm nhấn trần', value: 'Dầm vòm cong Cam đất & Nơ hồng' },

@@ -22,8 +22,8 @@ export const meta = {
     {
       id: 'lib-search-pc',
       title: 'Bàn Tròn Trắng & Máy Tính Tra Cứu Sách OPAC ("UMT LIBRARY Search")',
-      tag: 'Khu Tra Cứu Dữ Liệu (pano_f_10, thumb_9, pano_d_10)',
-      desc: 'Bàn tròn mặt trắng chân gỗ tự nhiên kết hợp 3 ghế trắng Eames chân gỗ và thùng máy PC đặt dưới gầm bàn nối với đường nẹp điện chữ L trên sàn gạch kem (pano_d_10). Phía sau màn hình dán bảng "UMT LIBRARY - MÁY TRA CỨU DÀNH CHO NGƯỜI SỬ DỤNG - Search", nơi bạn nam sinh viên đeo kính mặc áo UMT xanh đang tra cứu tài liệu.',
+      tag: 'Khu Tra Cứu Dữ Liệu',
+      desc: 'Bàn tròn mặt trắng chân gỗ tự nhiên kết hợp 3 ghế trắng Eames chân gỗ và thùng máy PC đặt dưới gầm bàn nối với đường nẹp điện chữ L trên sàn gạch kem. Phía sau màn hình dán bảng "UMT LIBRARY - MÁY TRA CỨU DÀNH CHO NGƯỜI SỬ DỤNG - Search", nơi bạn nam sinh viên đeo kính mặc áo UMT xanh đang tra cứu tài liệu.',
       specs: [
         { label: 'Chức năng', value: 'Tra cứu OPAC & Cơ sở dữ liệu số' },
         { label: 'Trang bị', value: 'PC Tower + Bàn tròn + 3 Ghế trắng' },
@@ -33,8 +33,8 @@ export const meta = {
     {
       id: 'lib-teal-sofa',
       title: 'Sofa Xanh Ngọc (Turquoise), Bàn Đá Tròn & Ghế Bành Nhung Xám',
-      tag: 'Góc Đọc Sách Thư Giãn (pano_r_10, pano_f_10, pano_d_10)',
-      desc: 'Không gian đọc sách ngập tràn nắng tự nhiên bên khung cửa kính: chiếc sofa băng màu xanh ngọc (Turquoise) rút cúc êm ái nơi hai bạn nữ sinh viên mặc áo polo UMT đang chăm chú đọc sách. Phía trước là bàn trà tròn mặt đá cẩm thạch trắng chân đế trụ đen (pano_d_10) và chiếc ghế bành đơn bọc nhung xám bo tròn.',
+      tag: 'Góc Đọc Sách Thư Giãn',
+      desc: 'Không gian đọc sách ngập tràn nắng tự nhiên bên khung cửa kính: chiếc sofa băng màu xanh ngọc (Turquoise) rút cúc êm ái nơi hai bạn nữ sinh viên mặc áo polo UMT đang chăm chú đọc sách. Phía trước là bàn trà tròn mặt đá cẩm thạch trắng chân đế trụ đen và chiếc ghế bành đơn bọc nhung xám bo tròn.',
       specs: [
         { label: 'Nội thất', value: 'Sofa Turquoise + Bàn đá + Ghế nhung' },
         { label: 'Ánh sáng', value: 'Đón nắng tự nhiên từ sân vườn' },
@@ -44,7 +44,7 @@ export const meta = {
     {
       id: 'lib-curved-shelves',
       title: 'Hệ Kệ Sách Gỗ Sồi Uốn Cong Kịch Trần & Chữ "MAKE"',
-      tag: 'Kho Sách Mở & Trưng Bày (pano_r_10, pano_f_10)',
+      tag: 'Kho Sách Mở & Trưng Bày',
       desc: 'Hệ thống kệ sách gỗ sồi 6 tầng thiết kế uốn cong mềm mại ôm theo vách kính lớn nhìn ra hàng cây xanh bên ngoài. Các khoang kệ trưng bày hàng ngàn đầu sách chuyên ngành có dán nhãn phân loại màu sắc, các kệ trưng bày bìa sách hướng ra ngoài, bộ chữ "MAKE" đỏ-trắng và bạn nam sinh viên UMT đang đứng đọc sách.',
       specs: [
         { label: 'Kiến trúc kệ', value: 'Gỗ sồi 6 tầng uốn cong + Vách kính' },
@@ -55,7 +55,7 @@ export const meta = {
     {
       id: 'lib-back-ldesk',
       title: 'Bàn Thủ Thư / Học Nhóm Chữ L, Cột Tròn Bê Tông & Cửa Quạt Đỏ',
-      tag: 'Khu Quản Lý & Tự Học Phía Sau (pano_b_10)',
+      tag: 'Khu Quản Lý & Tự Học Phía Sau',
       desc: 'Cụm bàn chữ L gỗ sáng màu có nắp luồn dây tròn nâu, hộc tủ di động trắng dưới gầm bàn và ghế xoay lưới đen có tựa đầu. Ở cạnh bàn bên trái là bạn nam mặc áo polo trắng-xanh UMT đang làm việc trên laptop cùng khay hồ sơ 3 tầng màu xanh, chồng tài liệu và ly cà phê. Phía sau là cột trụ tròn lớn bằng bê tông xám và cửa kính treo 6 quạt giấy đỏ lễ hội.',
       specs: [
         { label: 'Bàn trung tâm', value: 'Bàn gỗ chữ L + Hộc tủ + Ghế công thái học' },
@@ -66,8 +66,8 @@ export const meta = {
     {
       id: 'lib-left-wall-shelves',
       title: 'Tường Kệ Sách Chuyên Ngành 6 Tầng, Bìa Hồ Sơ Màu & Tủ Gỗ Đôi',
-      tag: 'Khu Lưu Trữ Sách Học Thuật (pano_l_10, pano_b_10)',
-      desc: 'Dãy kệ gỗ sồi 6 tầng cao kịch trần chạy suốt bức tường bên trái (pano_l_10) với hàng ngàn cuốn sách gáy nhiều màu dán tem mã số phân loại Dewey, bảng hướng dẫn tra cứu ép plastic treo giữa kệ, cùng dãy bìa còng hồ sơ màu Vàng - Cam - Xanh dương nổi bật và tủ gỗ 2 cánh ở góc sau (pano_b_10).',
+      tag: 'Khu Lưu Trữ Sách Học Thuật',
+      desc: 'Dãy kệ gỗ sồi 6 tầng cao kịch trần chạy suốt bức tường bên trái với hàng ngàn cuốn sách gáy nhiều màu dán tem mã số phân loại Dewey, bảng hướng dẫn tra cứu ép plastic treo giữa kệ, cùng dãy bìa còng hồ sơ màu Vàng - Cam - Xanh dương nổi bật và tủ gỗ 2 cánh ở góc sau.',
       specs: [
         { label: 'Phân loại', value: 'Hệ thống Dewey & Tem màu môn học' },
         { label: 'Góc lưu trữ', value: 'Bìa còng Vàng/Cam/Xanh & Tủ gỗ 2 cánh' },
