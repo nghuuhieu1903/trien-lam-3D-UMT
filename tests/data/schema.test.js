@@ -88,3 +88,26 @@ describe('fetchPublicData', () => {
     expect(d.images).toEqual(seed('images'));
   });
 });
+
+describe('fix round 1', () => {
+  it('skips __proto__ keys', () => {
+    const im = normalizeImages(JSON.parse('{"items":{"__proto__":{"title":"x"},"a1":{"title":"y"}}}')).items;
+    expect(Object.keys(im)).toEqual(['a1']);
+    expect(Object.getPrototypeOf(im)).toBe(Object.prototype);
+    expect(im.title).toBeUndefined();
+    const lf = normalizeLayout(JSON.parse('{"floors":{"__proto__":{"rooms":[]},"1":{}}}')).floors;
+    expect(Object.keys(lf)).toEqual(['1']);
+    expect(Object.getPrototypeOf(lf)).toBe(Object.prototype);
+    const fr = normalizeExhibits(JSON.parse('{"frames":{"__proto__":{"f":{"imageId":"i"}},"p":{"__proto__":{"imageId":"i"},"f":{"imageId":"i"}}}}')).frames;
+    expect(Object.keys(fr)).toEqual(['p']);
+    expect(Object.keys(fr.p)).toEqual(['f']);
+    expect(Object.getPrototypeOf(fr.p)).toBe(Object.prototype);
+  });
+  it('does not leave a lone surrogate on truncation', () => {
+    const c = normalizeImages({ items: { a: { caption: 'a'.repeat(299) + '🏆' } } }).items.a.caption;
+    expect(c).toHaveLength(299);
+    expect(/[\uD800-\uDBFF]$/.test(c)).toBe(false);
+    const whole = 'a'.repeat(298) + '🏆';
+    expect(normalizeImages({ items: { a: { caption: whole } } }).items.a.caption).toBe(whole);
+  });
+});
