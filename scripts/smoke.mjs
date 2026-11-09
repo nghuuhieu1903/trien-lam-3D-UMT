@@ -112,6 +112,49 @@ const scenarios = {
     await sleep(300);
     if (await page.$('[data-testid=exhibit-panel]')) errors.push('Esc không đóng bảng');
   },
+
+  // Trang xem thử phòng: báo cáo hợp đồng + tour đi thử, cho từng phòng đã trích xuất.
+  async preview(page, shot, errors, logs) {
+    const ROOMS = ['atrium', 'lobby1', 'onehub', 'admissions', 'coffee1', 'library', 'libhall', 'winlab', 'imac', 'studio', 'auditorium'];
+    const bad = [];
+    page.on('response', (r) => { if (r.status() >= 400) bad.push(r.url()); });
+    const open = async (id) => {
+      const from = logs.length;
+      await page.goto(`${BASE_URL}/admin/room-preview?id=${id}`, { waitUntil: 'load', timeout: 60000 });
+      await waitForCanvas(page);
+      await page.waitForSelector('[data-testid=room-report] h2', { timeout: 30000 });
+      await sleep(500);
+      const report = await page.$eval('[data-testid=room-report]', (el) => el.innerText);
+      const canvasBytes = (await (await page.$('canvas')).screenshot()).length;
+      // 404 của mascot.glb là bình thường (linh vật là tuỳ chọn); các lỗi còn lại đều tính
+      const newErrors = [
+        ...logs.slice(from).filter((l) => l.startsWith('[error]') && !l.includes('Failed to load resource')),
+        ...bad.splice(0).filter((u) => !u.includes('/models/mascot.glb') && !u.includes('/favicon.ico')),
+      ];
+      return { report, canvasBytes, newErrors };
+    };
+    const lines = (r) => r.split(/\r?\n/);
+    const zero = (r) => lines(r).includes('0 lỗi');
+    const check = async (id, { expectZero }) => {
+      const { report, canvasBytes, newErrors } = await open(id);
+      await shot(id);
+      const first = lines(report).find((l) => /lỗi$/.test(l));
+      console.log(`${id}: ${first} · canvas ${canvasBytes} B`);
+      if (expectZero && !zero(report)) errors.push(`${id}: báo cáo không phải "0 lỗi": ${lines(report).join(' / ')}`);
+      if (canvasBytes < 20000) errors.push(`${id}: canvas gần như trống (${canvasBytes} B)`);
+      if (expectZero && newErrors.length) errors.push(`${id}: console error: ${newErrors.join(' | ')}`);
+      return report;
+    };
+
+    await check('_sample', { expectZero: true });
+    const missing = await check('khong-co', { expectZero: false });
+    if (!missing.includes('Không tải được')) errors.push('khong-co: báo cáo thiếu lỗi "Không tải được"');
+    if (zero(missing)) errors.push('khong-co: báo cáo lại là 0 lỗi');
+    for (const id of ROOMS) await check(id, { expectZero: true });
+
+    await page.goto(`${BASE_URL}/admin/room-preview`, { waitUntil: 'load', timeout: 60000 });
+    await page.waitForFunction(() => document.body.innerText.includes('Thiếu mã phòng'), { timeout: 15000 }).catch(() => errors.push('Thiếu ?id mà không có thông báo'));
+  },
 };
 
 async function main() {

@@ -228,6 +228,42 @@ function buildPlayer(toon) {
   return { group: g, legL, legR, armL, armR, body: [body, head, cap] };
 }
 
+/** Khung tầng giả cho trang xem thử: sàn phẳng + tường thấp bao quanh, không đọc file nào */
+function buildPreviewShell(ctx, size) {
+  const half = Math.max(size.w, size.d) / 2 + 8;
+  const group = new THREE.Group();
+  group.name = 'preview-shell';
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, half * 2), ctx.toon('#d9d4c8'));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -0.02; group.add(floor);
+  const wallMat = ctx.toon('#b8b2a4');
+  const H = 1, T = 0.3;
+  [[0, -half, half * 2 + T, T], [0, half, half * 2 + T, T], [-half, 0, T, half * 2], [half, 0, T, half * 2]].forEach(([x, z, w, d]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), wallMat);
+    m.position.set(x, H / 2, z); group.add(m);
+  });
+  const meta = {
+    id: 'preview',
+    name: 'Xem thử',
+    walkable: [[-half, -half], [half, -half], [half, half], [-half, half]],
+    elevators: [],
+    anchors: { entrance: { x: 0, z: -half + 2 } },
+    frames: [],
+  };
+  return { group, colliders: [], meta, errors: [], warnings: [], isPlaceholder: false };
+}
+
+/** Tầng xem thử: khung giả + đúng một phòng tại gốc, không dùng dữ liệu máy chủ */
+async function loadPreviewFloor(roomId) {
+  const ctx = { ...createRoomCtx(THREE), shellScale: 1 };
+  const piece = await loadPiece(roomUrl(roomId), { expectedId: roomId });
+  if (!piece.ok) console.warn(`Phòng ${roomId} dùng hộp giữ chỗ:`, piece.errors);
+  const room = instantiatePiece(THREE, ctx, piece, { id: roomId });
+  const shell = buildPreviewShell(ctx, room.meta.size);
+  const floorLayout = { shellScale: 1, rooms: [{ id: roomId, x: 0, z: 0, rot: 0 }], connections: [] };
+  const assembly = assembleFloor(THREE, ctx, { floorId: 'preview', shell, rooms: { [roomId]: room }, floorLayout });
+  return { ctx, assembly, floorLayout, exhibits: { frames: {} }, images: { items: {} }, roomMeta: room.meta };
+}
+
 /** Nạp dữ liệu, khung tầng và các phòng rồi ghép thành một tầng */
 async function loadFloor(floorId) {
   const { site, layout, exhibits, images } = await fetchPublicData();
@@ -254,7 +290,10 @@ async function loadFloor(floorId) {
 
 /* ======================================================================= */
 
-export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
+const FACING_ROT = { N: Math.PI, E: Math.PI / 2, S: 0, W: -Math.PI / 2 }; // hướng nhìn của người chơi theo spawn.facing
+
+export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, previewRoomId }) {
+  const preview = !!previewRoomId;
   const mountRef = useRef(null);
   const apiRef = useRef({}); // hàm điều khiển thế giới 3D cho phần giao diện gọi (teleport…)
   const pausedRef = useRef(false);
@@ -316,7 +355,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
     setReady(false);
     setLoadError(null);
 
-    const start = ({ ctx, assembly, floorLayout, exhibits, images }) => {
+    const start = ({ ctx, assembly, floorLayout, exhibits, images, roomMeta }) => {
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 400);
       const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -413,10 +452,13 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
 
       // Vị trí xuất phát (hoặc chỗ đứng trước khi mở ảnh 360°)
       const saved = playerStateRef?.current;
-      const spawn = anchors.entrance ?? { x: 0, z: 0 };
+      const spawn = (preview ? roomSpawns[previewRoomId] : null) ?? anchors.entrance ?? { x: 0, z: 0 };
+      const view = preview && roomMeta?.spawn
+        ? { rot: FACING_ROT[roomMeta.spawn.facing] ?? Math.PI, camYaw: (FACING_ROT[roomMeta.spawn.facing] ?? Math.PI) + Math.PI }
+        : SPAWN_VIEW;
       const state = {
-        x: saved?.x ?? spawn.x, z: saved?.z ?? spawn.z, rot: saved?.rot ?? SPAWN_VIEW.rot,
-        camYaw: saved?.camYaw ?? SPAWN_VIEW.camYaw, camPitch: 0.5, camDist: 9,
+        x: saved?.x ?? spawn.x, z: saved?.z ?? spawn.z, rot: saved?.rot ?? view.rot,
+        camYaw: saved?.camYaw ?? view.camYaw, camPitch: 0.5, camDist: 9,
         target: null, stuck: 0, walk: 0,
       };
 
@@ -660,7 +702,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
       };
     };
 
-    loadFloor(floorId)
+    (previewRoomId ? loadPreviewFloor(previewRoomId) : loadFloor(floorId))
       .then((result) => {
         if (cancelled) return;
         start(result);
@@ -676,11 +718,11 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
       teardown?.();
       teardown = null;
     };
-  }, [playerStateRef, floorId]);
+  }, [playerStateRef, floorId, previewRoomId]);
 
   // Hàm cho vòng lặp 3D gọi ngược ra giao diện
   apiRef.current.open = openTarget;
-  apiRef.current.toggleMap = () => setShowMap((v) => !v);
+  apiRef.current.toggleMap = () => { if (!preview) setShowMap((v) => !v); };
   apiRef.current.closeAll = () => { setSelected(null); setSelectedPoint(null); setSelectedExhibit(null); setShowMap(false); setShowMenu(false); };
 
   const goTo = (nodeId) => { apiRef.current.teleport?.(nodeId); setShowMap(false); setShowMenu(false); openSpot(nodeId); };
@@ -707,7 +749,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
   const pointNode = selectedPoint ? TOUR_DATA.nodes.find((n) => n.roomId === selectedPoint.key) : null;
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-sky select-none font-sans">
+    <div className={`relative ${preview ? 'w-full h-full' : 'w-screen h-screen'} overflow-hidden bg-sky select-none font-sans`}>
       <div ref={mountRef} className="absolute inset-0" />
 
       {/* Đang tải tầng */}
@@ -726,13 +768,13 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
 
       {/* Nút tròn góc phải */}
       <div className="absolute top-4 right-4 md:top-6 md:right-6 z-20 flex gap-3">
-        <button onClick={() => setShowMenu((v) => !v)} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label="Menu">
+        {!preview && <button onClick={() => setShowMenu((v) => !v)} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label="Menu">
           {showMenu ? <X className="w-6 h-6 text-fg" /> : <Menu className="w-6 h-6 text-fg" />}
-        </button>
+        </button>}
       </div>
 
       {/* Menu danh sách điểm */}
-      {showMenu && (
+      {showMenu && !preview && (
         <div className="absolute top-20 md:top-24 right-4 md:right-6 z-30 w-72 max-h-[70vh] overflow-y-auto bg-surface rounded-card shadow-2xl p-3">
           <p className="px-2 pb-2 text-xs font-bold uppercase tracking-wider text-fg-muted">Điểm tham quan</p>
           {floorSpots.map(({ node: n }) => (
@@ -812,7 +854,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId }) {
       )}
 
       {/* Nút MAP VIEW giữa đáy */}
-      {!selected && !selectedPoint && !selectedExhibit && (
+      {!preview && !selected && !selectedPoint && !selectedExhibit && (
         <button onClick={() => setShowMap(true)} className="group absolute bottom-0 left-1/2 -translate-x-1/2 z-20 w-56 h-28 rounded-t-full bg-surface shadow-2xl flex flex-col items-center justify-end pb-2 hover:-translate-y-1 transition-transform">
           <img src={TOUR_DATA.floorplan.image} alt="" className="w-24 h-16 object-contain mb-1 group-hover:scale-110 transition-transform" />
           <span className="text-xs font-extrabold tracking-wider text-fg flex items-center gap-1"><MapIcon className="w-3.5 h-3.5" /> MAP VIEW</span>
