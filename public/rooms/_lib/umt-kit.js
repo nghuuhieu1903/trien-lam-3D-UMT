@@ -581,6 +581,23 @@ export function addBookshelfBay(set, { x = 0, w = 1.65, h = 3.45, d = 0.42, wood
   });
 }
 
+// Trần phẳng (kèm các dải/tấm đèn LED phát sáng tuỳ chọn) cho những phòng bản gốc không vẽ trần.
+// leds: mảng { x, z, w, d }. Trả về Group.
+export function createCeiling(THREE, ctx, W, L, H, { color = 0xf1f5f9, leds = [], ledColor = 0xffffff } = {}) {
+  const group = new THREE.Group();
+  group.name = 'ceiling';
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(color));
+  plane.rotation.x = Math.PI / 2;
+  plane.position.y = H;
+  group.add(plane);
+  if (leds.length) {
+    const strips = parts(THREE);
+    for (const l of leds) strips.box(l.w, 0.02, l.d, ledColor, { pos: [l.x, H - 0.012, l.z] });
+    group.add(new THREE.Mesh(strips.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true })));
+  }
+  return group;
+}
+
 // Chậu cây xanh: chậu + đất (1 mesh gộp) và 14 lá (1 InstancedMesh). Cao ≈ 1.4·scale m.
 export function createLushPottedPlant(THREE, ctx, scale = 1.0) {
   const group = new THREE.Group();

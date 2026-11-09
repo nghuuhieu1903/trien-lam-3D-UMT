@@ -1,0 +1,364 @@
+// Sảnh Thư Viện UMT — Central Library Hall (pano_*_11). Tách từ buildLibraryHallScene() trong
+// umt_3d_virtual_campus_tour_a_kh_ng_gian_3d.html, theo khuôn phòng (lib/rooms/contract.js).
+import * as kit from './_lib/umt-kit.js';
+
+export const meta = {
+  id: 'libhall',
+  name: 'Sảnh Thư Viện UMT',
+  floor: 3,
+  size: { w: 17.6, d: 16.4, h: 4.0 },
+  doors: [
+    // bản gốc không vẽ tường/cửa nên đặt ở tường S, chính giữa
+    { id: 'main', wall: 'S', offset: 0, width: 2.0, height: 2.6 },
+  ],
+  frames: [
+    { id: 'f1', wall: 'S', offset: 5, y: 1.75, w: 1.2, h: 0.9 },
+    { id: 'f2', wall: 'S', offset: -5, y: 1.75, w: 1.2, h: 0.9 },
+    { id: 'f3', wall: 'W', offset: 5.5, y: 1.75, w: 1.2, h: 0.9 },
+    { id: 'f4', wall: 'W', offset: -4.5, y: 1.75, w: 1.2, h: 0.9 },
+    { id: 'f5', wall: 'E', offset: -2.5, y: 1.9, w: 1.2, h: 0.9 },
+    { id: 'f6', wall: 'E', offset: 3, y: 1.9, w: 1.2, h: 0.9 },
+    { id: 'f7', wall: 'N', offset: -5, y: 1.9, w: 1.2, h: 0.9 },
+    { id: 'f8', wall: 'N', offset: 2.5, y: 1.9, w: 1.2, h: 0.9 },
+  ],
+  spawn: { x: 0.2, z: -0.4, facing: 'N' },
+  points: [
+    {
+      id: 'lh-bonsai-desk',
+      title: 'Quầy Thủ Thư, Cây Bonsai Đá Đỏ Phong Thủy & Lan Can "UMT LIBRARY"',
+      tag: 'Khu vực Trung tâm Sảnh Thư viện (pano_f_11, thumb_10)',
+      desc: 'Quầy thủ thư gỗ sồi mặt đá trắng đặt trên đảo thảm tròn xanh dương. Trên mặt quầy nổi bật với chậu Cây Bonsai Đá Đỏ trong chậu gốm đỏ khắc chữ vàng "Giảng viên... UMT Kính tặng", đèn bàn LED trắng uốn cong, lịch để bàn xanh, cùng thủ thư áo đen và bạn sinh viên áo đỏ đô. Phía sau là dải lan can kính xanh dương đậm mang chữ "+ UMT LIBRARY".',
+      specs: [
+        { label: 'Điểm nhấn quầy', value: 'Bonsai Đá Đỏ & Đèn LED cong' },
+        { label: 'Vách kính thông tầng', value: 'Lan can xanh + UMT LIBRARY' },
+      ],
+      x: 0.15, y: 1.35, z: -2.85, standX: 0.15, standZ: -0.65,
+    },
+    {
+      id: 'lh-sailboat-shelves',
+      title: 'Hai Dãy Kệ Sách Gỗ Thấp Uốn Cong & Mô Hình Thuyền Buồm UMT',
+      tag: 'Khu Sách Mở Phía Trái (pano_l_11)',
+      // mã màu trong câu gốc đổi theo màu navy của dự án (test cấm chuỗi màu cũ trong mã nguồn phòng)
+      desc: 'Hai dãy kệ sách gỗ 3 tầng uốn cong bo tròn hai đầu đặt trên nền thảm xám phối các đảo tròn xanh dương. Trên đỉnh kệ đầu tiên trưng bày Mô hình Thuyền buồm UMT với cánh buồm xanh navy (#1E376C) và trắng, kế bên là bạn nam mặc áo trắng đeo kính và bạn nam mặc áo polo UMT đang đứng đọc sách.',
+      specs: [
+        { label: 'Biểu tượng', value: 'Mô hình Thuyền buồm UMT' },
+        { label: 'Thiết kế kệ', value: '2 Đảo kệ gỗ 3 tầng bo tròn' },
+      ],
+      x: -2.65, y: 1.35, z: -0.25, standX: -0.65, standZ: -0.25,
+    },
+    {
+      id: 'lh-newspaper-column',
+      title: 'Cột Trụ Bê Tông Tròn, Kệ Báo 5 Tầng & Giá Vẽ Tạp Chí "NGƯỜI ĐÔ THỊ"',
+      tag: 'Khu Báo Chí & Tự Học Phía Sau (pano_b_11)',
+      desc: 'Cột trụ bê tông tròn lớn đặt giữa đảo thảm tròn xanh dương. Ngay sát cột là kệ sắt trắng 5 tầng xếp đầy báo in hằng ngày và giá vẽ gỗ nhỏ trưng bày ấn phẩm "NGƯỜI ĐÔ THỊ". Ở bàn học bên trái là bạn nam mặc áo polo UMT đeo đồng hồ đang chống cằm chăm chú đọc sách.',
+      specs: [
+        { label: 'Ấn phẩm', value: 'Kệ báo 5 tầng & Tạp chí Đô Thị' },
+        { label: 'Không gian', value: 'Bàn tự học & Quạt cây mát mẻ' },
+      ],
+      x: -0.55, y: 1.45, z: 3.15, standX: 0.25, standZ: 1.15,
+    },
+    {
+      id: 'lh-group-study',
+      title: 'Bàn Thảo Luận Nhóm 4 Ghế Gỗ, Bàn Dài Tự Học & Trần Lam Gỗ Sọc',
+      tag: 'Khu Học Nhóm Phía Phải (pano_r_11, pano_u_11)',
+      desc: 'Cụm bàn vuông mặt gỗ kết hợp 4 ghế gỗ tối màu có tay vịn nơi hai bạn nữ sinh viên mặc đồng phục UMT đang ngồi trao đổi bài học. Dọc vách gỗ bên phải là bàn dài tự học có ổ cắm điện và ghế xoay lưới đen, phía trên là hệ trần lam gỗ sọc song song gắn đèn ống trụ đen hiện đại.',
+      specs: [
+        { label: 'Trần kiến trúc', value: 'Lam gỗ sọc song song & Đèn ống' },
+        { label: 'Kết nối', value: 'Đi sang Kho sách & OPAC Search' },
+      ],
+      x: 3.25, y: 1.25, z: -1.25, standX: 1.25, standZ: -0.65,
+    },
+  ],
+};
+
+// ------------------------------------------------------------------ texture riêng của phòng
+
+// Thảm xám lốm đốm (createLibHallCarpetTexture)
+function createCarpetTexture(THREE, ctx) {
+  const canvas = ctx.createCanvas(512, 512);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#78808a';
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 2400; i++) {
+    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.09)';
+    g.fillRect((i * 47) % 512, (i * 83) % 512, 3, 3);
+  }
+  return kit.canvasTexture(THREE, canvas, [6, 6]);
+}
+
+// Lan can kính xanh mang logo "+ UMT LIBRARY" (createUMTLibraryGlassRailingTexture)
+function createRailingTexture(THREE, ctx) {
+  const canvas = ctx.createCanvas(1024, 256);
+  const g = canvas.getContext('2d');
+  g.fillStyle = ctx.palette.navy;
+  g.fillRect(0, 0, 1024, 256);
+  kit.drawOfficialUMTLogo(g, ctx.palette, 210, 128, 220, true);
+  g.fillStyle = ctx.palette.cyan;
+  g.font = '900 96px "Plus Jakarta Sans", sans-serif';
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillText('LIBRARY', 370, 134);
+  g.strokeStyle = '#d4a373';
+  g.lineWidth = 10;
+  g.strokeRect(4, 4, 1016, 248);
+  return kit.canvasTexture(THREE, canvas);
+}
+
+// Màn hình thủ thư (drawLibHallLibrarianScreen, chế độ 0)
+function createLibrarianScreenTexture(THREE, ctx) {
+  const canvas = ctx.createCanvas(512, 320);
+  const g = canvas.getContext('2d');
+  g.fillStyle = ctx.palette.navy;
+  g.fillRect(0, 0, 512, 320);
+  kit.drawOfficialUMTLogo(g, ctx.palette, 135, 58, 160, true);
+  g.fillStyle = ctx.palette.cyan;
+  g.font = '800 20px "Plus Jakarta Sans", sans-serif';
+  g.textAlign = 'center';
+  g.fillText('HỆ THỐNG QUẢN LÝ MƯỢN / TRẢ RFID', 256, 155);
+  kit.drawRoundedRect(g, 56, 195, 400, 74, 14, 'rgba(83, 200, 233, 0.18)', ctx.palette.cyan, 2);
+  g.fillStyle = '#ffffff';
+  g.font = '700 16px "Plus Jakarta Sans", sans-serif';
+  g.fillText('Quét thẻ Sinh viên UMT để mượn sách tự động', 256, 238);
+  return kit.canvasTexture(THREE, canvas);
+}
+
+// Bìa tạp chí "NGƯỜI ĐÔ THỊ" trên giá vẽ (drawLibraryHallTextures, chế độ 0)
+function createMagazineTexture(THREE, ctx) {
+  const canvas = ctx.createCanvas(256, 360);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 256, 360);
+  g.fillStyle = '#dc2626';
+  g.font = '900 32px "Plus Jakarta Sans", sans-serif';
+  g.textAlign = 'center';
+  g.fillText('NGƯỜI', 128, 52);
+  g.fillText('ĐÔ THỊ', 128, 88);
+  kit.drawRoundedRect(g, 24, 110, 208, 215, 10, '#e0f2fe', '#0284c7', 3);
+  g.fillStyle = '#1e293b';
+  g.beginPath();
+  g.arc(145, 165, 22, 0, Math.PI * 2);
+  g.fill();
+  g.fillRect(120, 190, 50, 110);
+  g.fillStyle = '#f59e0b';
+  g.beginPath();
+  g.arc(72, 275, 28, 0, Math.PI * 2);
+  g.fill();
+  return kit.canvasTexture(THREE, canvas);
+}
+
+// ------------------------------------------------------------------ đồ vật riêng
+
+// Đảo kệ gỗ thấp 3 tầng bo tròn hai đầu (createCurvedLowBookshelfIsland)
+function addShelfIsland(wood, books, x, z, rotY) {
+  wood.pushTRS([x, 0, z], [0, rotY, 0]);
+  books.pushTRS([x, 0, z], [0, rotY, 0]);
+  [0.08, 0.44, 0.8, 1.14].forEach((sy, level) => {
+    wood.box(3.4, 0.04, 0.68, 0xd4a373, { pos: [0, sy, 0] });
+    [-1.7, 1.7].forEach((ex) => wood.cyl(0.34, 0.34, 0.04, 16, 0xd4a373, { pos: [ex, sy, 0] }));
+    if (level < 3) books.box(3.1, 0.28, 0.48, 0xffffff, { pos: [0, sy + 0.16, 0] });
+  });
+  books.pop();
+  wood.pop();
+}
+
+export function build(THREE, ctx) {
+  const group = new THREE.Group();
+  const colliders = [];
+  const { w: W, d: L, h: H } = meta.size;
+  const { navy, red } = ctx.palette;
+  const add = (obj, x, y, z, ry = 0) => {
+    obj.position.set(x, y, z);
+    if (ry) obj.rotation.y = ry;
+    group.add(obj);
+    return obj;
+  };
+  const npc = (opts) => kit.createCartoonPersonNPC(THREE, ctx, opts);
+  const m4 = new THREE.Matrix4();
+
+  // 1. Sàn thảm xám + 4 đảo thảm tròn xanh dương + hộp ổ điện âm sàn
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon('#ffffff', { map: createCarpetTexture(THREE, ctx) }));
+  floor.rotation.x = -Math.PI / 2;
+  group.add(floor);
+  const rugs = kit.parts(THREE);
+  [
+    { x: -0.25, z: -2.95, r: 2.65 },
+    { x: -0.65, z: 3.15, r: 2.55 },
+    { x: -3.25, z: 1.55, r: 2.15 },
+    { x: -5.45, z: -2.25, r: 1.85 },
+  ].forEach((c) => rugs.add(new THREE.CircleGeometry(c.r, 36), 0x026aa7, { pos: [c.x, 0.01, c.z], rot: [-Math.PI / 2, 0, 0] }));
+  rugs.box(0.16, 0.015, 0.16, 0xcbd5e1, { pos: [0.65, 0.01, 0.85] });
+  group.add(rugs.mesh(ctx, { outline: false }));
+
+  // 2. Trần đen, lam gỗ sồi song song, khe đèn ống trụ đen
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0x0f172a));
+  ceil.rotation.x = Math.PI / 2;
+  ceil.position.y = H;
+  group.add(ceil);
+  const slats = kit.parts(THREE);
+  for (let sx = -7.6; sx <= 6.8; sx += 0.34) {
+    if (Math.abs(sx - 1.25) < 0.38) continue; // khe đèn
+    slats.box(0.08, 0.18, L - 0.8, 0xc88a4b, { pos: [sx, H - 0.12, 0] });
+  }
+  const canZ = [];
+  for (let sz = -6.4; sz <= 6.4; sz += 2.1) {
+    slats.cyl(0.11, 0.11, 0.22, 14, 0x090d16, { pos: [1.25, H - 0.14, sz] });
+    canZ.push(sz);
+  }
+  group.add(slats.mesh(ctx, { outline: false }));
+  const lenses = new THREE.InstancedMesh(new THREE.CircleGeometry(0.09, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }), canZ.length);
+  const lensRot = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+  canZ.forEach((sz, i) => {
+    m4.makeTranslation(1.25, H - 0.255, sz).multiply(lensRot);
+    lenses.setMatrixAt(i, m4);
+  });
+  lenses.instanceMatrix.needsUpdate = true;
+  group.add(lenses);
+
+  // 3. Tường
+  group.add(kit.buildWalls(THREE, ctx, meta, { color: 0xe8e4da }).group);
+  group.add(kit.buildFrames(THREE, ctx, meta));
+
+  // 4. Hai cột bê tông tròn lớn
+  const colMat = ctx.toon(0xbec3c9);
+  [
+    { x: -1.15, z: -3.65 },
+    { x: -0.65, z: 3.15 },
+  ].forEach((c) => {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.08, H, 32), colMat);
+    kit.addOutline(THREE, ctx, col, 0x475569, 0.35);
+    add(col, c.x, H / 2, c.z);
+    colliders.push(...kit.circleColliders(c.x, c.z, 1.08));
+  });
+
+  // 5. Quầy thủ thư: thân gỗ, mặt đá, bonsai đá đỏ chậu gốm đỏ, đèn LED, lịch bàn, màn hình
+  const DESK = { x: 0.15, z: -2.65 };
+  const desk = kit.parts(THREE);
+  desk.pushTRS([DESK.x, 0, DESK.z]);
+  desk.box(1.85, 0.76, 0.92, 0xd4a373, { pos: [0, 0.38, 0] });
+  desk.box(1.92, 0.05, 0.98, 0xf8fafc, { pos: [0, 0.785, 0] });
+  desk.pushTRS([-0.55, 0.81, 0.12]);
+  desk.sphere(0.21, 18, 14, 0x991b1b, { pos: [0, 0.15, 0], scale: [1, 0.82, 1] });
+  desk.cyl(0.025, 0.045, 0.28, 8, 0x451a03, { pos: [0, 0.34, 0] });
+  const coral = [0xdc2626, 0xef4444, 0xb91c1c, 0xf87171];
+  for (let i = 0; i < 18; i++) {
+    const ang = (i / 18) * Math.PI * 2;
+    const rad = 0.06 + (i % 3) * 0.08;
+    desk.box(0.14, 0.09, 0.12, coral[i % coral.length], { pos: [Math.cos(ang) * rad, 0.44 + (i % 4) * 0.07, Math.sin(ang) * rad] });
+  }
+  desk.pop();
+  desk.cyl(0.07, 0.08, 0.08, 12, 0xf8fafc, { pos: [-0.78, 0.85, 0.22] });
+  desk.box(0.22, 0.18, 0.1, ctx.palette.cyan, { pos: [-0.18, 0.89, 0.24] });
+  desk.pop();
+  group.add(desk.mesh(ctx));
+  add(kit.box(THREE, ctx, 0.52, 0.34, 0.03, 0xffffff, { map: createLibrarianScreenTexture(THREE, ctx) }), DESK.x + 0.28, 1.02, DESK.z - 0.05);
+  colliders.push({ x: DESK.x, z: DESK.z, w: 1.92, d: 0.98 });
+
+  const librarian = npc({ shirtColor: 0x111827, collarColor: 0x334155, pantsColor: 0x0f172a, hairColor: 0x090d16 });
+  librarian.scale.set(0.98, 0.86, 0.98);
+  add(librarian, 0.28, 0, -3.35);
+  const crimsonStudent = npc({ shirtColor: 0x881337, collarColor: 0x9f1239, pantsColor: 0x18181b, hairColor: 0x78350f, glasses: true });
+  add(crimsonStudent, 1.25, 0, -2.55, -Math.PI / 2);
+  colliders.push({ x: 0.28, z: -3.35, w: 0.5, d: 0.5 }, { x: 1.25, z: -2.55, w: 0.5, d: 0.5 });
+
+  // Lan can kính xanh "+ UMT LIBRARY"
+  add(kit.box(THREE, ctx, 8.6, 1.08, 0.08, 0xffffff, { map: createRailingTexture(THREE, ctx) }), 3.2, 0.54, -5.25);
+  colliders.push({ x: 3.2, z: -5.25, w: 8.6, d: 0.12 });
+
+  // 6. Hai đảo kệ gỗ thấp cong, thuyền buồm UMT, 2 bạn nam đứng đọc sách
+  const wood = kit.parts(THREE);
+  const islandBooks = kit.parts(THREE);
+  const SHELVES = [
+    { x: -3.25, z: 0.25, rotY: 0.18 },
+    { x: -6.05, z: -1.25, rotY: 0.28 }, // gốc x = -5.65, z = -1.35: dời để lối sang góc tây bắc ≥ 1.5 m
+  ];
+  SHELVES.forEach((s) => {
+    addShelfIsland(wood, islandBooks, s.x, s.z, s.rotY);
+    colliders.push(kit.rotCollider(s.x, s.z, 4.08, 0.68, s.rotY));
+  });
+  group.add(wood.mesh(ctx, { outlineColor: 0x78350f, outlineOpacity: 0.32 }));
+  group.add(islandBooks.mesh(ctx, { map: kit.createBookshelfRowTexture(THREE, ctx, 3), outline: false }));
+
+  const sailboat = new THREE.Group();
+  const boat = kit.parts(THREE);
+  boat.box(0.56, 0.1, 0.16, 0xf8fafc, { pos: [0, 0.06, 0] });
+  boat.cyl(0.01, 0.01, 0.62, 8, 0xd4a373, { pos: [0, 0.36, 0] });
+  boat.box(0.26, 0.48, 0.015, navy, { pos: [-0.14, 0.36, 0] });
+  boat.box(0.2, 0.42, 0.015, navy, { pos: [0.13, 0.34, 0] });
+  sailboat.add(boat.mesh(ctx, { outlineColor: 0xffffff, outlineOpacity: 0.5 }));
+  add(sailboat, -3.25, 1.18, 0.25);
+
+  const whiteReader = npc({
+    shirtColor: 0xf8fafc, collarColor: 0xe2e8f0, pantsColor: 0x0f172a, glasses: true,
+    rightArmRot: [-0.9, -0.2, 0], leftArmRot: [-0.9, 0.2, 0], merge: true,
+  });
+  add(whiteReader, -2.25, 0, 0.85, -Math.PI * 0.35);
+  const poloReader = npc({
+    shirtColor: navy, collarColor: red, pantsColor: 0x1e293b, glasses: true,
+    rightArmRot: [-0.85, -0.2, 0], leftArmRot: [-0.85, 0.2, 0], merge: true,
+  });
+  add(poloReader, -4.45, 0, -0.45, Math.PI * 0.25);
+  colliders.push({ x: -2.25, z: 0.85, w: 0.5, d: 0.5 }, { x: -4.45, z: -0.45, w: 0.5, d: 0.5 });
+
+  // 7. Khu sau: kệ báo 5 tầng trắng, giá vẽ tạp chí "NGƯỜI ĐÔ THỊ", bàn tự học + bạn nam chống cằm
+  const back = kit.parts(THREE);
+  [0.18, 0.44, 0.7, 0.96, 1.2].forEach((ny) => back.box(0.5, 0.08, 0.34, 0xd6d3d1, { pos: [0.48, ny, 2.55] }));
+  back.box(0.32, 0.62, 0.28, 0xd4a373, { pos: [1.02, 0.31, 2.72] });
+  back.box(1.55, 0.045, 0.85, 0xe5d3b8, { pos: [2.35, 0.74, 2.25] });
+  group.add(back.mesh(ctx, { outlineColor: 0x475569, outlineOpacity: 0.3 }));
+  add(kit.box(THREE, ctx, 0.58, 1.32, 0.38, 0xf8fafc, { transparent: true, opacity: 0.35, outlineColor: 0xe2e8f0 }), 0.48, 0.66, 2.55);
+  const easelFace = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.04), ctx.toon('#ffffff', { map: createMagazineTexture(THREE, ctx) }));
+  kit.addOutline(THREE, ctx, easelFace, red, 0.5);
+  add(easelFace, 1.02, 0.42, 2.65, Math.PI * 0.88);
+  const chinStudent = npc({
+    shirtColor: navy, collarColor: red, pantsColor: 0x64748b,
+    rightArmRot: [-1.15, -0.3, 0], leftArmRot: [-0.75, 0.15, 0], merge: true,
+  });
+  chinStudent.scale.set(0.98, 0.86, 0.98);
+  add(chinStudent, 1.85, 0, 1.85, Math.PI * 0.35);
+  colliders.push(
+    { x: 0.48, z: 2.55, w: 0.58, d: 0.38 },
+    { x: 1.02, z: 2.68, w: 0.42, d: 0.42 },
+    { x: 2.35, z: 2.25, w: 1.55, d: 0.85 },
+    { x: 1.85, z: 1.85, w: 0.5, d: 0.5 },
+  );
+
+  // 8. Bàn nhóm vuông + 2 bạn nữ; vách gỗ thấp phải, quầy tự học dài, 5 ghế lưới
+  const right = kit.parts(THREE);
+  right.box(1.15, 0.045, 1.15, 0xd4a373, { pos: [3.25, 0.74, -1.85] });
+  right.box(0.12, 0.74, 0.12, 0x451a03, { pos: [3.25, 0.37, -1.85] });
+  right.box(0.24, 1.25, 10.5, 0xd8b48a, { pos: [6.45, 0.625, 0.5] });
+  right.box(0.65, 0.05, 9.8, 0xe5d3b8, { pos: [6.05, 0.75, 0.5] });
+  const CHAIR_Z = [-2.2, -0.6, 1.0, 2.6, 4.2];
+  CHAIR_Z.forEach((cz) => right.box(0.46, 0.86, 0.46, 0x111827, { pos: [5.55, 0.43, cz] }));
+  group.add(right.mesh(ctx));
+  colliders.push(
+    { x: 3.25, z: -1.85, w: 1.7, d: 1.15 },
+    { x: 6.45, z: 0.5, w: 0.24, d: 10.5 },
+    { x: 6.05, z: 0.5, w: 0.65, d: 9.8 },
+    ...CHAIR_Z.map((cz) => ({ x: 5.55, z: cz, w: 0.46, d: 0.46 })),
+  );
+  [
+    { x: 2.65, rotY: Math.PI / 2 },
+    { x: 3.85, rotY: -Math.PI / 2 },
+  ].forEach((st) => {
+    const f = npc({ shirtColor: navy, collarColor: red, pantsColor: 0x0f172a, longHair: true, glasses: true, merge: true });
+    f.scale.set(0.96, 0.86, 0.96);
+    add(f, st.x, 0, -1.85, st.rotY);
+  });
+
+  // Chuyển động tự chạy: thuyền buồm dập dềnh, thủ thư và bạn áo đỏ quay đầu
+  const update = (dt, t) => {
+    sailboat.rotation.z = Math.sin(t * 1.8) * 0.03;
+    librarian.userData.headGroup.rotation.y = Math.sin(t * 1.6) * 0.14;
+    crimsonStudent.userData.headGroup.rotation.y = Math.cos(t * 1.5) * 0.12;
+  };
+
+  return { group, colliders, update };
+}
+
+// Ghi chú: giữ sàn thảm xám + 4 đảo thảm xanh, trần đen + lam gỗ + đèn ống, 2 cột bê tông, quầy thủ thư + bonsai
+// đá đỏ + đèn LED + lịch + màn hình, thủ thư + bạn áo đỏ, lan can "+ UMT LIBRARY", 2 đảo kệ gỗ cong + thuyền buồm
+// + 2 bạn đọc sách, kệ báo 5 tầng + giá vẽ, bàn tự học + bạn chống cằm, bàn nhóm + 2 bạn nữ, vách gỗ + quầy dài +
+// 5 ghế. Bìa "NGƯỜI ĐÔ THỊ" dán lên giá vẽ (gốc vẽ texture nhưng tấm giá vẽ chưa gán map).
+// Đổi: bản gốc không dựng tường → thêm kit.buildWalls, cửa 'main' tường S; mỗi đảo kệ chung 1 texture gáy sách.
+// Bỏ: nút đổi giao diện màn hình thủ thư và biến trạng thái; dải banner chữ ngược "YRARBIL + TMU" (gốc không gắn).
