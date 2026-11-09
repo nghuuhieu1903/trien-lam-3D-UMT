@@ -82,58 +82,6 @@ export const meta = {
 
 // ------------------------------------------------------------------ texture riêng của phòng
 
-// Gạch kem 600×600 (createLibraryCreamTileTexture)
-function createCreamTileTexture(THREE, ctx) {
-  const canvas = ctx.createCanvas(512, 512);
-  const g = canvas.getContext('2d');
-  g.fillStyle = '#e5dec9';
-  g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 900; i++) {
-    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(180,170,150,0.15)';
-    g.fillRect((i * 53) % 512, (i * 79) % 512, 8, 8);
-  }
-  g.strokeStyle = '#9ca3af';
-  g.lineWidth = 3;
-  for (let k = 0; k <= 512; k += 128) {
-    g.beginPath();
-    g.moveTo(k, 0);
-    g.lineTo(k, 512);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(0, k);
-    g.lineTo(512, k);
-    g.stroke();
-  }
-  return kit.canvasTexture(THREE, canvas, [5, 5]);
-}
-
-// Dãy gáy sách nhiều màu (createBookshelfRowTexture)
-function createBookshelfRowTexture(THREE, ctx, seed = 0) {
-  const canvas = ctx.createCanvas(512, 128);
-  const g = canvas.getContext('2d');
-  g.fillStyle = seed % 2 === 0 ? '#e5e0d5' : '#dbeafe';
-  g.fillRect(0, 0, 512, 128);
-  const bookColors = [
-    '#0284c7', '#dc2626', '#f59e0b', '#1e3a8a', '#f8fafc', '#16a34a', '#0f172a',
-    '#ea580c', '#7c3aed', '#0d9488', '#facc15', '#ffffff', '#2563eb', '#be123c',
-  ];
-  let x = 8;
-  let idx = seed * 7;
-  while (x < 496) {
-    const bw = 10 + (idx % 9);
-    const bh = 86 + (idx % 24);
-    g.fillStyle = bookColors[idx % bookColors.length];
-    g.fillRect(x, 128 - bh, bw - 1, bh);
-    g.fillStyle = '#ffffff';
-    g.fillRect(x + 1, 128 - 22, Math.max(4, bw - 3), 14);
-    g.fillStyle = '#16a34a';
-    g.fillRect(x + 1, 128 - 8, Math.max(4, bw - 3), 5);
-    x += bw + (idx % 5 === 0 ? 6 : 1);
-    idx++;
-  }
-  return kit.canvasTexture(THREE, canvas);
-}
-
 // Dải kính xanh navy "UMT LIBRARY" trên đỉnh cầu thang (createUMTLibraryGlassRailingTexture)
 function createLibraryRailingTexture(THREE, ctx) {
   const canvas = ctx.createCanvas(1024, 256);
@@ -386,7 +334,7 @@ export function build(THREE, ctx) {
   const glow = (color) => new THREE.MeshBasicMaterial({ color }); // đèn / hộp đèn tự phát sáng
 
   // 1. Sàn gạch kem, thảm terrazzo bán nguyệt trước cầu thang, thảm xám chân cầu thang phải
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon('#ffffff', { map: createCreamTileTexture(THREE, ctx) }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon('#ffffff', { map: kit.createCreamTileTexture(THREE, ctx) }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   const flat = kit.parts(THREE);
@@ -512,19 +460,11 @@ export function build(THREE, ctx) {
   const backs = kit.parts(THREE);
   const books = kit.parts(THREE);
   for (let bx = -1.2; bx <= 2.2; bx += 1.65) {
-    wood.box(0.05, bayH, bayD, 0xd6a86e, { pos: [bx - bayW / 2 + 0.025, bayH / 2, 0] });
-    wood.box(0.05, bayH, bayD, 0xd6a86e, { pos: [bx + bayW / 2 - 0.025, bayH / 2, 0] });
-    backs.box(bayW - 0.04, bayH - 0.08, 0.02, 0xe0f2fe, { pos: [bx, bayH / 2, -bayD / 2 + 0.02] });
-    const levels = [0.16, 0.72, 1.28, 1.84, 2.4, 2.96, bayH - 0.03].filter((sy) => sy <= bayH);
-    levels.forEach((sy, k) => {
-      wood.box(bayW - 0.04, 0.045, bayD, 0xd6a86e, { pos: [bx, sy, 0] });
-      if (k > 0 && k < levels.length - 1) wood.box(0.26, 0.035, 0.015, 0xffffff, { pos: [bx, sy, bayD / 2 + 0.008] });
-      if (k < levels.length - 1 && sy + 0.46 <= bayH) books.box(bayW - 0.14, 0.44, bayD * 0.68, 0xffffff, { pos: [bx, sy + 0.24, -0.02] });
-    });
+    kit.addBookshelfBay({ wood, backs, books }, { x: bx, w: bayW, h: bayH, d: bayD, backColor: 0xe0f2fe });
   }
   bookstore.add(wood.mesh(ctx));
   bookstore.add(new THREE.Mesh(backs.geometry(), ctx.toon('#e0f2fe', { transparent: true, opacity: 0.42, depthWrite: false })));
-  bookstore.add(books.mesh(ctx, { map: createBookshelfRowTexture(THREE, ctx, 0), outline: false }));
+  bookstore.add(books.mesh(ctx, { map: kit.createBookshelfRowTexture(THREE, ctx, 0), outline: false }));
   // vật cản: dãy kệ từ x cục bộ -2.0 đến 2.9 (tâm 0.45)
   const bsLocal = (lx, lz) => [BX + lx * Math.cos(BR) + lz * Math.sin(BR), BZ - lx * Math.sin(BR) + lz * Math.cos(BR)];
   const [bcx, bcz] = bsLocal(0.45, 0);

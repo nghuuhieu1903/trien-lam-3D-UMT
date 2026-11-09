@@ -488,7 +488,98 @@ export function createDoorSignTexture(THREE, ctx, title, subtitle = '', bgHex = 
   return canvasTexture(THREE, canvas);
 }
 
+// Gạch kem 600×600 (createLibraryCreamTileTexture) – sàn atrium, library.
+export function createCreamTileTexture(THREE, ctx, repeat = [5, 5]) {
+  const canvas = ctx.createCanvas(512, 512);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#e5dec9';
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(180,170,150,0.15)';
+    g.fillRect((i * 53) % 512, (i * 79) % 512, 8, 8);
+  }
+  g.strokeStyle = '#9ca3af';
+  g.lineWidth = 3;
+  for (let k = 0; k <= 512; k += 128) {
+    g.beginPath();
+    g.moveTo(k, 0);
+    g.lineTo(k, 512);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(0, k);
+    g.lineTo(512, k);
+    g.stroke();
+  }
+  return canvasTexture(THREE, canvas, repeat);
+}
+
+// Thảm xám be dạng ô (createOneHubCarpetTexture) – sàn onehub, admissions.
+export function createOneHubCarpetTexture(THREE, ctx, repeat = [5, 3]) {
+  const canvas = ctx.createCanvas(512, 512);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#a39585';
+  g.fillRect(0, 0, 512, 512);
+  for (let gx = 0; gx < 4; gx++) {
+    for (let gy = 0; gy < 4; gy++) {
+      g.fillStyle = (gx + gy) % 2 === 0 ? '#a89a8a' : '#9c8e7e';
+      g.fillRect(gx * 128, gy * 128, 128, 128);
+    }
+  }
+  for (let i = 0; i < 2800; i++) {
+    g.fillStyle = i % 3 === 0 ? '#b5a898' : i % 2 === 0 ? '#8a7c6d' : '#c2b6a7';
+    g.globalAlpha = 0.28;
+    g.fillRect((i * 37) % 512, (i * 71) % 512, 4, 2);
+  }
+  g.globalAlpha = 1.0;
+  return canvasTexture(THREE, canvas, repeat);
+}
+
+// Dãy gáy sách nhiều màu + tem số phân loại (createBookshelfRowTexture) – atrium, library.
+export function createBookshelfRowTexture(THREE, ctx, seed = 0) {
+  const canvas = ctx.createCanvas(512, 128);
+  const g = canvas.getContext('2d');
+  g.fillStyle = seed % 2 === 0 ? '#e5e0d5' : '#dbeafe';
+  g.fillRect(0, 0, 512, 128);
+  const bookColors = [
+    '#0284c7', '#dc2626', '#f59e0b', '#1e3a8a', '#f8fafc', '#16a34a', '#0f172a',
+    '#ea580c', '#7c3aed', '#0d9488', '#facc15', '#ffffff', '#2563eb', '#be123c',
+  ];
+  let x = 8;
+  let idx = seed * 7;
+  while (x < 496) {
+    const bw = 10 + (idx % 9);
+    const bh = 86 + (idx % 24);
+    g.fillStyle = bookColors[idx % bookColors.length];
+    g.fillRect(x, 128 - bh, bw - 1, bh);
+    g.fillStyle = '#ffffff';
+    g.fillRect(x + 1, 128 - 22, Math.max(4, bw - 3), 14);
+    g.fillStyle = '#16a34a';
+    g.fillRect(x + 1, 128 - 8, Math.max(4, bw - 3), 5);
+    x += bw + (idx % 5 === 0 ? 6 : 1);
+    idx++;
+  }
+  return canvasTexture(THREE, canvas);
+}
+
 // ------------------------------------------------------------------ đồ vật dùng chung
+
+// Một khoang kệ sách gỗ 6 tầng (createWoodenBookshelfBay) thêm vào 3 khối gộp:
+//   set.wood  – trụ đứng, ván kệ, nhãn số phân loại (và tấm lưng nếu set.backs không có)
+//   set.backs – tấm lưng (vd. kính mờ trong suốt), set.books – khối gáy sách (dùng texture gáy sách).
+// Khoang đứng giữa x, đáy ở y = 0, mặt trước hướng +Z. Tầng nào không vừa chiều cao h thì bỏ.
+export function addBookshelfBay(set, { x = 0, w = 1.65, h = 3.45, d = 0.42, woodColor = 0xd6a86e, backColor = 0xe5e0d5 } = {}) {
+  const { wood, books } = set;
+  const backs = set.backs || wood;
+  wood.box(0.05, h, d, woodColor, { pos: [x - w / 2 + 0.025, h / 2, 0] });
+  wood.box(0.05, h, d, woodColor, { pos: [x + w / 2 - 0.025, h / 2, 0] });
+  backs.box(w - 0.04, h - 0.08, 0.02, backColor, { pos: [x, h / 2, -d / 2 + 0.02] });
+  const levels = [0.16, 0.72, 1.28, 1.84, 2.4, 2.96, h - 0.03].filter((sy) => sy <= h);
+  levels.forEach((sy, k) => {
+    wood.box(w - 0.04, 0.045, d, woodColor, { pos: [x, sy, 0] });
+    if (k > 0 && k < levels.length - 1) wood.box(0.26, 0.035, 0.015, 0xffffff, { pos: [x, sy, d / 2 + 0.008] });
+    if (k < levels.length - 1 && sy + 0.46 <= h) books.box(w - 0.14, 0.44, d * 0.68, 0xffffff, { pos: [x, sy + 0.24, -0.02] });
+  });
+}
 
 // Chậu cây xanh: chậu + đất (1 mesh gộp) và 14 lá (1 InstancedMesh). Cao ≈ 1.4·scale m.
 export function createLushPottedPlant(THREE, ctx, scale = 1.0) {

@@ -80,27 +80,6 @@ export const meta = {
 
 // ------------------------------------------------------------------ texture riêng của phòng
 
-// Thảm xám be dạng ô (createOneHubCarpetTexture)
-function createOneHubCarpetTexture(THREE, ctx) {
-  const canvas = ctx.createCanvas(512, 512);
-  const g = canvas.getContext('2d');
-  g.fillStyle = '#a39585';
-  g.fillRect(0, 0, 512, 512);
-  for (let gx = 0; gx < 4; gx++) {
-    for (let gy = 0; gy < 4; gy++) {
-      g.fillStyle = (gx + gy) % 2 === 0 ? '#a89a8a' : '#9c8e7e';
-      g.fillRect(gx * 128, gy * 128, 128, 128);
-    }
-  }
-  for (let i = 0; i < 2800; i++) {
-    g.fillStyle = i % 3 === 0 ? '#b5a898' : i % 2 === 0 ? '#8a7c6d' : '#c2b6a7';
-    g.globalAlpha = 0.28;
-    g.fillRect((i * 37) % 512, (i * 71) % 512, 4, 2);
-  }
-  g.globalAlpha = 1.0;
-  return kit.canvasTexture(THREE, canvas, [5, 3]);
-}
-
 // Tường xanh teal chữ nổi "ONE UMT+" (createOneHubTealWallTexture)
 function createOneHubTealWallTexture(THREE, ctx) {
   const canvas = ctx.createCanvas(1024, 512);
@@ -232,7 +211,7 @@ export function build(THREE, ctx) {
   const glow = (color) => new THREE.MeshBasicMaterial({ color }); // bóng đèn tự phát sáng
 
   // 1. Sàn thảm xám be, trần kem
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon('#ffffff', { map: createOneHubCarpetTexture(THREE, ctx) }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon('#ffffff', { map: kit.createOneHubCarpetTexture(THREE, ctx) }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0xeae3d5));

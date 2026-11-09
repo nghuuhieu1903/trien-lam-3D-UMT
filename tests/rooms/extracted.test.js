@@ -9,7 +9,7 @@ import { loadPiece } from '../../lib/rooms/loader.js';
 import { validateMeta, validateBuild, checkWalkability, wallSegments, doorLocal, WALLS } from '../../lib/rooms/contract.js';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
 
-const EXTRACTED_IDS = ['atrium', 'lobby1', 'onehub'];
+const EXTRACTED_IDS = ['atrium', 'lobby1', 'onehub', 'admissions', 'coffee1', 'library'];
 
 // vite-node strips file:// but keeps %20, so decode (project path contains a space).
 const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
