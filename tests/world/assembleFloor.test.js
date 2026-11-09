@@ -1,0 +1,112 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { loadPiece, instantiatePiece } from '../../lib/rooms/loader.js';
+import { createRoomCtx } from '../../lib/rooms/ctx.js';
+import { frameLocal, pointLocal } from '../../lib/rooms/contract.js';
+import { toWorld } from '../../lib/geometry/rect.js';
+import { assembleFloor } from '../../lib/world/assembleFloor.js';
+
+const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
+
+async function pieces(shellScale = 1) {
+  const ctx = { ...createRoomCtx(THREE), shellScale };
+  const shellP = await loadPiece(url('tests', 'fixtures', 'floors', 'hall40.js'), { expectedId: 'hall40', isShell: true });
+  const sampleP = await loadPiece(url('public', 'rooms', '_sample.js'), { expectedId: '_sample' });
+  return {
+    ctx,
+    shell: instantiatePiece(THREE, ctx, shellP, { id: 'hall40' }),
+    sample: instantiatePiece(THREE, ctx, sampleP, { id: '_sample' }),
+    inst: (p, o) => instantiatePiece(THREE, ctx, p, o),
+  };
+}
+
+const layout = (rooms, shellScale = 1) => ({ shellScale, plan: '', rooms, connections: [] });
+
+describe('assembleFloor', () => {
+  it('assembles shell + sample room with walls and world frames', async () => {
+    const { ctx, shell, sample } = await pieces();
+    const pl = { id: '_sample', x: 5, z: 0, rot: 90 };
+    const r = assembleFloor(THREE, ctx, { floorId: 'f1', shell, rooms: { _sample: sample }, floorLayout: layout([pl]) });
+    expect(r.group.name).toBe('floor-f1');
+    expect(r.segments.length).toBeGreaterThan(0);
+    const f1 = r.frames.find((f) => f.key === '_sample' && f.frameId === 'f1');
+    expect(f1).toBeTruthy();
+    const fl = frameLocal(sample.meta, sample.meta.frames[0]);
+    const [wx, wz] = toWorld([fl.x, fl.z], pl);
+    expect(f1.world.x).toBeCloseTo(wx, 4);
+    expect(f1.world.z).toBeCloseTo(wz, 4);
+    expect(f1.world.y).toBeCloseTo(fl.y, 4);
+    expect(f1.kind).toBe('wall');
+    const sp = sample.meta.spawn;
+    const [sx, sz] = toWorld([sp.x, sp.z], pl);
+    expect(r.roomSpawns._sample.x).toBeCloseTo(sx, 6);
+    expect(r.roomSpawns._sample.z).toBeCloseTo(sz, 6);
+    expect(r.elevators).toEqual([{ x: 0, z: -15, rot: 0 }]);
+    expect(r.anchors).toEqual({ hall: { x: 0, z: 0 } });
+    expect(r.missingRooms).toEqual([]);
+    expect(r.placeholderRooms).toEqual([]);
+  });
+
+  it('reports missing rooms without throwing', async () => {
+    const { ctx, shell, sample, inst } = await pieces();
+    const ghost = inst(await loadPiece(url('tests', 'fixtures', 'rooms', 'nope.js')), { id: 'ghost-room' });
+    expect(ghost.isPlaceholder).toBe(true);
+    const fl = layout([
+      { id: '_sample', x: 0, z: 0, rot: 0 },
+      { id: 'ghost-room', x: 15, z: 0, rot: 0 },
+      { id: 'absent', x: -15, z: 0, rot: 0 },
+    ]);
+    const r = assembleFloor(THREE, ctx, { floorId: 'f1', shell, rooms: { _sample: sample, 'ghost-room': ghost }, floorLayout: fl });
+    expect(r.missingRooms.sort()).toEqual(['absent', 'ghost-room']);
+    expect(r.placeholderRooms).toEqual(['ghost-room']);
+    expect(r.group.children.length).toBe(3); // shell + 2 rooms (absent skipped)
+  });
+
+  it('scales walkable, elevators and anchors by shellScale', async () => {
+    const { ctx, shell } = await pieces(2);
+    const r = assembleFloor(THREE, ctx, { floorId: 'f1', shell, rooms: {}, floorLayout: layout([], 2) });
+    expect(r.walkable).toEqual([[-40, -40], [40, -40], [40, 40], [-40, 40]]);
+    expect(r.elevators).toEqual([{ x: 0, z: -30, rot: 0 }]);
+    expect(r.anchors.hall).toEqual({ x: 0, z: 0 });
+    expect(r.segments.length).toBe(4);
+  });
+
+  it('puts rotated room colliders at the right world place', async () => {
+    const { ctx, shell, sample } = await pieces();
+    const withCol = { ...sample, colliders: [{ x: 1, z: 0, w: 2, d: 1 }] };
+    const pl = { id: '_sample', x: 5, z: 0, rot: 90 };
+    const base = assembleFloor(THREE, ctx, { floorId: 'f1', shell, rooms: { _sample: { ...sample, colliders: [] } }, floorLayout: layout([pl]) });
+    const r = assembleFloor(THREE, ctx, { floorId: 'f1', shell, rooms: { _sample: withCol }, floorLayout: layout([pl]) });
+    expect(r.segments.length).toBe(base.segments.length + 4);
+    // local (1,0) rotated 90deg clockwise -> world (5, 1); box 2x1 becomes 1 wide in x, 2 in z
+    const extra = r.segments.slice(base.segments.length);
+    const xs = extra.flatMap((s) => [s[0], s[2]]);
+    const zs = extra.flatMap((s) => [s[1], s[3]]);
+    expect(Math.min(...xs)).toBeCloseTo(4.5, 6);
+    expect(Math.max(...xs)).toBeCloseTo(5.5, 6);
+    expect(Math.min(...zs)).toBeCloseTo(0, 6);
+    expect(Math.max(...zs)).toBeCloseTo(2, 6);
+  });
+
+  it('scales shell point stand positions and collects points/updaters', async () => {
+    const { ctx, shell, sample } = await pieces(2);
+    const pt = { id: 'p1', title: 'T', desc: 'D', x: 3, z: 4 };
+    const meta = { ...shell.meta, points: [pt] };
+    const upd = () => {};
+    const shell2 = { ...shell, meta, update: upd };
+    const r = assembleFloor(THREE, ctx, {
+      floorId: 'f1', shell: shell2, rooms: { _sample: { ...sample, update: upd } }, floorLayout: layout([{ id: '_sample', x: 0, z: 0, rot: 0 }], 2),
+    });
+    const loc = pointLocal(meta, pt);
+    const p = r.points.find((q) => q.key === 'shell-f1');
+    expect(p.point).toBe(pt);
+    expect(p.world.x).toBeCloseTo(loc.x * 2, 6);
+    expect(p.world.z).toBeCloseTo(loc.z * 2, 6);
+    expect(p.world.standX).toBeCloseTo(loc.standX * 2, 6);
+    expect(p.world.standZ).toBeCloseTo(loc.standZ * 2, 6);
+    expect(p.world.y).toBeCloseTo(loc.y, 6);
+    expect(r.updaters).toEqual([upd, upd]);
+  });
+});
