@@ -112,6 +112,25 @@ describe('doorLocal', () => {
 });
 
 describe('frameLocal / pointLocal', () => {
+  it('uses explicit x, z as-is for any kind (shell frames)', () => {
+    const f = { id: 's1', x: 4, z: -2, rot: 90, y: 1.8, w: 1.6, h: 1.1 };
+    const r = frameLocal({}, f);
+    expect([r.x, r.y, r.z]).toEqual([4, 1.8, -2]);
+    expect(r.rotY).toBeCloseTo(-Math.PI / 2, 8);
+    expect(frameLocal({}, { id: 's2', x: 1, z: 2, w: 1, h: 1 }).rotY).toBeCloseTo(0, 8);
+  });
+
+  it('accepts shell frames with explicit x, z and no size, rejects bad rot', () => {
+    const shell = {
+      id: 'shellx', name: 'S', walkable: [[0, 0], [10, 0], [10, 10]], elevators: [],
+      frames: [{ id: 's1', x: 1, z: 2, rot: 180, y: 1.7, w: 1.6, h: 1.1 }],
+    };
+    expect(validateMeta(shell, { isShell: true }).errors).toEqual([]);
+    const bad = { ...shell, frames: [{ id: 's1', x: 1, z: 2, rot: 'x', w: 1.6, h: 1.1 }] };
+    expect(validateMeta(bad, { isShell: true }).errors.join()).toContain('rot');
+    expect(validateMeta({ ...shell, frames: [{ id: 's1', w: 1, h: 1 }] }, { isShell: true }).errors.length).toBeGreaterThan(0);
+  });
+
   it('wall frame sits on the inner face, facing into the room', () => {
     const m = room10x8([]);
     // walls are centred on the outline: inner face 0.1 m in, frame 0.02 m in front of it
