@@ -5,6 +5,7 @@ import {
   chooseLevel,
   coverFit,
   createExhibitManager,
+  isInFront,
   LEVEL_NEAR_M,
   LEVEL_FAR_M,
 } from '../../lib/world/exhibits.js';
@@ -234,6 +235,36 @@ describe('createExhibitManager', () => {
     expect(resolvers.length).toBe(4);
     resolvers.splice(0).forEach((r) => r());
     await flush();
+    m.dispose();
+  });
+});
+
+describe('isInFront và nearest theo phía mặt trước', () => {
+  it('isInFront phân biệt trước và sau tấm', () => {
+    const w = { x: 0, z: 0 };
+    expect(isInFront(w, { x: 0, z: 1 }, 0, 2)).toBe(true);
+    expect(isInFront(w, { x: 0, z: 1 }, 0, -2)).toBe(false);
+    expect(isInFront(w, { x: 0, z: 1 }, 2, 0)).toBe(false);
+  });
+
+  const build = (kind) => {
+    const f = fakeFrame('s1', 0);
+    f.kind = kind;
+    f.mesh.updateMatrixWorld(true); // PlaneGeometry nhìn về +Z
+    return createExhibitManager(THREE, { frames: [f], exhibits, images, logoUrl: null, now: () => 0 });
+  };
+
+  it('đứng phía trước trong 3 m thì đủ điều kiện, cùng khoảng cách phía sau thì không', () => {
+    const m = build('wall');
+    expect(m.nearest(0, 2)).toBeTruthy();
+    expect(m.nearest(0, -2)).toBeNull();
+    m.dispose();
+  });
+
+  it('standee (tấm một mặt) dùng cùng phép kiểm tra', () => {
+    const m = build('standee');
+    expect(m.nearest(0, 2)).toBeTruthy();
+    expect(m.nearest(0, -2)).toBeNull();
     m.dispose();
   });
 });
