@@ -1,0 +1,133 @@
+{
+  "revision": 1,
+  "floors": {
+    "1": {
+      "shellScale": 1.75,
+      "plan": {
+        "image": "/panos/so-do.jpg",
+        "pxPerMeter": 22.857,
+        "offsetX": 0,
+        "offsetZ": 0,
+        "rotation": 0
+      },
+      "rooms": [
+        {
+          "id": "atrium",
+          "x": -13.99,
+          "z": 3.69,
+          "rot": 0
+        },
+        {
+          "id": "lobby1",
+          "x": 1.43,
+          "z": -2.57,
+          "rot": 0
+        },
+        {
+          "id": "onehub",
+          "x": 18.25,
+          "z": -20.67,
+          "rot": 0
+        },
+        {
+          "id": "admissions",
+          "x": 17.55,
+          "z": 14.13,
+          "rot": 0
+        },
+        {
+          "id": "coffee1",
+          "x": -10.48,
+          "z": -22.76,
+          "rot": 0
+        },
+        {
+          "id": "library",
+          "x": 8.44,
+          "z": 23.88,
+          "rot": 0
+        },
+        {
+          "id": "sanh3",
+          "x": 2,
+          "z": 34,
+          "rot": 0
+        }
+      ],
+      "connections": [
+        {
+          "a": "lobby1.hub",
+          "b": "onehub.main"
+        }
+      ]
+    },
+    "2": {
+      "shellScale": 1,
+      "plan": {
+        "image": null,
+        "pxPerMeter": 1,
+        "offsetX": 0,
+        "offsetZ": 0,
+        "rotation": 0
+      },
+      "rooms": [],
+      "connections": []
+    },
+    "3": {
+      "shellScale": 1,
+      "plan": {
+        "image": null,
+        "pxPerMeter": 1,
+        "offsetX": 0,
+        "offsetZ": 0,
+        "rotation": 0
+      },
+      "rooms": [
+        {
+          "id": "libhall",
+          "x": -11,
+          "z": -12,
+          "rot": 0
+        },
+        {
+          "id": "winlab",
+          "x": 11,
+          "z": -12,
+          "rot": 0
+        },
+        {
+          "id": "imac",
+          "x": -11,
+          "z": 12,
+          "rot": 0
+        },
+        {
+          "id": "studio",
+          "x": 11,
+          "z": 12,
+          "rot": 0
+        }
+      ],
+      "connections": []
+    },
+    "9": {
+      "shellScale": 1,
+      "plan": {
+        "image": null,
+        "pxPerMeter": 1,
+        "offsetX": 0,
+        "offsetZ": 0,
+        "rotation": 0
+      },
+      "rooms": [
+        {
+          "id": "auditorium",
+          "x": 0,
+          "z": -4,
+          "rot": 0
+        }
+      ],
+      "connections": []
+    }
+  }
+}
