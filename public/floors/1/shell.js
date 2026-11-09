@@ -181,7 +181,8 @@ export function build(THREE, ctx) {
     new THREE.SpriteMaterial({ map: signTexture(THREE, ctx, 'LỐI VÀO ➜', palette.navy, '#ffffff'), depthWrite: false }),
   );
   entranceSign.scale.set(4, 1, 1);
-  entranceSign.position.set(entranceX + 0.8, 3.6, at(130, 975)[1]);
+  // Đặt ngoài vách kính để camera (luôn ở trong sảnh) không bao giờ đứng sát biển.
+  entranceSign.position.set(entranceX - 3, 3.6, at(130, 975)[1]);
   group.add(entranceSign);
 
   // Khung ảnh trên tường

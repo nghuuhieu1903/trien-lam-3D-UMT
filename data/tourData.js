@@ -8,8 +8,8 @@
  *              - quạt "hướng nhìn" trên sơ đồ xoay đúng theo camera
  *              - hotspot không ghi yaw sẽ TỰ TÍNH hướng theo vị trí trạm đích trên sơ đồ
  *            null = chưa biết (phòng ở tầng khác) → không vẽ quạt hướng nhìn.
- * spot3D   : vị trí điểm tròn phát sáng trong mô hình 3D hoạt hình (toạ độ px giống index.html cũ, 1m ≈ 23px).
- *            Phòng nằm trong khối nhà kín thì điểm đặt ngay trước cửa phòng.
+ * roomId   : phòng chứa trạm trong mô hình 3D (file public/rooms/<roomId>.js). Điểm tham quan đặt ở chỗ đứng của phòng
+ *            nếu phòng nằm trên tầng đang xem; phòng ở tầng khác thì không hiện trên tầng này.
  * description: đoạn giới thiệu hiện trong bảng ảnh thật khi bấm vào điểm (BẢN NHÁP – nên viết lại).
  * hotspots : nút chuyển trạm. yaw/pitch tính bằng độ:
  *              yaw 0 = giữa ảnh pano_f, 90 = pano_r (bên phải), 180 = pano_b, -90 = pano_l
@@ -42,7 +42,7 @@ export const TOUR_DATA = {
     {
       id: 'sanh2',
       label3D: 'bottom', // vị trí nhãn so với chấm trên bản đồ của mô hình 3D
-      spot3D: [380, 1300], // vị trí điểm tham quan trong mô hình 3D (toạ độ px của sơ đồ trong index.html cũ)
+      roomId: 'atrium', // phòng chứa điểm này trong mô hình 3D
       description: 'Sảnh chính tầng trệt với khán đài UMT Library – nơi sinh viên ngồi học, gặp gỡ và tổ chức sự kiện. Bên cạnh là UMT Bookstore và dãy lightbox giới thiệu các ngành đào tạo.',
       name: 'Sảnh chính – Cầu thang UMT Library',
       category: 'Tầng trệt',
@@ -60,7 +60,7 @@ export const TOUR_DATA = {
     {
       id: 'coffee',
       label3D: 'top', // vị trí nhãn so với chấm trên bản đồ của mô hình 3D
-      spot3D: [760, 430], // vị trí điểm tham quan trong mô hình 3D (toạ độ px của sơ đồ trong index.html cũ)
+      roomId: 'coffee1', // phòng chứa điểm này trong mô hình 3D
       description: 'Khu Coffee cạnh vách kính phía Bắc: quầy pha chế, bàn ghế nhiều màu và sofa để sinh viên nghỉ ngơi, làm việc nhóm giữa các giờ học.',
       name: 'Khu Coffee',
       category: 'Tầng trệt',
@@ -72,7 +72,6 @@ export const TOUR_DATA = {
         { targetId: 'sanh2', label: 'Về sảnh chính' },
         { targetId: 'sanh1', label: 'Hành lang ONE UMT Hub' },
         { targetId: 'thuvien', label: 'Thư viện – Phòng sách' },
-        { targetId: 'phonghoc', label: 'Thang máy ↑ Lầu 8' },
       ],
     },
 
@@ -80,7 +79,7 @@ export const TOUR_DATA = {
     {
       id: 'sanh1',
       label3D: 'left', // vị trí nhãn so với chấm trên bản đồ của mô hình 3D
-      spot3D: [850, 780], // vị trí điểm tham quan trong mô hình 3D (toạ độ px của sơ đồ trong index.html cũ)
+      roomId: 'lobby1', // phòng chứa điểm này trong mô hình 3D
       description: 'Hành lang dẫn vào ONE UMT Hub, có các phòng kính tiếp đón phụ huynh, học sinh và tư vấn riêng.',
       name: 'Hành lang ONE UMT Hub',
       category: 'Khối ONE UMT Hub',
@@ -97,7 +96,7 @@ export const TOUR_DATA = {
     {
       id: 'hub',
       label3D: 'right', // vị trí nhãn so với chấm trên bản đồ của mô hình 3D
-      spot3D: [1160, 780], // vị trí điểm tham quan trong mô hình 3D (toạ độ px của sơ đồ trong index.html cũ)
+      roomId: 'onehub', // phòng chứa điểm này trong mô hình 3D
       description: 'ONE UMT Hub – trung tâm hỗ trợ sinh viên một cửa: thủ tục học vụ, tư vấn và giải đáp thắc mắc.',
       name: 'Phòng ONE UMT Hub',
       category: 'Khối ONE UMT Hub',
@@ -110,7 +109,7 @@ export const TOUR_DATA = {
     {
       id: 'thuvien',
       label3D: 'left', // vị trí nhãn so với chấm trên bản đồ của mô hình 3D
-      spot3D: [700, 818], // vị trí điểm tham quan trong mô hình 3D (toạ độ px của sơ đồ trong index.html cũ)
+      roomId: 'library', // phòng chứa điểm này trong mô hình 3D
       description: 'Phòng sách của thư viện với kệ sách bao quanh, bàn đọc và góc sofa yên tĩnh.',
       name: 'Thư viện – Phòng sách',
       category: 'Khối Thư viện',
@@ -127,7 +126,7 @@ export const TOUR_DATA = {
     {
       id: 'thuvien2',
       label3D: 'right', // vị trí nhãn so với chấm trên bản đồ của mô hình 3D
-      spot3D: [880, 818], // vị trí điểm tham quan trong mô hình 3D (toạ độ px của sơ đồ trong index.html cũ)
+      roomId: 'libhall', // phòng chứa điểm này trong mô hình 3D
       description: 'Không gian Thư viện UMT với trần lam gỗ, thảm xanh và khu bàn học rộng cho sinh viên tự học.',
       name: 'Thư viện UMT',
       category: 'Khối Thư viện',
@@ -143,7 +142,7 @@ export const TOUR_DATA = {
     {
       id: 'tuyensinh',
       label3D: 'right', // vị trí nhãn so với chấm trên bản đồ của mô hình 3D
-      spot3D: [1035, 1545], // vị trí điểm tham quan trong mô hình 3D (toạ độ px của sơ đồ trong index.html cũ)
+      roomId: 'admissions', // phòng chứa điểm này trong mô hình 3D
       description: 'Phòng Tuyển sinh – nơi tư vấn ngành học, hồ sơ xét tuyển và học bổng cho thí sinh và phụ huynh.',
       name: 'Phòng Tuyển sinh',
       category: 'Cửa tường Nam',
@@ -156,7 +155,7 @@ export const TOUR_DATA = {
     {
       id: 'sanh3',
       label3D: 'left', // vị trí nhãn so với chấm trên bản đồ của mô hình 3D
-      spot3D: [740, 1545], // vị trí điểm tham quan trong mô hình 3D (toạ độ px của sơ đồ trong index.html cũ)
+      roomId: 'sanh3', // phòng chứa điểm này trong mô hình 3D
       description: 'Sảnh thang máy và cửa hàng UMT+ Shop bán đồ lưu niệm, đồng phục của trường.',
       name: 'Sảnh UMT+ Shop',
       category: 'Cửa tường Nam',
@@ -168,19 +167,6 @@ export const TOUR_DATA = {
         { targetId: 'sanh2', label: 'Về sảnh chính', yaw: 172, pitch: -6 },
         { targetId: 'tuyensinh', label: 'Phòng Tuyển sinh', yaw: 90, pitch: -6 },
       ],
-    },
-    {
-      id: 'phonghoc',
-      label3D: 'top', // vị trí nhãn so với chấm trên bản đồ của mô hình 3D
-      spot3D: [200, 695], // vị trí điểm tham quan trong mô hình 3D (toạ độ px của sơ đồ trong index.html cũ)
-      description: 'Đi thang máy ở tường Tây Bắc lên lầu 8: phòng học lớn với máy chiếu, bảng trắng và bàn ghế cho lớp đông sinh viên.',
-      name: 'Phòng học lớn – Lầu 8',
-      category: 'Lầu 8 (thang máy tường Tây Bắc)',
-      folder: '/panos/phonghoc',
-      mapPos: { x: 12, y: 41 },
-      heading: null,
-      initialYaw: 0,
-      hotspots: [{ targetId: 'coffee', label: 'Thang máy ↓ Tầng trệt', yaw: 95, pitch: -5 }],
     },
   ],
 };
