@@ -126,10 +126,10 @@ const scenarios = {
       await sleep(500);
       const report = await page.$eval('[data-testid=room-report]', (el) => el.innerText);
       const canvasBytes = (await (await page.$('canvas')).screenshot()).length;
-      // 404 của mascot.glb là bình thường (linh vật là tuỳ chọn); các lỗi còn lại đều tính
+      // mọi phản hồi 4xx đều tính, trừ favicon.ico
       const newErrors = [
         ...logs.slice(from).filter((l) => l.startsWith('[error]') && !l.includes('Failed to load resource')),
-        ...bad.splice(0).filter((u) => !u.includes('/models/mascot.glb') && !u.includes('/favicon.ico')),
+        ...bad.splice(0).filter((u) => !u.includes('/favicon.ico')),
       ];
       return { report, canvasBytes, newErrors };
     };

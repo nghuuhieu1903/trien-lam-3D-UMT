@@ -88,7 +88,24 @@ const makeLabel = (text, { bg = '#ffffff', fg = COLORS.navy, size = 1, border = 
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
   const hWorld = 0.55 * size;
   s.scale.set((hWorld * w) / h, hWorld, 1);
+  s.userData.hBase = hWorld; s.userData.aspect = w / h;
   return s;
+};
+
+const LABEL_MAX_PX = 32; // nhãn không cao quá mức này trên màn hình
+const LABEL_MAX_W = 0.35; // và không rộng quá tỉ lệ này của khung nhìn
+const LABEL_MIN_DIST = 2.5; // camera gần hơn thì ẩn nhãn
+const _lp = new THREE.Vector3();
+/** Co nhãn theo khoảng cách camera để cỡ trên màn hình luôn nằm trong giới hạn; trả về false nếu phải ẩn */
+const fitLabel = (label, camera, vw, vh) => {
+  label.getWorldPosition(_lp);
+  const d = _lp.distanceTo(camera.position);
+  if (d < LABEL_MIN_DIST) return false;
+  const worldPerPx = (2 * d * Math.tan((camera.fov * Math.PI) / 360)) / vh;
+  const { hBase, aspect } = label.userData;
+  const h = Math.min(hBase, LABEL_MAX_PX * worldPerPx, (LABEL_MAX_W * vw * worldPerPx) / aspect);
+  label.scale.set(h * aspect, h, 1);
+  return true;
 };
 
 const shortTitle = (t) => (t.length > 34 ? `${t.slice(0, 33).trimEnd()}…` : t);
@@ -188,7 +205,7 @@ function buildSpots(scene, placed) {
     const hit = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     hit.position.y = 1.6; hit.userData.target = `node:${node.id}`; g.add(hit);
     scene.add(g);
-    return { target: `node:${node.id}`, node, x, z, group: g, ring, glow, halo, hit };
+    return { target: `node:${node.id}`, node, x, z, group: g, ring, glow, halo, hit, label };
   });
 }
 
@@ -642,6 +659,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           s.ring.scale.setScalar(1 + p * 0.35); s.ring.material.opacity = 0.9 - p * 0.5;
           s.halo.scale.setScalar(1.6 + p * 1.4); s.halo.material.opacity = 0.45 - p * 0.35;
           s.glow.position.y = 1.9 + Math.sin(t * 1.6 + i) * 0.08;
+          s.label.visible = fitLabel(s.label, camera, container.clientWidth, container.clientHeight);
           const d = Math.hypot(s.x - state.x, s.z - state.z); if (d < 4.2 && d < nearD) { nearD = d; near = s.target; }
         });
         infoPoints.forEach((s, i) => {
@@ -654,7 +672,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
             s.label = makeLabel(shortTitle(s.title), { size: 0.6, border: COLORS.navy });
             s.label.position.y = s.y + 0.7; s.group.add(s.label);
           }
-          if (s.label) s.label.visible = showLabel;
+          if (s.label) s.label.visible = showLabel && fitLabel(s.label, camera, container.clientWidth, container.clientHeight);
         });
         const nf = exhibitMgr.nearest(state.x, state.z);
         if (nf && nf.distance < nearD) { nearD = nf.distance; near = `frame:${nf.rec.key}:${nf.rec.frameId}`; }
