@@ -16,6 +16,15 @@ async function waitForCanvas(page) {
   await sleep(2500); // để cảnh vẽ vài khung hình
 }
 
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+
+// Đăng nhập trang quản trị (cần ADMIN_PASSWORD). Cookie giữ trong trình duyệt cho các lần goto sau.
+async function adminLogin(page, password = ADMIN_PASSWORD) {
+  await page.waitForSelector('#admin-password', { timeout: 30000 });
+  await page.type('#admin-password', password);
+  await page.click('button[type=submit]');
+}
+
 const scenarios = {
   async floor1(page, shot, errors, logs) {
     await page.goto(BASE_URL, { waitUntil: 'load', timeout: 60000 });
@@ -118,9 +127,11 @@ const scenarios = {
     const ROOMS = ['atrium', 'lobby1', 'onehub', 'admissions', 'coffee1', 'library', 'libhall', 'winlab', 'imac', 'studio', 'auditorium'];
     const bad = [];
     page.on('response', (r) => { if (r.status() >= 400) bad.push(r.url()); });
+    if (!ADMIN_PASSWORD) { errors.push('Thiếu ADMIN_PASSWORD (trang xem thử phòng nằm sau cổng đăng nhập)'); return; }
     const open = async (id) => {
       const from = logs.length;
       await page.goto(`${BASE_URL}/admin/room-preview?id=${id}`, { waitUntil: 'load', timeout: 60000 });
+      if (await page.waitForSelector('#admin-password, canvas', { timeout: 30000 }).then((h) => h.evaluate((e) => e.id === 'admin-password'))) await adminLogin(page);
       await waitForCanvas(page);
       await page.waitForSelector('[data-testid=room-report] h2', { timeout: 30000 });
       await sleep(500);
@@ -153,7 +164,88 @@ const scenarios = {
     for (const id of ROOMS) await check(id, { expectZero: true });
 
     await page.goto(`${BASE_URL}/admin/room-preview`, { waitUntil: 'load', timeout: 60000 });
+    if (await page.$('#admin-password')) await adminLogin(page);
     await page.waitForFunction(() => document.body.innerText.includes('Thiếu mã phòng'), { timeout: 15000 }).catch(() => errors.push('Thiếu ?id mà không có thông báo'));
+  },
+
+  // Trang quản trị: đăng nhập, tải ảnh lên, sửa tiêu đề, xoá. Cần ADMIN_PASSWORD.
+  async 'admin-images'(page, shot, errors) {
+    if (!ADMIN_PASSWORD) { errors.push('Thiếu ADMIN_PASSWORD'); return; }
+    const waitText = (needle, timeout = 20000) =>
+      page.waitForFunction((n) => document.body.innerText.includes(n), { timeout }, needle);
+    const clickByText = async (selector, label) => {
+      const h = await page.evaluateHandle((sel, l) => [...document.querySelectorAll(sel)].find((b) => b.innerText.trim() === l), selector, label);
+      const el = h.asElement();
+      if (!el) throw new Error(`Không thấy nút "${label}"`);
+      await el.click();
+    };
+    const bad = [];
+    page.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/favicon.ico')) bad.push(`${r.status()} ${r.url()}`); });
+
+    await page.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
+    await adminLogin(page, 'sai-mat-khau');
+    await page.waitForSelector('[role=alert]', { timeout: 10000 }).catch(() => errors.push('Sai mật khẩu mà không báo lỗi'));
+    await shot('login-wrong');
+    await page.$eval('#admin-password', (el) => { el.value = ''; });
+    await adminLogin(page);
+    await waitText('Kho ảnh').catch(() => errors.push('Đăng nhập đúng mà không thấy Kho ảnh'));
+    await shot('library-empty');
+
+    // Tệp không phải ảnh: báo lỗi trong trình duyệt, không gửi lên máy chủ
+    const uploadsSeen = [];
+    page.on('request', (r) => { if (r.url().includes('/api/upload')) uploadsSeen.push(r.url()); });
+    await (await page.$('input[data-testid=image-input]')).uploadFile(path.resolve('tests/fixtures/img/not-image.jpg'));
+    await waitText('không phải ảnh').catch(() => errors.push('Không thấy thông báo "không phải ảnh" cho not-image.jpg'));
+    if (uploadsSeen.length) errors.push('not-image.jpg bị gửi lên máy chủ');
+
+    // Ảnh thật
+    await (await page.$('input[data-testid=image-input]')).uploadFile(path.resolve('tests/fixtures/img/sample.jpg'));
+    await page.waitForSelector('[data-testid=image-grid] button[data-image-id]', { timeout: 30000 }).catch(() => errors.push('Ảnh tải lên không hiện trong lưới'));
+    const imageId = await page.$eval('[data-testid=image-grid] button[data-image-id]', (el) => el.dataset.imageId).catch(() => null);
+    if (!imageId) return;
+    await shot('uploaded');
+
+    const title = 'Giải Nhất 🏆 Sáng tạo';
+    await page.click(`button[data-image-id="${imageId}"]`);
+    await page.waitForSelector('#img-title');
+    await page.click('#img-title', { clickCount: 3 });
+    await page.type('#img-title', title);
+    await page.type('#img-caption', 'Mô tả ngắn');
+    await page.type('#img-achievement', 'Dòng một\nDòng hai');
+    await shot('editing');
+    await page.click('[data-testid=edit-panel] button[type=submit]');
+    await waitText('Đã lưu').catch(() => errors.push('Lưu tiêu đề không báo "Đã lưu"'));
+
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector(`button[data-image-id="${imageId}"]`, { timeout: 20000 }).catch(() => errors.push('Tải lại thì mất ảnh'));
+    const tileText = await page.$eval(`button[data-image-id="${imageId}"]`, (el) => el.innerText).catch(() => '');
+    if (!tileText.includes(title)) errors.push(`Tiêu đề không còn sau khi tải lại: ${JSON.stringify(tileText)}`);
+
+    const status = await page.evaluate(async (id) => (await fetch(`/uploads/${id}-512.webp`, { cache: "no-store" })).status, imageId);
+    if (status !== 200) errors.push(`/uploads/${imageId}-512.webp trả ${status}`);
+
+    // Xoá: hộp thoại trong trang, Esc đóng, rồi xoá thật
+    await page.click(`button[data-image-id="${imageId}"]`);
+    await page.waitForSelector('[data-testid=edit-panel]');
+    await clickByText('[data-testid=edit-panel] button', 'Xoá ảnh');
+    await page.waitForSelector('[role=dialog]');
+    await shot('delete-dialog');
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    if (await page.$('[role=dialog]')) errors.push('Esc không đóng hộp thoại xoá');
+    await clickByText('[data-testid=edit-panel] button', 'Xoá ảnh');
+    await page.waitForSelector('[role=dialog]');
+    await clickByText('[role=dialog] button', 'Xoá ảnh');
+    await page.waitForFunction((id) => !document.querySelector(`button[data-image-id="${id}"]`), { timeout: 15000 }, imageId).catch(() => errors.push('Xoá xong ảnh vẫn còn trong lưới'));
+    const after = await page.evaluate(async (id) => (await fetch(`/uploads/${id}-512.webp`, { cache: "no-store" })).status, imageId);
+    if (after !== 404) errors.push(`Sau khi xoá, /uploads/${imageId}-512.webp trả ${after} (cần 404)`);
+    await shot('after-delete');
+
+    // Đăng xuất quay về form đăng nhập
+    await clickByText('nav button', 'Đăng xuất');
+    await page.waitForSelector('#admin-password', { timeout: 10000 }).catch(() => errors.push('Đăng xuất không quay về form đăng nhập'));
+    const unexpected = bad.filter((b) => !b.startsWith('401 ') && !b.startsWith('404 '));
+    if (unexpected.length) errors.push(`Phản hồi lỗi bất ngờ: ${unexpected.join(' | ')}`);
   },
 };
 

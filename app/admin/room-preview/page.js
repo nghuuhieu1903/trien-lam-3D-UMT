@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import RoomPreview from '@/components/admin/RoomPreview';
+import AdminGate from '@/components/admin/AdminGate';
 
 // three.js chỉ chạy trên trình duyệt → tắt render phía server
 const CampusWorld3D = dynamic(() => import('@/components/CampusWorld3D'), { ssr: false });
@@ -38,8 +39,10 @@ function PreviewBody() {
 
 export default function RoomPreviewPage() {
   return (
-    <Suspense fallback={null}>
-      <PreviewBody />
-    </Suspense>
+    <AdminGate>
+      <Suspense fallback={null}>
+        <PreviewBody />
+      </Suspense>
+    </AdminGate>
   );
 }
