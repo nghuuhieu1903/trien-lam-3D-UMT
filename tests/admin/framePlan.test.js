@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { framePlanShapes } from '../../lib/admin/framePlan.js';
+import { meta as sample } from '../../public/rooms/_sample.js';
+
+describe('framePlanShapes', () => {
+  it('phòng mẫu: đường bao, cửa, 6 khung', () => {
+    const p = framePlanShapes(sample);
+    expect(p.outline).toEqual({ w: 9, d: 8 });
+    expect(p.frames).toHaveLength(6);
+    expect(p.doors).toHaveLength(2);
+    expect(p.doors[0]).toMatchObject({ x: 0, z: 4, width: 2, wall: 'S' });
+  });
+
+  it('khung trên tường N nằm ở z = -d/2 ', () => {
+    const p = framePlanShapes(sample);
+    const f2 = p.frames.find((f) => f.id === 'f2');
+    expect(f2.wall).toBe('N');
+    expect(f2.z).toBe(-4);
+    expect(f2.kind).toBe('wall');
+    expect(f2.w).toBe(1.6);
+  });
+
+  it('standee: số khung standee bằng số phần tử kind standee', () => {
+    const meta = {
+      ...sample,
+      frames: [...sample.frames, { id: 'st1', kind: 'standee', x: 1, z: -1, w: 0.8, h: 1.8, rot: 0 }, { id: 'st2', kind: 'standee', x: -1, z: 1, w: 0.8, h: 1.8 }],
+    };
+    const p = framePlanShapes(meta);
+    const st = p.frames.filter((f) => f.kind === 'standee');
+    expect(st).toHaveLength(meta.frames.filter((f) => f.kind === 'standee').length);
+    expect(st[0]).toMatchObject({ id: 'st1', x: 1, z: -1 });
+    expect(st[0].wall).toBeUndefined();
+  });
+
+  it('khung tầng (không có size): bao theo walkable, khung dùng x, z có sẵn', () => {
+    const meta = {
+      id: 'floor1',
+      walkable: [[-10, -5], [10, -5], [10, 7], [-10, 7]],
+      frames: [{ id: 's1', x: -9, z: -5, w: 1.2, h: 0.9, rot: 0 }],
+    };
+    const p = framePlanShapes(meta);
+    expect(p.outline).toEqual({ w: 20, d: 12 });
+    expect(p.polygon).toEqual(meta.walkable);
+    expect(p.doors).toEqual([]);
+    expect(p.frames[0]).toMatchObject({ id: 's1', kind: 'wall', x: -9, z: -5, w: 1.2 });
+  });
+});

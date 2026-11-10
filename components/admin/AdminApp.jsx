@@ -3,13 +3,50 @@
 import React, { useCallback, useRef, useState } from 'react';
 import AdminGate from './AdminGate';
 import ConfirmDialog from './ConfirmDialog';
+import FrameAssigner from './FrameAssigner';
 import ImageLibrary from './ImageLibrary';
 import PasswordForm from './PasswordForm';
 import { focusRing } from './ui';
 
-// Màn "Ảnh trưng bày": ở bước sau sẽ thêm thẻ Kho ảnh / Treo ảnh tại đây.
+// Màn "Ảnh trưng bày": thẻ Kho ảnh / Treo ảnh. Chỉ thẻ đang mở được gắn vào, nên chỉ có một nguồn "chưa lưu" tại một lúc.
+const TABS = [
+  { id: 'library', label: 'Kho ảnh' },
+  { id: 'assign', label: 'Treo ảnh' },
+];
+
 function ExhibitsScreen({ onDirtyChange }) {
-  return <ImageLibrary onDirtyChange={onDirtyChange} />;
+  const [tab, setTab] = useState('library');
+  const [pending, setPending] = useState(null);
+  const dirtyRef = useRef(false);
+  const report = useCallback((v) => {
+    dirtyRef.current = v;
+    onDirtyChange(v);
+  }, [onDirtyChange]);
+  const cancel = useCallback(() => setPending(null), []);
+  const goto = (id) => {
+    if (id === tab) return;
+    if (dirtyRef.current) setPending(id);
+    else setTab(id);
+  };
+  const tabBtn = (selected) =>
+    `inline-flex min-h-touch items-center rounded-control px-5 font-semibold transition-colors duration-fast ${focusRing} ${
+      selected ? 'bg-primary-soft text-primary-strong' : 'text-fg-secondary hover:bg-surface-hover'
+    }`;
+  return (
+    <div className="space-y-5">
+      <div role="group" aria-label="Chọn thẻ" className="flex gap-2">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => goto(t.id)} className={tabBtn(tab === t.id)}>{t.label}</button>
+        ))}
+      </div>
+      {tab === 'library' ? <ImageLibrary onDirtyChange={report} /> : <FrameAssigner onDirtyChange={report} />}
+      {pending && (
+        <ConfirmDialog title="Bỏ các thay đổi chưa lưu?" confirmLabel="Bỏ thay đổi" cancelLabel="Tiếp tục sửa" onConfirm={() => { const id = pending; setPending(null); setTab(id); }} onCancel={cancel}>
+          <p>Thẻ này có chỉnh sửa chưa bấm Lưu. Nếu chuyển thẻ, các chỉnh sửa sẽ mất.</p>
+        </ConfirmDialog>
+      )}
+    </div>
+  );
 }
 
 function Placeholder({ title }) {
@@ -57,7 +94,7 @@ function Shell({ logout }) {
       <main className="min-h-0 flex-1 overflow-y-auto p-4 md:p-8">{screen.render({ onDirtyChange })}</main>
       {pending && (
         <ConfirmDialog title="Bỏ các thay đổi chưa lưu?" confirmLabel="Bỏ thay đổi" cancelLabel="Tiếp tục sửa" onConfirm={() => { const a = pending; setPending(null); a(); }} onCancel={cancelLeave}>
-          <p>Ảnh đang sửa có chỉnh sửa chưa bấm Lưu. Nếu rời màn hình này, các chỉnh sửa sẽ mất.</p>
+          <p>Màn hình này có chỉnh sửa chưa bấm Lưu. Nếu rời màn hình này, các chỉnh sửa sẽ mất.</p>
         </ConfirmDialog>
       )}
     </div>

@@ -168,6 +168,117 @@ const scenarios = {
     await page.waitForFunction(() => document.body.innerText.includes('Thiếu mã phòng'), { timeout: 15000 }).catch(() => errors.push('Thiếu ?id mà không có thông báo'));
   },
 
+  // Treo ảnh: tải ảnh lên, treo vào khung s1 của Sảnh tầng 1, lưu, rồi vào tour thấy đúng ảnh. Cần ADMIN_PASSWORD.
+  async assign(page, shot, errors) {
+    if (!ADMIN_PASSWORD) { errors.push('Thiếu ADMIN_PASSWORD'); return; }
+    const waitText = (pg, needle, timeout = 20000) =>
+      pg.waitForFunction((n) => document.body.innerText.includes(n), { timeout }, needle);
+    const clickByText = async (pg, selector, label) => {
+      const h = await pg.evaluateHandle((sel, l) => [...document.querySelectorAll(sel)].find((b) => b.innerText.trim() === l), selector, label);
+      const el = h.asElement();
+      if (!el) throw new Error(`Không thấy nút "${label}"`);
+      await el.click();
+    };
+    const openAssign = async (pg) => {
+      await clickByText(pg, 'button', 'Treo ảnh');
+      await pg.waitForSelector('[data-frame-id="s1"]', { timeout: 30000 });
+    };
+
+    await page.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
+    await adminLogin(page);
+    await waitText(page, 'Kho ảnh').catch(() => errors.push('Đăng nhập đúng mà không thấy Kho ảnh'));
+    await page.waitForSelector('input[data-testid=image-input]', { timeout: 20000 });
+    await (await page.$('input[data-testid=image-input]')).uploadFile(path.resolve('tests/fixtures/img/sample.jpg'));
+    await page.waitForSelector('[data-testid=image-grid] button[data-image-id]', { timeout: 30000 });
+    const imageId = await page.$eval('[data-testid=image-grid] button[data-image-id]', (el) => el.dataset.imageId);
+
+    await openAssign(page);
+    await shot('plan');
+    const sel = await page.$eval('#asg-floor', (el) => `${el.value}/${document.querySelector('#asg-piece').selectedOptions[0].innerText}`);
+    if (sel !== '1/Sảnh') errors.push(`Mặc định phải là tầng 1 / Sảnh, đang là ${sel}`);
+    await page.click('[data-frame-id="s1"]');
+    await page.waitForSelector(`[data-testid=picker-grid] button[data-image-id="${imageId}"]`, { timeout: 10000 });
+    await page.click(`[data-testid=picker-grid] button[data-image-id="${imageId}"]`);
+    await page.waitForSelector('[data-testid=frame-preview]', { timeout: 5000 }).catch(() => errors.push('Chọn ảnh xong không thấy khung xem trước'));
+    // Bấm vào góc trái trên của ảnh xem trước để đặt điểm giữ lại
+    const prev1 = await page.$('[data-testid=frame-preview]');
+    await prev1.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    const box = await prev1.boundingBox();
+    await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25);
+    const pos = await page.$eval('[data-testid=frame-preview] img', (el) => el.style.objectPosition);
+    if (!/^25% 25%/.test(pos)) errors.push(`Bấm xem trước không đặt điểm giữ lại: ${pos}`);
+    await shot('assigned');
+
+    // Có thay đổi chưa lưu: chuyển sang thẻ Kho ảnh phải hỏi lại
+    await clickByText(page, 'button', 'Kho ảnh');
+    await page.waitForSelector('[role=dialog]', { timeout: 5000 }).catch(() => errors.push('Treo dở rồi chuyển thẻ mà không hỏi lại'));
+    await clickByText(page, '[role=dialog] button', 'Tiếp tục sửa');
+    await sleep(200);
+    if (!(await page.$('[data-frame-id="s1"]'))) errors.push('Tiếp tục sửa làm mất màn hình Treo ảnh');
+
+    await clickByText(page, 'button', 'Lưu');
+    await waitText(page, 'Đã lưu').catch(() => errors.push('Lưu không báo "Đã lưu"'));
+    await shot('saved');
+
+    // Vào tour (trình duyệt riêng, tắt cache vì /data có max-age 60)
+    const ctx = await page.browser().createBrowserContext();
+    const tour = await ctx.newPage();
+    await tour.setCacheEnabled(false);
+    tour.on('pageerror', (e) => errors.push(`tour pageerror: ${e.message}`));
+    await tour.setViewport({ width: 1400, height: 900 });
+    await tour.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(tour);
+    const placed = await tour.evaluate(() => window.__umtDebug?.standBeforeFrame('shell-1', 's1'));
+    if (!placed) errors.push('Không đặt được người chơi trước khung s1');
+    else {
+      await sleep(2500);
+      const prompt = await tour.waitForFunction(
+        () => [...document.querySelectorAll('button')].some((b) => b.innerText.includes('sample') && b.querySelector('kbd')),
+        { timeout: 15000 },
+      ).then(() => true).catch(() => false);
+      if (!prompt) errors.push('Đứng trước khung s1 không thấy gợi ý E với tiêu đề ảnh "sample"');
+      await tour.screenshot({ path: path.join(OUT_DIR, 'assign-tour-prompt.png') });
+      await tour.keyboard.press('KeyE');
+      await tour.waitForSelector('[data-testid=exhibit-panel]', { timeout: 8000 }).catch(() => errors.push('Nhấn E không mở bảng ảnh trưng bày'));
+      await sleep(600);
+      await tour.screenshot({ path: path.join(OUT_DIR, 'assign-tour-panel.png') });
+      const txt = await tour.$eval('[data-testid=exhibit-panel]', (el) => el.innerText).catch(() => '');
+      if (!txt.includes('sample')) errors.push(`Bảng ảnh không có tiêu đề "sample": ${JSON.stringify(txt)}`);
+    }
+    await ctx.close();
+
+    // Hai trang cùng mở: trang kia lưu trước, trang này lưu sau thì nhận thông báo 409
+    const other = await page.browser().newPage();
+    await other.setViewport({ width: 1400, height: 900 });
+    await other.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
+    await other.waitForSelector('nav', { timeout: 30000 });
+    await openAssign(other);
+    await page.bringToFront();
+    await page.click('[data-frame-id="s1"]');
+    await page.waitForSelector('[data-testid=frame-preview]');
+    const prev2 = await page.$('[data-testid=frame-preview]');
+    await prev2.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    const b2 = await prev2.boundingBox();
+    await page.mouse.click(b2.x + b2.width * 0.75, b2.y + b2.height * 0.75);
+    await clickByText(page, 'button', 'Lưu');
+    await waitText(page, 'Đã lưu');
+    await other.bringToFront();
+    await other.click('[data-frame-id="s1"]');
+    await other.waitForSelector('[data-testid=frame-preview]');
+    const prev3 = await other.$('[data-testid=frame-preview]');
+    await prev3.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    const b3 = await prev3.boundingBox();
+    await other.mouse.click(b3.x + b3.width * 0.5, b3.y + b3.height * 0.5);
+    await clickByText(other, 'button', 'Lưu');
+    await waitText(other, 'Có người vừa sửa, tải lại để xem').catch(() => errors.push('Lưu với bản cũ không báo "Có người vừa sửa, tải lại để xem"'));
+    await other.screenshot({ path: path.join(OUT_DIR, 'assign-conflict.png') });
+    await clickByText(other, 'button', 'Tải lại').catch(() => errors.push('Không có nút Tải lại sau lỗi 409'));
+    await sleep(300);
+    await clickByText(other, '[role=dialog] button', 'Bỏ thay đổi').catch(() => errors.push('Tải lại khi còn thay đổi mà không hỏi lại'));
+    await other.waitForFunction(() => !document.body.innerText.includes('Có người vừa sửa'), { timeout: 10000 }).catch(() => errors.push('Tải lại không xoá thông báo 409'));
+    await other.close();
+  },
+
   // Trang quản trị: đăng nhập, tải ảnh lên, sửa tiêu đề, xoá. Cần ADMIN_PASSWORD.
   async 'admin-images'(page, shot, errors) {
     if (!ADMIN_PASSWORD) { errors.push('Thiếu ADMIN_PASSWORD'); return; }
