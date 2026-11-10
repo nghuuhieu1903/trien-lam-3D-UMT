@@ -1,4 +1,4 @@
-import { normalizeLayout, normalizeSite } from '@/lib/data/schema.js';
+import { findInvalidId, normalizeLayout, normalizeSite } from '@/lib/data/schema.js';
 import { getStore, isPlainObject, json, readObjectBody, requireAdmin, requireRevision, route } from '@/lib/server/http.js';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +24,10 @@ export const PUT = route(async (request) => {
   if (!isPlainObject(body.site) || !Array.isArray(body.site.floors) || !isPlainObject(body.layout) || !isPlainObject(body.layout.floors)) {
     return json({ error: 'Thiếu site hoặc layout' }, 400);
   }
+
+  // Kiểm tra trên dữ liệu thô: normalize sẽ âm thầm bỏ mục xấu và admin không biết.
+  const invalid = findInvalidId(body.site, body.layout);
+  if (invalid) return json({ error: invalid }, 400);
 
   const draft = { site: normalizeSite(body.site), layout: normalizeLayout(body.layout) };
   const { revision } = await getStore().writeJson('layout.draft', draft, { expectedRevision });

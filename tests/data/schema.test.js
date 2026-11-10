@@ -5,6 +5,7 @@ import {
   normalizeLayout,
   normalizeExhibits,
   normalizeImages,
+  findInvalidId,
   TEXT_LIMITS,
 } from '../../lib/data/schema.js';
 import { fetchPublicData } from '../../lib/data/client.js';
@@ -86,6 +87,56 @@ describe('fetchPublicData', () => {
     expect(d.layout).toEqual(seed('layout'));
     expect(d.exhibits).toEqual(seed('exhibits'));
     expect(d.images).toEqual(seed('images'));
+  });
+});
+
+describe('kiểm tra id phòng / tầng', () => {
+  const BAD = ['../uploads/abc-1600.webp?', 'a/b', 'a b', 'a.b', '', 'a\n'];
+  const site = (over = {}) => ({ floors: [{ id: '1', shell: '1' }], startFloor: '1', ...over });
+  const layout = (floor = {}, key = '1') => ({ floors: { [key]: { rooms: [{ id: 'a', x: 0, z: 0 }], connections: [{ a: 'a.d1', b: 'b-2.d_2' }], ...floor } } });
+
+  it('normalizeLayout bỏ phòng, tầng và điểm nối có id xấu', () => {
+    for (const id of BAD) {
+      expect(normalizeLayout(layout({ rooms: [{ id, x: 0, z: 0 }, { id: 'ok', x: 0, z: 0 }] })).floors['1'].rooms.map((r) => r.id)).toEqual(['ok']);
+    }
+    expect(Object.keys(normalizeLayout(layout({}, '../x')).floors)).toEqual([]);
+    const c = normalizeLayout(layout({ connections: [{ a: '../x.d', b: 'a.d' }, { a: 'a.d', b: 'a' }, { a: 'a.d.e', b: 'a.d' }, { a: 'a.d', b: 'b.d' }] })).floors['1'].connections;
+    expect(c).toEqual([{ a: 'a.d', b: 'b.d' }]);
+  });
+
+  it('normalizeSite bỏ tầng có id hoặc shell xấu, startFloor xấu về mặc định', () => {
+    for (const bad of BAD.filter(Boolean)) {
+      expect(normalizeSite({ floors: [{ id: bad }, { id: '2' }] }).floors.map((f) => f.id)).toEqual(['2']);
+      expect(normalizeSite({ floors: [{ id: '1', shell: bad }, { id: '2' }] }).floors.map((f) => f.id)).toEqual(['2']);
+      expect(normalizeSite({ startFloor: bad }).startFloor).toBe('1');
+    }
+    expect(normalizeSite({ floors: [{ id: 3 }] }).floors[0].shell).toBe('3');
+  });
+
+  it('findInvalidId: dữ liệu hợp lệ trả null, kể cả id tầng dạng số và thiếu shell', () => {
+    expect(findInvalidId(site(), layout())).toBeNull();
+    expect(findInvalidId({ floors: [{ id: 1 }] }, { floors: {} })).toBeNull();
+    expect(findInvalidId(seed('site'), seed('layout'))).toBeNull();
+  });
+
+  it('findInvalidId: báo lỗi với mọi id xấu ở dữ liệu thô', () => {
+    for (const id of [...BAD, 5, null, undefined]) {
+      expect(findInvalidId(site(), layout({ rooms: [{ id, x: 0, z: 0 }] }))).toMatch(/phòng/);
+    }
+    expect(findInvalidId(site(), layout({ rooms: ['x'] }))).toMatch(/phòng/);
+    expect(findInvalidId(site(), layout({}, '../x'))).toMatch(/tầng/);
+    for (const id of [...BAD, null, undefined, {}]) {
+      expect(findInvalidId(site({ floors: [{ id }] }), layout())).toMatch(/tầng/);
+    }
+    for (const shell of [...BAD, null, 5]) {
+      expect(findInvalidId(site({ floors: [{ id: '1', shell }] }), layout())).toMatch(/khung tầng/);
+    }
+    expect(findInvalidId(site({ floors: ['x'] }), layout())).toMatch(/tầng/);
+    expect(findInvalidId(site({ startFloor: '../x' }), layout())).toMatch(/tầng/);
+    for (const [a, b] of [['../x.d', 'a.d'], ['a.d', 'a'], ['a.d.e', 'a.d'], ['a.d', 5], ['a.d\n', 'b.d']]) {
+      expect(findInvalidId(site(), layout({ connections: [{ a, b }] }))).toMatch(/nối/);
+    }
+    expect(findInvalidId(site(), layout({ connections: ['x'] }))).toMatch(/nối/);
   });
 });
 

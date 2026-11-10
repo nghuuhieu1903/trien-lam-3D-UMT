@@ -289,6 +289,40 @@ describe.skipIf(!BASE)('API admin', () => {
       await expectError(await call('/api/layout/draft', { method: 'PUT', body: { ...draft, revision: draft.revision - 1 } }), 409);
     });
 
+    it('PUT nháp có id xấu: 400 và bản nháp không đổi', async () => {
+      const before = await getJson('/api/layout/draft');
+      const evil = '../uploads/abcdef012345-1600.webp?';
+      const room = { id: 'ok', x: 0, z: 0 };
+      const mutations = [
+        (d) => { d.layout.floors['1'].rooms = [{ ...room, id: evil }]; },
+        (d) => { d.layout.floors['1'].rooms = [{ ...room, id: 5 }]; },
+        (d) => { d.layout.floors['../x'] = {}; },
+        (d) => { d.layout.floors['1'].connections = [{ a: `${evil}.d`, b: 'a.d' }]; },
+        (d) => { d.layout.floors['1'].connections = [{ a: 'a.d', b: 'khong-co-cham' }]; },
+        (d) => { d.site.floors[0].id = evil; },
+        (d) => { d.site.floors[0].shell = evil; },
+      ];
+      for (const mutate of mutations) {
+        const body = JSON.parse(JSON.stringify(before));
+        mutate(body);
+        await expectError(await call('/api/layout/draft', { method: 'PUT', body }), 400);
+      }
+      expect(await getJson('/api/layout/draft')).toEqual(before);
+    });
+
+    it('publish với revision cũ: 409, không ghi gì; revision đúng: 200', async () => {
+      const { revision } = await getJson('/api/layout/draft');
+      const before = await getJson('/data/layout.json');
+      await expectError(await call('/api/layout/publish', { method: 'POST', body: { revision: revision - 1 } }), 409);
+      expect(await getJson('/data/layout.json')).toEqual(before);
+      expect((await call('/api/layout/publish', { method: 'POST', body: { revision } })).status).toBe(200);
+      expect((await getJson('/data/layout.json')).revision).toBe(before.revision + 1);
+    });
+
+    it('publish với revision sai kiểu: 400', async () => {
+      await expectError(await call('/api/layout/publish', { method: 'POST', body: { revision: 'x' } }), 400);
+    });
+
     it('PUT nháp thiếu site hoặc layout: 400', async () => {
       const draft = await getJson('/api/layout/draft');
       await expectError(await call('/api/layout/draft', { method: 'PUT', body: { revision: draft.revision, site: draft.site } }), 400);
