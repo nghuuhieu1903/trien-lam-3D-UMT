@@ -21,6 +21,9 @@ import { createRoomCtx } from '@/lib/rooms/ctx';
 import { loadPiece, instantiatePiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import { assembleFloor } from '@/lib/world/assembleFloor';
 import { fetchPublicData } from '@/lib/data/client';
+import { normalizeLayout, normalizeSite } from '@/lib/data/schema';
+import { getDraft, getSession } from '@/lib/admin/api';
+import { worldToPlan } from '@/lib/layout/editor';
 import { createExhibitManager } from '@/lib/world/exhibits';
 import ExhibitPanel from '@/components/world/ExhibitPanel';
 import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -31,6 +34,18 @@ const makeToPlan = (pxPerMeter) => (wx, wz) => [wx * pxPerMeter + 850, wz * pxPe
 // px của sơ đồ → % trên ảnh so-do.jpg; phòng nằm ngoài ảnh (dải phụ phía Nam) được ghim sát mép dưới
 const clampPct = (v) => Math.min(97, Math.max(1, v));
 const planToPct = (X, Y) => ({ x: clampPct((X * 1.206 - 2) / 19.32), y: clampPct((Y * 1.206 - 4) / 19.19) });
+// Tầng có sa bàn thật (biết kích thước ảnh): quy đổi theo plan; còn lại giữ công thức sơ đồ cũ.
+const makeWorldToPct = (floorLayout) => {
+  const plan = floorLayout.plan;
+  if (plan?.image && plan.imageW > 0 && plan.imageH > 0) {
+    return (x, z) => {
+      const [px, py] = worldToPlan([x, z], plan);
+      return { x: clampPct((px / plan.imageW) * 100), y: clampPct((py / plan.imageH) * 100) };
+    };
+  }
+  const toPlan = makeToPlan(plan?.pxPerMeter || 40 / floorLayout.shellScale);
+  return (x, z) => planToPct(...toPlan(x, z));
+};
 
 // Màu chính của cảnh 3D – đọc từ design token (design/tokens.json) lúc khởi tạo, giá trị dưới là dự phòng
 const COLORS = { navy: '#1E376C', red: '#ED1B30', grass: '#9fd36b' };
@@ -281,10 +296,26 @@ async function loadPreviewFloor(roomId) {
   return { ctx, assembly, floorLayout, exhibits: { frames: {} }, images: { items: {} }, roomMeta: room.meta };
 }
 
+/** Dữ liệu công khai; ở chế độ nháp và đã đăng nhập thì thay site + bố cục bằng bản nháp */
+async function loadTourData(draft) {
+  const pub = await fetchPublicData();
+  if (!draft) return pub;
+  try {
+    const session = await getSession();
+    if (!session?.loggedIn) return pub;
+    const d = await getDraft();
+    return { ...pub, site: normalizeSite(d.site), layout: normalizeLayout(d.layout), isDraft: true };
+  } catch (e) {
+    console.warn('Không đọc được bản nháp, dùng dữ liệu công khai:', e);
+    return pub;
+  }
+}
+
 /** Nạp dữ liệu, khung tầng và các phòng rồi ghép thành một tầng */
-async function loadFloor(floorId) {
-  const { site, layout, exhibits, images } = await fetchPublicData();
-  const fid = String(floorId ?? site.startFloor);
+async function loadFloor(floorId, draft) {
+  const { site, layout, exhibits, images, isDraft } = await loadTourData(draft);
+  // Mã tầng lạ (ví dụ ?floor= sai) thì về tầng xuất phát.
+  const fid = floorId != null && layout.floors[String(floorId)] ? String(floorId) : String(site.startFloor);
   const floorLayout = layout.floors[fid];
   if (!floorLayout) throw new Error(`Không có bố cục cho tầng ${fid}`);
   const floor = site.floors.find((f) => f.id === fid);
@@ -302,14 +333,14 @@ async function loadFloor(floorId) {
   if (shell.isPlaceholder) throw new Error(shell.errors.join('; '));
   const assembly = assembleFloor(THREE, ctx, { floorId: fid, shell, rooms, floorLayout });
   if (assembly.issues.length) console.warn(`Tầng ${fid}: bố cục có vấn đề`, assembly.issues);
-  return { ctx, assembly, floorLayout, exhibits, images };
+  return { ctx, assembly, floorLayout, exhibits, images, isDraft: !!isDraft };
 }
 
 /* ======================================================================= */
 
 const FACING_ROT = { N: Math.PI, E: Math.PI / 2, S: 0, W: -Math.PI / 2 }; // hướng nhìn của người chơi theo spawn.facing
 
-export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, previewRoomId }) {
+export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, previewRoomId, draft = false }) {
   const preview = !!previewRoomId;
   const mountRef = useRef(null);
   const apiRef = useRef({}); // hàm điều khiển thế giới 3D cho phần giao diện gọi (teleport…)
@@ -321,6 +352,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(null);
+  const [isDraft, setIsDraft] = useState(false); // đang xem bản nháp (đã đăng nhập, ?draft=1)
   const [floorSpots, setFloorSpots] = useState([]); // điểm tham quan trên tầng này: { node, x, z, pct }
   const [selected, setSelected] = useState(null); // node đang mở bảng ảnh thật
   const [selectedPoint, setSelectedPoint] = useState(null); // điểm thông tin đang mở
@@ -372,7 +404,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
     setReady(false);
     setLoadError(null);
 
-    const start = ({ ctx, assembly, floorLayout, exhibits, images, roomMeta }) => {
+    const start = ({ ctx, assembly, floorLayout, exhibits, images, roomMeta, isDraft: draftData }) => {
+      setIsDraft(!!draftData);
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 400);
       const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -396,7 +429,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.clippingPlanes = [cutPlane]; });
       });
 
-      const toPlan = makeToPlan(floorLayout.plan?.pxPerMeter || 40 / floorLayout.shellScale);
+      const worldToPct = makeWorldToPct(floorLayout);
       const placedNodes = TOUR_DATA.nodes
         .filter((n) => n.roomId && roomSpawns[n.roomId])
         .map((node) => ({ node, x: roomSpawns[node.roomId].x, z: roomSpawns[node.roomId].z }));
@@ -405,7 +438,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       const infoPoints = buildInfoPoints(scene, assembly.points);
       const hitTargets = [...spots.map((s) => s.hit), ...infoPoints.map((p) => p.hit)];
       pointsRef.current = assembly.points;
-      setFloorSpots(placedNodes.map((p) => ({ ...p, pct: planToPct(...toPlan(p.x, p.z)) })));
+      setFloorSpots(placedNodes.map((p) => ({ ...p, pct: worldToPct(p.x, p.z) })));
       const exhibitMgr = createExhibitManager(THREE, { frames: assembly.frames, exhibits, images });
       exhibitRef.current = exhibitMgr;
       const player = buildPlayer(toon);
@@ -504,6 +537,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       // Chỉ phục vụ kiểm tra tự động (scripts/smoke.mjs), chỉ có khi mở với ?debug=1
       if (new URLSearchParams(window.location.search).has('debug')) {
         window.__umtDebug = {
+          room: (id) => floorLayout.rooms.find((r) => r.id === id) ?? null,
+          draft: !!draftData,
           standBeforeFrame: (key, frameId) => {
             const rec = assembly.frames.find((f) => f.key === key && f.frameId === frameId);
             if (!rec) return false;
@@ -687,7 +722,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
         // chấm vị trí người chơi trên sơ đồ
         if (playerDotRef.current) {
-          const pct = planToPct(...toPlan(state.x, state.z));
+          const pct = worldToPct(state.x, state.z);
           playerDotRef.current.style.left = `${pct.x}%`; playerDotRef.current.style.top = `${pct.y}%`;
           playerDotRef.current.style.transform = `translate(-50%, -50%) rotate(${180 - (state.rot * 180) / Math.PI}deg)`;
         }
@@ -720,7 +755,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       };
     };
 
-    (previewRoomId ? loadPreviewFloor(previewRoomId) : loadFloor(floorId))
+    (previewRoomId ? loadPreviewFloor(previewRoomId) : loadFloor(floorId, draft))
       .then((result) => {
         if (cancelled) return;
         start(result);
@@ -736,7 +771,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       teardown?.();
       teardown = null;
     };
-  }, [playerStateRef, floorId, previewRoomId]);
+  }, [playerStateRef, floorId, previewRoomId, draft]);
 
   // Hàm cho vòng lặp 3D gọi ngược ra giao diện
   apiRef.current.open = openTarget;
@@ -777,6 +812,10 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
             {loadError ?? 'Đang tải mô hình tầng…'}
           </p>
         </div>
+      )}
+
+      {isDraft && (
+        <div data-testid="draft-ribbon" className="absolute top-4 left-1/2 -translate-x-1/2 z-20 pointer-events-none rounded-full bg-warning px-4 py-1 text-sm font-extrabold uppercase tracking-wider text-warning-foreground shadow-lg">Bản nháp</div>
       )}
 
       {/* Logo */}

@@ -5,9 +5,11 @@
       "shellScale": 1.75,
       "plan": {
         "image": "/panos/so-do.jpg",
-        "pxPerMeter": 22.857,
-        "offsetX": 0,
-        "offsetZ": 0,
+        "imageW": 1600,
+        "imageH": 1590,
+        "pxPerMeter": 22.82,
+        "offsetX": -37.12,
+        "offsetZ": -35.29,
         "rotation": 0
       },
       "rooms": [
@@ -65,6 +67,8 @@
       "shellScale": 1,
       "plan": {
         "image": null,
+        "imageW": 0,
+        "imageH": 0,
         "pxPerMeter": 1,
         "offsetX": 0,
         "offsetZ": 0,
@@ -77,6 +81,8 @@
       "shellScale": 1,
       "plan": {
         "image": null,
+        "imageW": 0,
+        "imageH": 0,
         "pxPerMeter": 1,
         "offsetX": 0,
         "offsetZ": 0,
@@ -114,6 +120,8 @@
       "shellScale": 1,
       "plan": {
         "image": null,
+        "imageW": 0,
+        "imageH": 0,
         "pxPerMeter": 1,
         "offsetX": 0,
         "offsetZ": 0,
