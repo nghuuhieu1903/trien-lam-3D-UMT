@@ -5,6 +5,8 @@ import { deleteImage, getPublic, updateImage, uploadImage } from '@/lib/admin/ap
 import { ImageError, prepareImage } from '@/lib/admin/resizeImage';
 import { imageUsage } from '@/lib/admin/usage';
 import { TEXT_LIMITS } from '@/lib/data/schema';
+import { isDirty } from '@/lib/admin/dirty';
+import ConfirmDialog from './ConfirmDialog';
 import { btnDanger, btnPrimary, btnSecondary, focusRing, inputCls } from './ui';
 
 const CONCURRENCY = 2;
@@ -44,35 +46,11 @@ function UploadRow({ item }) {
   );
 }
 
-function ConfirmDialog({ title, children, confirmLabel, busy, onConfirm, onCancel }) {
-  const cancelRef = useRef(null);
-  useEffect(() => {
-    cancelRef.current?.focus();
-    const onKey = (e) => {
-      if (e.key === 'Escape') onCancel();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-md space-y-4 rounded-panel bg-surface p-6 shadow-xl">
-        <h2 id="confirm-title" className="text-xl font-extrabold text-fg">{title}</h2>
-        <div className="text-fg-secondary">{children}</div>
-        <div className="flex justify-end gap-3">
-          <button ref={cancelRef} type="button" onClick={onCancel} className={btnSecondary}>Huỷ</button>
-          <button type="button" onClick={onConfirm} disabled={busy} className={btnDanger}>{busy ? 'Đang xoá…' : confirmLabel}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function Counter({ value, max }) {
   return <span className={`text-xs ${value >= max ? 'font-semibold text-warning-foreground' : 'text-fg-muted'}`}>{value}/{max}</span>;
 }
 
-function EditPanel({ id, image, usedAt, onSaved, onAskDelete, onClose }) {
+function EditPanel({ id, image, usedAt, onSaved, onAskDelete, onClose, onDirtyChange }) {
   const [form, setForm] = useState({
     title: image.title ?? '',
     caption: image.caption ?? '',
@@ -82,6 +60,11 @@ function EditPanel({ id, image, usedAt, onSaved, onAskDelete, onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const dirty = isDirty(form, image);
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
   const set = (k) => (e) => {
     setSaved(false);
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -145,7 +128,7 @@ function EditPanel({ id, image, usedAt, onSaved, onAskDelete, onClose }) {
   );
 }
 
-export default function ImageLibrary() {
+export default function ImageLibrary({ onDirtyChange }) {
   const [data, setData] = useState(null); // { images, exhibits }
   const [loadError, setLoadError] = useState('');
   const [uploads, setUploads] = useState([]);
@@ -155,6 +138,19 @@ export default function ImageLibrary() {
   const [deleteError, setDeleteError] = useState('');
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef(null);
+  const [dirty, setDirty] = useState(false);
+  const [pending, setPending] = useState(null); // việc chờ xác nhận bỏ thay đổi
+  const markDirty = useCallback((v) => {
+    setDirty(v);
+    onDirtyChange?.(v);
+  }, [onDirtyChange]);
+  const guard = (action) => (dirty ? setPending(() => action) : action());
+  const cancelDiscard = useCallback(() => setPending(null), []);
+  const confirmDiscard = () => {
+    const action = pending;
+    setPending(null);
+    action();
+  };
 
   const load = useCallback(async () => {
     try {
@@ -288,8 +284,9 @@ export default function ImageLibrary() {
           image={data.images.items[selected]}
           usedAt={usage[selected]}
           onSaved={onSaved}
-          onAskDelete={() => setToDelete(selected)}
-          onClose={() => setSelected(null)}
+          onAskDelete={() => guard(() => setToDelete(selected))}
+          onClose={() => guard(() => setSelected(null))}
+          onDirtyChange={markDirty}
         />
       )}
 
@@ -301,7 +298,7 @@ export default function ImageLibrary() {
             <li key={id}>
               <button
                 type="button"
-                onClick={() => setSelected(id)}
+                onClick={() => (id === selected ? null : guard(() => setSelected(id)))}
                 aria-pressed={selected === id}
                 data-image-id={id}
                 className={`block w-full overflow-hidden rounded-card border text-left transition-colors duration-fast hover:bg-surface-hover ${focusRing} ${
@@ -318,6 +315,12 @@ export default function ImageLibrary() {
             </li>
           ))}
         </ul>
+      )}
+
+      {pending && (
+        <ConfirmDialog title="Bỏ các thay đổi chưa lưu?" confirmLabel="Bỏ thay đổi" cancelLabel="Tiếp tục sửa" onConfirm={confirmDiscard} onCancel={cancelDiscard}>
+          <p>Ảnh này có chỉnh sửa chưa bấm Lưu. Nếu tiếp tục, các chỉnh sửa sẽ mất.</p>
+        </ConfirmDialog>
       )}
 
       {toDelete && (

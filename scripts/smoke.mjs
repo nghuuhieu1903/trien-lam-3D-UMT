@@ -224,8 +224,41 @@ const scenarios = {
     const status = await page.evaluate(async (id) => (await fetch(`/uploads/${id}-512.webp`, { cache: "no-store" })).status, imageId);
     if (status !== 200) errors.push(`/uploads/${imageId}-512.webp trả ${status}`);
 
-    // Xoá: hộp thoại trong trang, Esc đóng, rồi xoá thật
+    // Sửa dở rồi bấm sang ảnh khác: phải hỏi lại, không mất chữ đã gõ
+    await (await page.$('input[data-testid=image-input]')).uploadFile(path.resolve('tests/fixtures/img/sample.jpg'));
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=image-grid] button[data-image-id]').length === 2, { timeout: 30000 }).catch(() => errors.push('Ảnh thứ hai không hiện trong lưới'));
+    const otherId = await page.evaluate((id) => [...document.querySelectorAll('[data-testid=image-grid] button[data-image-id]')].map((b) => b.dataset.imageId).find((x) => x !== id), imageId);
+    if (!otherId) return;
     await page.click(`button[data-image-id="${imageId}"]`);
+    await page.waitForSelector('#img-title');
+    await page.click('#img-title');
+    await page.keyboard.press('End');
+    await page.type('#img-title', ' (sửa dở)');
+    await page.click(`button[data-image-id="${otherId}"]`);
+    await page.waitForSelector('[role=dialog]', { timeout: 5000 }).catch(() => errors.push('Sửa dở rồi bấm ảnh khác mà không hỏi lại'));
+    await shot('discard-dialog');
+    await clickByText('[role=dialog] button', 'Tiếp tục sửa');
+    await sleep(200);
+    if (await page.$('[role=dialog]')) errors.push('Tiếp tục sửa không đóng hộp thoại');
+    const kept = await page.$eval('#img-title', (el) => el.value);
+    if (!kept.endsWith(' (sửa dở)')) errors.push(`Tiếp tục sửa làm mất chữ đã gõ: ${JSON.stringify(kept)}`);
+    await clickByText('nav button', 'Đổi mật khẩu');
+    await page.waitForSelector('[role=dialog]', { timeout: 5000 }).catch(() => errors.push('Sửa dở rồi rời bằng menu trái mà không hỏi lại'));
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    if (!(await page.$('#img-title'))) errors.push('Esc/Tiếp tục sửa ở menu trái làm rời màn hình');
+    await page.click(`button[data-image-id="${otherId}"]`);
+    await page.waitForSelector('[role=dialog]');
+    await clickByText('[role=dialog] button', 'Bỏ thay đổi');
+    await page.waitForFunction((id) => document.querySelector('#img-title') && document.querySelector('[data-testid=edit-panel] img')?.src.includes(id), { timeout: 5000 }, otherId).catch(() => errors.push('Bỏ thay đổi không chuyển sang ảnh kia'));
+    const switched = await page.$eval('#img-title', (el) => el.value);
+    if (switched.includes('(sửa dở)')) errors.push('Sau khi bỏ thay đổi, chữ dở vẫn còn');
+    // ảnh sạch: bấm sang ảnh khác không hỏi
+    await page.click(`button[data-image-id="${imageId}"]`);
+    await sleep(200);
+    if (await page.$('[role=dialog]')) errors.push('Chưa sửa gì mà vẫn hỏi lại');
+
+    // Xoá: hộp thoại trong trang, Esc đóng, rồi xoá thật
     await page.waitForSelector('[data-testid=edit-panel]');
     await clickByText('[data-testid=edit-panel] button', 'Xoá ảnh');
     await page.waitForSelector('[role=dialog]');
