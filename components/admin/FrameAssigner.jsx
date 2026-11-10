@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getDraft, getPublic, saveExhibits } from '@/lib/admin/api';
-import { framePlanShapes } from '@/lib/admin/framePlan';
+import { framePlanShapes, stripEmptyPieces } from '@/lib/admin/framePlan';
 import { loadPiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import ConfirmDialog from './ConfirmDialog';
 import { btnDanger, btnPrimary, btnSecondary, focusRing, inputCls } from './ui';
@@ -17,18 +17,39 @@ function sortKeys(v) {
   if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])]));
   return v;
 }
-const samePieces = (a, b) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
+const samePieces = (a, b) => JSON.stringify(sortKeys(stripEmptyPieces(a))) === JSON.stringify(sortKeys(stripEmptyPieces(b)));
 const acceptsImage = (e) => e.dataTransfer.types.includes(DRAG_TYPE);
 
 function Plan({ plan, entries, images, selected, onSelect, onDropImage }) {
   const { outline, centre, frames, doors, polygon } = plan;
+  const svgRef = useRef(null);
+  const [box, setBox] = useState({ w: 600, h: 600 });
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) setBox((b) => (b.w === r.width && b.h === r.height ? b : { w: r.width, h: r.height }));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const big = Math.max(outline.w, outline.d, 1);
-  const margin = big * 0.06;
-  const side = big * 0.048;
-  const vb = [centre.x - outline.w / 2 - margin, centre.z - outline.d / 2 - margin, outline.w + margin * 2, outline.d + margin * 2];
-  const sw = big * 0.004;
+  // Số px trên màn hình cho mỗi mét (ước theo cạnh lớn nhất); đổi kích thước theo px sang mét để ô luôn dễ bấm.
+  const ppm0 = Math.max(1, Math.min(box.w, box.h) / big);
+  const unit = 1 / ppm0; // mét cho 1 px (gần đúng)
+  const margin = Math.max(big * 0.03, 30 * unit);
+  const vbW = outline.w + margin * 2;
+  const vbH = outline.d + margin * 2;
+  const ppm = Math.min(box.w / vbW, box.h / vbH);
+  const px = 1 / ppm; // mét cho 1 px màn hình
+  const side = 28 * px;
+  const hit = 44 * px;
+  const vb = [centre.x - outline.w / 2 - margin, centre.z - outline.d / 2 - margin, vbW, vbH];
+  const sw = px;
+  const order = frames.map((f, i) => ({ f, i })).sort((p, q) => (p.f.id === selected) - (q.f.id === selected));
   return (
-    <svg viewBox={vb.join(' ')} role="group" aria-label="Sơ đồ khung ảnh nhìn từ trên xuống, phía Bắc ở trên" className="h-auto max-h-[70vh] w-full rounded-card border border-line bg-surface-muted" data-testid="frame-plan">
+    <svg ref={svgRef} viewBox={vb.join(' ')} role="group" aria-label="Sơ đồ khung ảnh nhìn từ trên xuống, phía Bắc ở trên" className="h-auto max-h-[70vh] w-full rounded-card border border-line bg-surface-muted" data-testid="frame-plan">
       {polygon ? (
         <polygon points={polygon.map((p) => p.join(',')).join(' ')} className="fill-surface stroke-line-strong" strokeWidth={sw * 2} />
       ) : (
@@ -41,7 +62,7 @@ function Plan({ plan, entries, images, selected, onSelect, onDropImage }) {
           <line key={i} x1={d.x - (horiz ? half : 0)} x2={d.x + (horiz ? half : 0)} y1={d.z - (horiz ? 0 : half)} y2={d.z + (horiz ? 0 : half)} className="stroke-accent" strokeWidth={sw * 4} />
         );
       })}
-      {frames.map((f, i) => {
+      {order.map(({ f, i }) => {
         const entry = entries[f.id];
         const has = !!(entry && images[entry.imageId]);
         const isSel = selected === f.id;
@@ -55,7 +76,7 @@ function Plan({ plan, entries, images, selected, onSelect, onDropImage }) {
             aria-label={label}
             aria-pressed={isSel}
             data-frame-id={f.id}
-            className="cursor-pointer outline-none"
+            className="group cursor-pointer outline-none"
             onClick={() => onSelect(f.id)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -72,16 +93,28 @@ function Plan({ plan, entries, images, selected, onSelect, onDropImage }) {
               }
             }}
           >
+            <rect x={f.x - hit / 2} y={f.z - hit / 2} width={hit} height={hit} fill="transparent" />
+            <rect
+              aria-hidden="true"
+              x={f.x - hit / 2}
+              y={f.z - hit / 2}
+              width={hit}
+              height={hit}
+              rx={sw * 6}
+              strokeWidth={sw * 3}
+              strokeDasharray={`${sw * 6} ${sw * 4}`}
+              className="fill-none stroke-brand opacity-0 group-focus-visible:opacity-100"
+            />
             <rect
               x={f.x - s / 2}
               y={f.z - s / 2}
               width={s}
               height={s}
-              rx={f.kind === 'standee' ? s / 2 : s * 0.12}
-              strokeWidth={isSel ? sw * 4 : sw * 2}
+              rx={f.kind === 'standee' ? s / 2 : s * 0.15}
+              strokeWidth={isSel ? sw * 3 : sw * 1.5}
               className={`${has ? 'fill-primary' : 'fill-surface'} ${isSel ? 'stroke-brand' : 'stroke-line-strong'}`}
             />
-            <text x={f.x} y={f.z} textAnchor="middle" dominantBaseline="central" fontSize={s * 0.5} fontWeight="700" className={has ? 'fill-primary-foreground' : 'fill-fg'}>{i + 1}</text>
+            <text x={f.x} y={f.z} textAnchor="middle" dominantBaseline="central" fontSize={s * (i + 1 >= 10 ? 0.4 : 0.5)} fontWeight="700" className={has ? 'fill-primary-foreground' : 'fill-fg'}>{i + 1}</text>
           </g>
         );
       })}
@@ -216,9 +249,11 @@ export default function FrameAssigner({ onDirtyChange }) {
     setError(null);
     setNotice('');
     try {
-      const res = await saveExhibits({ revision, frames });
+      const clean = stripEmptyPieces(frames);
+      const res = await saveExhibits({ revision, frames: clean });
       setRevision(res.revision);
-      setSaved(frames);
+      setFrames(clean);
+      setSaved(clean);
       setNotice('Đã lưu. Ảnh đã hiện trong tour.');
     } catch (e) {
       setError({ message: e.message, conflict: e.status === 409 });

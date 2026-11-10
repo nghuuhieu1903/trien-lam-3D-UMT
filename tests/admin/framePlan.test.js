@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { framePlanShapes } from '../../lib/admin/framePlan.js';
+import { framePlanShapes, stripEmptyPieces } from '../../lib/admin/framePlan.js';
 import { meta as sample } from '../../public/rooms/_sample.js';
 
 describe('framePlanShapes', () => {
@@ -43,5 +43,14 @@ describe('framePlanShapes', () => {
     expect(p.polygon).toEqual(meta.walkable);
     expect(p.doors).toEqual([]);
     expect(p.frames[0]).toMatchObject({ id: 's1', kind: 'wall', x: -9, z: -5, w: 1.2 });
+  });
+});
+
+describe('stripEmptyPieces', () => {
+  it('bỏ khu rỗng, giữ khu còn khung', () => {
+    const a = { x: {}, y: { s1: { imageId: 'a' } } };
+    expect(stripEmptyPieces(a)).toEqual({ y: { s1: { imageId: 'a' } } });
+    expect(stripEmptyPieces({ p: {} })).toEqual({});
+    expect(stripEmptyPieces(undefined)).toEqual({});
   });
 });
