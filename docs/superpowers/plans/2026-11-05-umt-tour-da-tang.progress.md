@@ -143,3 +143,32 @@ Task 10: minor (deferred): upload title/credit no practical limit; auth.json def
 Task 10: ⚠️ behaviour behind the real production proxy and Linux permissions unverified — controller: Task 17 / deploy
 Task 10: complete (commits b036562..23462bc, review clean)
 PAUSED per user instruction after Task 10 (project frozen ~1 month). Resume at Task 11. Do first: the two PRIORITY minors above (small fix dispatch + review), and carry to Task 15: floorId change reuses saved coords (Task 7 minor).
+User instruction (10/11): do the next 2 tasks (11, 12) then STOP. Before Task 11: the 2 PRIORITY Task 10 minors as a fix round.
+Task 10-hardening: dispatched (BASE b7c67c2, resume Task 10 implementer)
+Task 10-hardening: implementer DONE c41f33b (243 pass, contract 42/42); re-review dispatched
+Task 10-hardening: fix round (2 addressed, 0 open; commits b7c67c2..c41f33b) — PRIORITY minors closed
+Task 11: Ruling: a file the browser cannot decode (not-image.jpg) shows the same Vietnamese "không phải ảnh" error client-side and is never uploaded; server 415 path stays covered by the contract tests — client must decode to resize, so the server can't be reached with it from the UI — cost if wrong: none.
+Task 11: dispatched (BASE c41f33b, implementer sonnet)
+Task 11: implementer DONE 6f862db (249 pass, smoke admin-images OK); review dispatched (sonnet)
+Task 11: review → Approved, 1 Important (unsaved edits silently lost when switching tile/close/delete)
+Task 11: minor (deferred): exhibits read once (usage may go stale); no pixel cap on decode; EXIF orientation not explicitly requested/tested; failed upload rows never cleared; dialog has no focus trap/restore; drop accepts non-images (fail at decode)
+Task 11: fix round 1/5 (1 addressed, 0 open; commits 6f862db..5bca630)
+Task 11: minor (deferred): smoke doesn't cover Save-then-switch no dialog; ConfirmDialog busy label delete-specific; beforeunload not guarded
+Task 11: complete (commits c41f33b..5bca630, review clean)
+Task 12: dispatched (BASE 5bca630, implementer sonnet)
+Task 12: implementer DONE ce4bfc3 (256 pass, smoke assign OK); review dispatched (sonnet)
+User instruction: also run Task 13, then STOP (after Task 12 review passes); listed remaining tasks to user.
+Task 12: review → Approved, 2 Important (invisible keyboard focus on SVG frames; plan squares < 44 px, numbers crowded)
+Task 12: Ruling: fold minor 1 (false dirty from empty {piece:{}} after assign+Gỡ) into the fix — same state code, causes needless prompts — cost: none.
+Task 12: minor (deferred): preview click moves crop fraction rather than selecting a feature; orphan frame entries kept silently
+Task 12: fix round 1/5 (2 addressed, 1 open — overlapping hit rects select the wrong neighbour; commits ce4bfc3..a2cd771)
+Task 12: fix round 2/5 (1 addressed, 0 open; commits a2cd771..0d93558)
+Task 12: complete (commits 5bca630..0d93558, review clean)
+Task 13: Ruling: plan fields get defined semantics: pxPerMeter = natural image px per world metre, offsetX/offsetZ = world position of the image's top-left, rotation in degrees, plus imageW/imageH (natural size) added to normalizeLayout; floor-1 seed becomes imageW 1600, imageH 1590, pxPerMeter 22.82, offsetX -37.12, offsetZ -35.29 (derived from the map formula already used by the tour); CampusWorld map pins convert with this — seed had offset 0 with an undefined meaning and the editor must overlay the sa bàn exactly — cost if wrong: overlay/pins off by a small amount until recalibrated in the editor.
+Task 13: dispatched (BASE 0d93558, implementer opus)
+Task 13: implementer DONE 8453ced, ee1e2ee (291 pass, smoke layout+floor1 OK); review dispatched (opus)
+Task 13: review → Approved, no Important
+Task 13: minor (deferred): ?floor=constructor reaches layout.floors inherited name → use Object.hasOwn at CampusWorld3D.jsx:318 (carry to Task 15); jiggle drag pushes a history entry; stale `sel` after undo; "Vừa khung" fits only rooms at mount; selected room can render under later rooms; floor with no shell still offers "Xem thử 3D"
+Task 13: carry to Task 14: plan.image is used directly as href, so upload must store a URL (or resolve the id) and write imageW/imageH plus a sensible starting pxPerMeter (default 1 makes the image exceed the 400 m max view)
+Task 13: complete (commits 0d93558..ee1e2ee, review clean)
+PAUSED per user instruction after Task 13. Resume at Task 14.

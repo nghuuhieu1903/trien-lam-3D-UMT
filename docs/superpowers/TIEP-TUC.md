@@ -8,13 +8,11 @@ Mở Claude Code trong thư mục `Trienlam test`, rồi dán câu sau:
 
 ## Đang dừng ở đâu
 
-**Đã xong và được duyệt:** Task 1, 2, 3, 3A, 4, 5, 6, 7, 8, 9, 10. **Làm tiếp từ Task 11** (trang admin: đăng nhập, kho ảnh).
+**Đã xong và được duyệt:** Task 1, 2, 3, 3A, 4–13. **Làm tiếp từ Task 14** (màn hình Tầng & thang máy, Sao lưu).
 
-**Làm trước Task 11** (2 việc còn nợ từ Task 10, xem dòng `PRIORITY` trong sổ theo dõi):
-1. `PUT /api/layout/draft` phải kiểm tra id phòng và id khung tầng theo `^[A-Za-z0-9_-]+$`.
-2. Xuất bản phải ghi an toàn cả 2 file `site` và `layout`, và phát hiện bản nháp đã cũ.
-
-Việc phải nhớ ở Task 15: đổi tầng đang dùng lại toạ độ đã lưu của tầng cũ (ghi trong sổ, phần `Task 7: minor`).
+**Việc phải nhớ khi làm tiếp** (chi tiết trong sổ theo dõi):
+- **Task 14:** tải sa bàn phải ghi `plan.image` là URL dùng được cho `href`, kèm `imageW`, `imageH` và `pxPerMeter` khởi đầu hợp lý. Xem dòng `Task 13: carry to Task 14`.
+- **Task 15:** đổi tầng đang dùng lại toạ độ đã lưu của tầng cũ (phần `Task 7: minor`). Sửa `?floor=constructor` bằng `Object.hasOwn` (phần `Task 13: minor`).
 
 ## Dành cho Claude: đọc theo thứ tự này
 
