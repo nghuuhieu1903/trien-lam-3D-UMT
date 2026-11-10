@@ -196,6 +196,23 @@ const scenarios = {
     await shot('plan');
     const sel = await page.$eval('#asg-floor', (el) => `${el.value}/${document.querySelector('#asg-piece').selectedOptions[0].innerText}`);
     if (sel !== '1/Sảnh') errors.push(`Mặc định phải là tầng 1 / Sảnh, đang là ${sel}`);
+    // Viền focus có hiện trên phần tử SVG khi Tab tới
+    await page.focus('#asg-piece');
+    await page.keyboard.press('Tab');
+    const focusInfo = await page.evaluate(() => {
+      const el = document.activeElement;
+      const ring = el?.querySelector('rect[stroke-dasharray]');
+      return { id: el?.dataset?.frameId, opacity: ring ? getComputedStyle(ring).opacity : null };
+    });
+    if (!focusInfo.id || focusInfo.opacity !== '1') errors.push(`Viền focus không hiện trên khung: ${JSON.stringify(focusInfo)}`);
+    await (await page.$('[data-testid=frame-plan]')).screenshot({ path: path.join(OUT_DIR, 'assign-focus.png') });
+    // Hai ô kề nhau chồng vùng bấm: bấm gần ô 4 hơn ô 5 phải chọn khung 4
+    const centre = async (id) => page.$eval(`[data-frame-id="${id}"]`, (el) => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const c4 = await centre('s4');
+    const c5 = await centre('s5');
+    await page.mouse.click(c4.x + (c5.x - c4.x) * 0.3, c4.y + (c5.y - c4.y) * 0.3);
+    const pressed = await page.$$eval('[data-frame-id][aria-pressed=true]', (els) => els.map((e) => e.dataset.frameId));
+    if (pressed.join() !== 's4') errors.push(`Bấm gần ô 4 mà chọn: ${pressed.join() || '(không)'}`);
     await page.click('[data-frame-id="s1"]');
     await page.waitForSelector(`[data-testid=picker-grid] button[data-image-id="${imageId}"]`, { timeout: 10000 });
     await page.click(`[data-testid=picker-grid] button[data-image-id="${imageId}"]`);

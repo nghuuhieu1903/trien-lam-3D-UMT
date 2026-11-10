@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getDraft, getPublic, saveExhibits } from '@/lib/admin/api';
-import { framePlanShapes, stripEmptyPieces } from '@/lib/admin/framePlan';
+import { framePlanShapes, nearestFrame, stripEmptyPieces } from '@/lib/admin/framePlan';
 import { loadPiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import ConfirmDialog from './ConfirmDialog';
 import { btnDanger, btnPrimary, btnSecondary, focusRing, inputCls } from './ui';
@@ -48,8 +48,31 @@ function Plan({ plan, entries, images, selected, onSelect, onDropImage }) {
   const vb = [centre.x - outline.w / 2 - margin, centre.z - outline.d / 2 - margin, vbW, vbH];
   const sw = px;
   const order = frames.map((f, i) => ({ f, i })).sort((p, q) => (p.f.id === selected) - (q.f.id === selected));
+  // Đổi toạ độ con trỏ sang toạ độ sơ đồ rồi chọn khung gần nhất (các ô có thể chồng nhau).
+  const frameAt = (e) => {
+    const svg = svgRef.current;
+    const m = svg?.getScreenCTM();
+    if (!svg || !m) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    const p = pt.matrixTransform(m.inverse());
+    return nearestFrame(frames, p.x, p.y, hit / 2);
+  };
   return (
-    <svg ref={svgRef} viewBox={vb.join(' ')} role="group" aria-label="Sơ đồ khung ảnh nhìn từ trên xuống, phía Bắc ở trên" className="h-auto max-h-[70vh] w-full rounded-card border border-line bg-surface-muted" data-testid="frame-plan">
+    <svg
+      ref={svgRef}
+      onClick={(e) => { const f = frameAt(e); if (f) onSelect(f.id); }}
+      onDragOver={(e) => { if (acceptsImage(e) && frameAt(e)) e.preventDefault(); }}
+      onDrop={(e) => {
+        const id = e.dataTransfer.getData(DRAG_TYPE);
+        const f = id ? frameAt(e) : null;
+        if (f) {
+          e.preventDefault();
+          onDropImage(f.id, id);
+        }
+      }}
+      viewBox={vb.join(' ')} role="group" aria-label="Sơ đồ khung ảnh nhìn từ trên xuống, phía Bắc ở trên" className="h-auto max-h-[70vh] w-full rounded-card border border-line bg-surface-muted" data-testid="frame-plan">
       {polygon ? (
         <polygon points={polygon.map((p) => p.join(',')).join(' ')} className="fill-surface stroke-line-strong" strokeWidth={sw * 2} />
       ) : (
@@ -77,23 +100,13 @@ function Plan({ plan, entries, images, selected, onSelect, onDropImage }) {
             aria-pressed={isSel}
             data-frame-id={f.id}
             className="group cursor-pointer outline-none"
-            onClick={() => onSelect(f.id)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 onSelect(f.id);
               }
             }}
-            onDragOver={(e) => { if (acceptsImage(e)) e.preventDefault(); }}
-            onDrop={(e) => {
-              const id = e.dataTransfer.getData(DRAG_TYPE);
-              if (id) {
-                e.preventDefault();
-                onDropImage(f.id, id);
-              }
-            }}
           >
-            <rect x={f.x - hit / 2} y={f.z - hit / 2} width={hit} height={hit} fill="transparent" />
             <rect
               aria-hidden="true"
               x={f.x - hit / 2}

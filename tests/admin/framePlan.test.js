@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { framePlanShapes, stripEmptyPieces } from '../../lib/admin/framePlan.js';
+import { framePlanShapes, nearestFrame, stripEmptyPieces } from '../../lib/admin/framePlan.js';
 import { meta as sample } from '../../public/rooms/_sample.js';
 
 describe('framePlanShapes', () => {
@@ -52,5 +52,18 @@ describe('stripEmptyPieces', () => {
     expect(stripEmptyPieces(a)).toEqual({ y: { s1: { imageId: 'a' } } });
     expect(stripEmptyPieces({ p: {} })).toEqual({});
     expect(stripEmptyPieces(undefined)).toEqual({});
+  });
+});
+
+describe('nearestFrame', () => {
+  const fr = [{ id: 'a', x: 0, z: 0 }, { id: 'b', x: 1, z: 0 }];
+  it('chọn khung gần hơn giữa hai ô chồng nhau', () => {
+    expect(nearestFrame(fr, 0.4, 0, 2).id).toBe('a');
+    expect(nearestFrame(fr, 0.6, 0, 2).id).toBe('b');
+  });
+  it('hoà thì lấy khung đứng trước; quá maxDist thì null', () => {
+    expect(nearestFrame(fr, 0.5, 0, 2).id).toBe('a');
+    expect(nearestFrame(fr, 5, 5, 1)).toBeNull();
+    expect(nearestFrame([], 0, 0, 1)).toBeNull();
   });
 });
