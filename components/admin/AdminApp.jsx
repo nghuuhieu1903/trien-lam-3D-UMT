@@ -5,6 +5,7 @@ import AdminGate from './AdminGate';
 import ConfirmDialog from './ConfirmDialog';
 import FrameAssigner from './FrameAssigner';
 import ImageLibrary from './ImageLibrary';
+import LayoutEditor from './LayoutEditor';
 import PasswordForm from './PasswordForm';
 import { focusRing } from './ui';
 
@@ -60,7 +61,7 @@ function Placeholder({ title }) {
 
 const SCREENS = [
   { id: 'exhibits', label: 'Ảnh trưng bày', render: ({ onDirtyChange }) => <ExhibitsScreen onDirtyChange={onDirtyChange} /> },
-  { id: 'layout', label: 'Bố cục tầng', render: () => <Placeholder title="Bố cục tầng" /> },
+  { id: 'layout', label: 'Bố cục tầng', render: ({ onDirtyChange }) => <LayoutEditor onDirtyChange={onDirtyChange} /> },
   { id: 'floors', label: 'Tầng & thang máy', render: () => <Placeholder title="Tầng & thang máy" /> },
   { id: 'backups', label: 'Sao lưu', render: () => <Placeholder title="Sao lưu" /> },
   { id: 'password', label: 'Đổi mật khẩu', render: () => <PasswordForm /> },

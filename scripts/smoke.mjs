@@ -296,6 +296,227 @@ const scenarios = {
     await other.close();
   },
 
+  // Bố cục tầng: kéo, bám cửa, cảnh báo, lưu nháp, xuất bản, xem thử 3D. Cần ADMIN_PASSWORD.
+  async layout(page, shot, errors) {
+    if (!ADMIN_PASSWORD) { errors.push('Thiếu ADMIN_PASSWORD'); return; }
+    const waitText = (pg, needle, timeout = 20000) =>
+      pg.waitForFunction((n) => document.body.innerText.includes(n), { timeout }, needle);
+    const clickByText = async (pg, selector, label) => {
+      const h = await pg.evaluateHandle((sel, l) => [...document.querySelectorAll(sel)].find((b) => b.innerText.trim() === l), selector, label);
+      const el = h.asElement();
+      if (!el) throw new Error(`Không thấy nút "${label}"`);
+      await el.click();
+    };
+    const near = (a, b, tol = 0.02) => Math.abs(a - b) <= tol;
+    const room = (id, pg = page) => pg.$eval(`[data-room-id="${id}"]`, (el) => ({ x: Number(el.dataset.x), z: Number(el.dataset.z), rot: Number(el.dataset.rot), issue: el.dataset.issue === 'true' }));
+    const client = (x, z, pg = page) => pg.$eval('[data-testid=layout-plan]', (svg, wx, wz) => { const m = svg.getScreenCTM(); return { x: m.a * wx + m.e, y: m.d * wz + m.f }; }, x, z);
+    const dragClient = async (from, to, pg = page) => {
+      await pg.mouse.move(from.x, from.y);
+      await pg.mouse.down();
+      for (let i = 1; i <= 6; i++) {
+        await pg.mouse.move(from.x + ((to.x - from.x) * i) / 6, from.y + ((to.y - from.y) * i) / 6);
+        await sleep(40);
+      }
+      await pg.mouse.up();
+      await sleep(150);
+    };
+    const dragWorld = async (id, dx, dz, pg = page) => {
+      const r = await room(id, pg);
+      await dragClient(await client(r.x, r.z, pg), await client(r.x + dx, r.z + dz, pg), pg);
+    };
+    const connections = async (pg = page) => Number((await pg.$eval('[data-testid=connection-count]', (el) => el.innerText)).replace(/\D/g, ''));
+    const sideText = () => page.$eval('[data-testid=layout-side]', (el) => el.innerText);
+    const undo = async () => { await page.keyboard.down('Control'); await page.keyboard.press('KeyZ'); await page.keyboard.up('Control'); await sleep(120); };
+    const openEditor = async (pg) => {
+      await clickByText(pg, 'nav button', 'Bố cục tầng');
+      await pg.waitForSelector('[data-room-id="onehub"]', { timeout: 60000 });
+      await sleep(300);
+    };
+    const browser = page.browser();
+    const tourRoom = async (ctx, query, label) => {
+      const t = await ctx.newPage();
+      await t.setCacheEnabled(false);
+      t.on('pageerror', (e) => errors.push(`tour pageerror: ${e.message}`));
+      await t.setViewport({ width: 1400, height: 900 });
+      await t.goto(`${BASE_URL}/${query}`, { waitUntil: 'load', timeout: 60000 });
+      await waitForCanvas(t);
+      const r = await t.evaluate(() => window.__umtDebug?.room('onehub') ?? null);
+      const ribbon = !!(await t.$('[data-testid=draft-ribbon]'));
+      await t.screenshot({ path: path.join(OUT_DIR, `layout-tour-${label}.png`) });
+      await t.close();
+      console.log(`tour ${label}: x=${r?.x} ribbon=${ribbon}`);
+      return { x: r?.x, ribbon };
+    };
+
+    await page.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
+    await adminLogin(page);
+    await page.waitForSelector('nav', { timeout: 30000 });
+    await openEditor(page);
+    await shot('editor');
+
+    const startConn = await connections();
+    const start = await room('onehub');
+    if (startConn !== 1) errors.push(`Dữ liệu mẫu phải có 1 cửa đã nối, đang là ${startConn}`);
+    const text0 = await sideText();
+    if (!text0.includes('thiếu file')) errors.push('Phòng sanh3 không có nhãn "thiếu file"');
+
+    // Tầng chưa có khung tầng: báo lỗi, không có sơ đồ
+    await page.select('#lay-floor', '2');
+    await waitText(page, 'Không đọc được khung tầng').catch(() => errors.push('Tầng chưa có khung tầng không báo lỗi'));
+    if (await page.$('[data-testid=layout-plan]')) errors.push('Tầng chưa có khung tầng vẫn hiện sơ đồ');
+    await shot('no-shell');
+    await page.select('#lay-floor', '1');
+    await page.waitForSelector('[data-room-id="onehub"]');
+    await sleep(300);
+
+    // Kéo onehub sang Đông 5 m: bám lưới, mất điểm nối với lobby1
+    await dragWorld('onehub', 5, 0);
+    const moved = await room('onehub');
+    console.log(`onehub: ${JSON.stringify(start)} -> ${JSON.stringify(moved)}`);
+    if (!near(moved.x, start.x + 5)) errors.push(`Kéo 5 m mà x = ${moved.x} (đầu ${start.x})`);
+    if (await connections() !== 0) errors.push('Rời cửa mà điểm nối vẫn còn');
+    await shot('moved');
+
+    // Lưu nháp: tour nháp đổi, tour công khai và khách chưa đăng nhập thì chưa
+    await clickByText(page, 'button', 'Lưu nháp');
+    await waitText(page, 'Đã lưu nháp').catch(() => errors.push('Lưu nháp không báo "Đã lưu nháp"'));
+    await shot('saved');
+    const anon = await browser.createBrowserContext();
+    const draftTour = await tourRoom(browser.defaultBrowserContext(), '?debug=1&draft=1&floor=1', 'draft');
+    if (!near(draftTour.x, moved.x)) errors.push(`Tour nháp không thấy phòng đã dời: x = ${draftTour.x}`);
+    if (!draftTour.ribbon) errors.push('Tour nháp không có dải "BẢN NHÁP"');
+    const pubBefore = await tourRoom(anon, '?debug=1', 'public-before');
+    if (!near(pubBefore.x, start.x)) errors.push(`Tour công khai đổi trước khi xuất bản: x = ${pubBefore.x}`);
+    if (pubBefore.ribbon) errors.push('Tour công khai có dải "BẢN NHÁP"');
+    const anonDraft = await tourRoom(anon, '?debug=1&draft=1', 'anon-draft');
+    if (!near(anonDraft.x, start.x) || anonDraft.ribbon) errors.push(`Khách chưa đăng nhập xem ?draft=1 mà thấy bản nháp: ${JSON.stringify(anonDraft)}`);
+
+    // Xuất bản: có cảnh báo thì hỏi lại
+    await page.bringToFront();
+    await clickByText(page, 'button', 'Xuất bản');
+    await page.waitForFunction(() => document.querySelector('[role=dialog]') || document.body.innerText.includes('Đã xuất bản'), { timeout: 20000 });
+    if (await page.$('[role=dialog]')) {
+      await shot('publish-dialog');
+      await clickByText(page, '[role=dialog] button', 'Vẫn xuất bản');
+    }
+    await waitText(page, 'Đã xuất bản').catch(() => errors.push('Xuất bản không báo "Đã xuất bản"'));
+    const pubAfter = await tourRoom(anon, '?debug=1', 'public-after');
+    if (!near(pubAfter.x, moved.x)) errors.push(`Xuất bản xong tour công khai chưa đổi: x = ${pubAfter.x}`);
+    await anon.close();
+    await page.bringToFront();
+
+    // Chồng lên phòng khác: viền đỏ + lý do bằng tiếng Việt
+    const coffee = await room('coffee1');
+    const before = await room('onehub');
+    await dragWorld('onehub', coffee.x - before.x + 4, coffee.z - before.z);
+    const over = await room('onehub');
+    if (!over.issue) errors.push('Chồng lên phòng khác mà không có viền đỏ');
+    const issueText = await sideText();
+    console.log(`cảnh báo: ${issueText.split('\n').filter((l) => l.includes('chồng lên')).join(' | ')}`);
+    if (!/chồng lên/.test(issueText)) errors.push('Không thấy lý do "chồng lên" trong danh sách cảnh báo');
+    const red = await page.$eval('[data-room-id="onehub"] line', (el) => el.classList.contains('stroke-primary'));
+    if (!red) errors.push('Viền phòng có cảnh báo không dùng màu đỏ');
+    await shot('overlap');
+    await undo();
+    const backOver = await room('onehub');
+    if (!near(backOver.x, before.x)) errors.push('Ctrl+Z không trả lại vị trí');
+
+    // Phím R xoay thêm 45°, Ctrl+Z trả lại
+    const rot0 = (await room('onehub')).rot;
+    await page.keyboard.press('KeyR');
+    await sleep(120);
+    const rot1 = (await room('onehub')).rot;
+    if (rot1 !== (rot0 + 45) % 360) errors.push(`R xoay từ ${rot0} thành ${rot1}`);
+    await shot('rotated');
+    await undo();
+    if ((await room('onehub')).rot !== rot0) errors.push('Ctrl+Z không hoàn tác phím R');
+
+    // Kéo lại gần chỗ cũ: bám cửa, tạo điểm nối
+    await dragWorld('onehub', start.x - before.x, 0);
+    const snapped = await room('onehub');
+    console.log(`bám cửa: ${JSON.stringify(snapped)}, nối ${await connections()}`);
+    if (!near(snapped.x, start.x, 0.01) || !near(snapped.z, start.z, 0.01)) errors.push(`Không bám đúng cửa: ${JSON.stringify(snapped)}`);
+    if (await connections() !== 1) errors.push('Bám cửa không tạo điểm nối');
+    await shot('snapped');
+    // Delete bỏ phòng (không hỏi), điểm nối đi theo; Ctrl+Z trả cả hai
+    await page.keyboard.press('Delete');
+    await sleep(120);
+    if (await page.$('[data-room-id="onehub"]')) errors.push('Delete không bỏ phòng đang chọn');
+    if (await connections() !== 0) errors.push('Bỏ phòng mà điểm nối vẫn còn');
+    await undo();
+    if (await connections() !== 1) errors.push('Ctrl+Z không trả điểm nối sau khi bỏ phòng');
+    await undo();
+
+    // Kéo phòng ra danh sách bên phải để bỏ, rồi kéo từ "Phòng chưa đặt" vào lại
+    const side = await page.$('[data-testid=layout-side]');
+    const sideBox = await side.boundingBox();
+    const cf = await room('coffee1');
+    await dragClient(await client(cf.x, cf.z), { x: sideBox.x + sideBox.width / 2, y: sideBox.y + 200 });
+    if (await page.$('[data-room-id="coffee1"]')) errors.push('Kéo ra danh sách mà phòng vẫn trên sơ đồ');
+    if (!(await page.$('[data-unplaced="coffee1"]'))) errors.push('Phòng bỏ khỏi tầng không vào "Phòng chưa đặt"');
+    await shot('removed');
+    const row = await page.$('[data-unplaced="coffee1"]');
+    const rowBox = await row.boundingBox();
+    await dragClient({ x: rowBox.x + 30, y: rowBox.y + rowBox.height / 2 }, await client(cf.x + 2, cf.z + 3));
+    const added = await page.$('[data-room-id="coffee1"]') ? await room('coffee1') : null;
+    if (!added) errors.push('Kéo từ danh sách vào sơ đồ không thêm phòng');
+    await undo();
+    await undo();
+    if (!(await page.$('[data-room-id="coffee1"]'))) errors.push('Ctrl+Z không trả lại phòng đã bỏ');
+
+    // Chỉnh tỉ lệ sa bàn: bấm 2 điểm cách 10 m trên hình, nhập 5 m thì tỉ lệ tăng gấp đôi
+    await clickByText(page, 'button', 'Chỉnh tỉ lệ sa bàn');
+    await page.waitForSelector('[data-testid=calibration]');
+    const scale = async () => Number((await page.$eval('[data-testid=calibration]', (el) => el.innerText)).match(/Tỉ lệ hiện tại: ([\d.]+)/)?.[1]);
+    const ppm0 = await scale();
+    const p1 = await client(0, 0);
+    const p2 = await client(10, 0);
+    await page.mouse.click(p1.x, p1.y);
+    await sleep(100);
+    await page.mouse.click(p2.x, p2.y);
+    await page.waitForSelector('#cal-m');
+    await page.type('#cal-m', '5');
+    await clickByText(page, 'button', 'Áp dụng tỉ lệ');
+    await sleep(150);
+    await clickByText(page, 'button', 'Chỉnh tỉ lệ sa bàn');
+    await page.waitForSelector('[data-testid=calibration]');
+    const ppm1 = await scale();
+    console.log(`tỉ lệ sa bàn: ${ppm0} -> ${ppm1}`);
+    if (Math.abs(ppm1 - ppm0 * 2) > ppm0 * 0.02) errors.push(`Chỉnh tỉ lệ sai: ${ppm0} -> ${ppm1}`);
+    await shot('calibrated');
+    await clickByText(page, 'button', 'Chỉnh tỉ lệ sa bàn');
+    await undo();
+
+    // Sửa dở rồi rời màn hình: phải hỏi lại
+    await page.keyboard.press('KeyR');
+    await sleep(120);
+    await clickByText(page, 'nav button', 'Sao lưu');
+    await page.waitForSelector('[role=dialog]', { timeout: 5000 }).catch(() => errors.push('Sửa dở rồi rời màn hình mà không hỏi lại'));
+    await clickByText(page, '[role=dialog] button', 'Tiếp tục sửa');
+    await sleep(200);
+
+    // Hai trang cùng mở: trang sau lưu bản cũ thì nhận 409
+    await page.keyboard.press('KeyR');
+    await sleep(120);
+    const other = await browser.newPage();
+    await other.setViewport({ width: 1400, height: 900 });
+    await other.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
+    await other.waitForSelector('nav', { timeout: 30000 });
+    await openEditor(other);
+    await page.bringToFront();
+    await clickByText(page, 'button', 'Lưu nháp');
+    await waitText(page, 'Đã lưu nháp');
+    await other.bringToFront();
+    await dragWorld('onehub', 1, 0, other);
+    await clickByText(other, 'button', 'Lưu nháp');
+    await waitText(other, 'Có người vừa sửa, tải lại để xem').catch(() => errors.push('Lưu bản cũ không báo 409'));
+    await clickByText(other, 'button', 'Tải lại').catch(() => errors.push('Không có nút Tải lại sau 409'));
+    await sleep(300);
+    await clickByText(other, '[role=dialog] button', 'Bỏ thay đổi').catch(() => errors.push('Tải lại khi đang sửa mà không hỏi lại'));
+    await other.waitForFunction(() => !document.body.innerText.includes('Có người vừa sửa'), { timeout: 15000 }).catch(() => errors.push('Tải lại không xoá thông báo 409'));
+    await other.close();
+  },
+
   // Trang quản trị: đăng nhập, tải ảnh lên, sửa tiêu đề, xoá. Cần ADMIN_PASSWORD.
   async 'admin-images'(page, shot, errors) {
     if (!ADMIN_PASSWORD) { errors.push('Thiếu ADMIN_PASSWORD'); return; }
