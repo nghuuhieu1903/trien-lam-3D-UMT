@@ -5,11 +5,12 @@
   "scripts": {
     "dev": "next dev -p 3011",
     "build": "next build",
-    "start": "next start -p 3011",
+    "start": "node scripts/start.mjs",
     "tokens": "node design/generate-tokens.cjs --config design/tokens.json -o app/tokens.css",
     "test": "vitest run",
     "test:contract": "vitest run tests/contract",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "dev:test": "node scripts/dev-test.mjs"
   },
   "dependencies": {
     "gsap": "^3.12.5",

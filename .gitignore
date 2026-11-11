@@ -7,3 +7,5 @@ smoke-out/
 .superpowers/
 *.log
 .env*.local
+.next-dev
+.next-test
