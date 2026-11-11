@@ -6,3 +6,4 @@ deploy/
 smoke-out/
 .superpowers/
 *.log
+.env*.local
