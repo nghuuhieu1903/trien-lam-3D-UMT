@@ -42,18 +42,24 @@ npm run tokens     # sinh lại app/tokens.css sau khi sửa design/tokens.json
 - Kiểm tra màu viết cứng: `node ~/.claude/skills/design-system/scripts/validate-tokens.cjs --dir components`
   (các màu còn lại trong CampusWorld3D là màu vẽ đồ vật 3D – cây, ghế, da nhân vật – không phải màu giao diện).
 
-## Thêm / thay linh vật
+## Thêm nhân vật
 
-1. Xuất linh vật ra file `.glb` (Blender: File → Export → glTF 2.0, chọn định dạng *glTF Binary*).
-2. Nén cho nhẹ (file gốc 23 MB → ~0,3 MB):
+Khách chọn nhân vật ở bảng hiện ra lần đầu vào tour, hoặc bấm nút hình người ở góc phải bất cứ lúc nào.
+
+1. Chép file `.glb` hoặc `.fbx` (FBX phải nhúng sẵn texture, ví dụ tải từ Mixamo với *FBX Binary*) vào `public/models/`.
+   File gốc cất trong `model/`; trang web chỉ đọc được file nằm trong `public/`.
+2. Thêm một dòng vào `characters` trong `data/tourData.js`: `id`, `name`, `description`, `url`, `height` (chiều cao, m),
+   `rotationDeg` (nếu đi giật lùi thì đặt 180). Nhân vật đầu danh sách là mặc định.
+3. File `.glb` nén được cho nhẹ (file gốc 23 MB → ~0,3 MB):
    ```bash
-   npx @gltf-transform/cli optimize "The Boy.glb" public/models/mascot.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify-error 0.001
+   npx @gltf-transform/cli optimize "model/The Boy.glb" public/models/mascot.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify-error 0.001
    ```
    (Muốn giữ nguyên độ chi tiết thì bỏ `--simplify-error 0.001` và thêm `--simplify false`.)
-3. Chỉnh trong `data/tourData.js` → `mascot`: `height` (chiều cao, m), `rotationDeg` (nếu đi giật lùi thì đặt 180).
-4. Model **không có xương** (như The Boy.glb hiện tại) → trang tự cho nhún nhảy, lắc lư khi đi.
+4. Model **không có hoạt cảnh** (như The Boy.glb hiện tại) → trang tự cho nhún nhảy, lắc lư khi đi.
    Model **có hoạt cảnh** tên chứa `Idle`, `Walk`, `Run` → trang tự phát đúng hoạt cảnh đứng / đi / chạy.
-   Cách có hoạt cảnh: tải model lên mixamo.com → auto-rig → tải 3 động tác Idle, Walk, Run → gộp trong Blender
+   Tên khác (như `mixamo.com` của file Hip Hop, Slow Run) → phát hoạt cảnh đầu tiên cả lúc đứng lẫn lúc đi.
+   Động tác Mixamo tự tiến về phía trước (không chọn *In Place*) được trang tự chuyển thành chạy tại chỗ.
+   Cách có đủ hoạt cảnh: tải model lên mixamo.com → auto-rig → tải 3 động tác Idle, Walk, Run → gộp trong Blender
    (đặt tên action đúng như trên) → xuất GLB.
 
 ## Cấu trúc

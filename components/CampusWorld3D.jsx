@@ -14,8 +14,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { TOUR_DATA, getNode, getPhotos } from '@/data/tourData';
+import { browserStorage, clipRole, findCharacter, hasCharacter, isFbxUrl, readSavedCharacterId, removeRootDrift, saveCharacterId } from '@/lib/world/characters';
 import { tokenHex, MAP_BACKDROP } from '@/lib/tokens';
 import { createRoomCtx } from '@/lib/rooms/ctx';
 import { loadPiece, instantiatePiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
@@ -26,7 +28,7 @@ import { getDraft, getSession } from '@/lib/admin/api';
 import { worldToPlan } from '@/lib/layout/editor';
 import { createExhibitManager } from '@/lib/world/exhibits';
 import ExhibitPanel from '@/components/world/ExhibitPanel';
-import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound } from 'lucide-react';
 
 /* ---------------- Toạ độ sơ đồ ---------------- */
 // mét chơi → px của sơ đồ (index.html); pxPerMeter = 40 / shellScale
@@ -58,6 +60,9 @@ const loadSceneColors = () => {
 };
 
 let hintShown = false; // bảng hướng dẫn điều khiển chỉ hiện ở lần vào đầu tiên
+const CHARACTERS = TOUR_DATA.characters ?? [];
+let chosenCharacterId = null; // lựa chọn trong lượt xem này, phòng khi trình duyệt chặn localStorage
+const rememberedCharacterId = () => chosenCharacterId ?? readSavedCharacterId(browserStorage());
 const SPAWN_VIEW = { rot: Math.PI / 2, camYaw: -Math.PI / 2 }; // đứng ở lối vào, nhìn về phía Đông
 const LABEL_RANGE = 14; // tên điểm thông tin chỉ hiện trong bán kính này
 const POINT_RANGE = 2.6; // đứng cách chỗ đứng của điểm trong bán kính này thì gợi ý mở điểm thông tin
@@ -260,6 +265,29 @@ function buildPlayer(toon) {
   return { group: g, legL, legR, armL, armR, body: [body, head, cap] };
 }
 
+/** Giải phóng bộ nhớ đồ hoạ của một model đã gỡ khỏi cảnh */
+function disposeModel(root) {
+  root.traverse((o) => {
+    o.geometry?.dispose?.();
+    o.skeleton?.dispose?.();
+    (Array.isArray(o.material) ? o.material : o.material ? [o.material] : []).forEach((m) => {
+      Object.values(m).forEach((v) => { if (v?.isTexture) v.dispose(); });
+      m.dispose();
+    });
+  });
+}
+
+/** Nạp file nhân vật .glb hoặc .fbx, trả về { scene, animations } qua onLoad */
+function loadCharacterFile(url, onLoad, onError) {
+  if (isFbxUrl(url)) {
+    new FBXLoader().load(url, (object) => onLoad({ scene: object, animations: object.animations }), undefined, onError);
+    return;
+  }
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder); // đọc được file đã nén bằng gltf-transform (meshopt)
+  loader.load(url, onLoad, undefined, onError);
+}
+
 /** Khung tầng giả cho trang xem thử: sàn phẳng + tường thấp bao quanh, không đọc file nào */
 function buildPreviewShell(ctx, size) {
   const half = Math.max(size.w, size.d) / 2 + 8;
@@ -345,6 +373,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   const mountRef = useRef(null);
   const apiRef = useRef({}); // hàm điều khiển thế giới 3D cho phần giao diện gọi (teleport…)
   const pausedRef = useRef(false);
+  const pickingRef = useRef(false); // đang mở bảng chọn nhân vật: camera quay ra trước mặt nhân vật
   const joyRef = useRef({ x: 0, y: 0 });
   const nearbyRef = useRef(null);
   const pointsRef = useRef([]); // assembly.points của tầng đang xem
@@ -363,7 +392,14 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   const [showMenu, setShowMenu] = useState(false);
   const [showHint, setShowHint] = useState(() => !hintShown);
   const [isTouch, setIsTouch] = useState(false);
+  const [characterId, setCharacterId] = useState(() => findCharacter(CHARACTERS, preview ? null : rememberedCharacterId())?.id ?? null);
+  // Lần đầu vào thì mời chọn nhân vật; ?debug=1 (kiểm tra tự động) đi thẳng vào tour
+  const [showCharacters, setShowCharacters] = useState(() => !preview && CHARACTERS.length > 0
+    && !hasCharacter(CHARACTERS, rememberedCharacterId()) && !new URLSearchParams(window.location.search).has('debug'));
+  const [characterLoading, setCharacterLoading] = useState(false);
+  const [characterFailed, setCharacterFailed] = useState(null); // tên nhân vật vừa tải lỗi
   const playerDotRef = useRef(null);
+  const panelOpen = !!selected || !!selectedPoint || !!selectedExhibit || showCharacters;
 
   const openSpot = useCallback((nodeId) => {
     const node = getNode(nodeId);
@@ -389,9 +425,15 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
     if (p) { setSelected(null); setSelectedExhibit(null); setSelectedPoint(p); }
   }, [openSpot]);
 
-  useEffect(() => { pausedRef.current = !!selected || !!selectedPoint || !!selectedExhibit || showMap; }, [selected, selectedPoint, selectedExhibit, showMap]);
+  useEffect(() => { pausedRef.current = panelOpen || showMap; pickingRef.current = showCharacters; }, [panelOpen, showMap, showCharacters]);
   useEffect(() => { setIsTouch(window.matchMedia('(pointer: coarse)').matches); }, []);
-  useEffect(() => { hintShown = true; const t = setTimeout(() => setShowHint(false), 9000); return () => clearTimeout(t); }, []);
+  useEffect(() => {
+    if (showCharacters) return undefined; // hướng dẫn điều khiển bắt đầu tính giờ sau khi chọn xong nhân vật
+    hintShown = true;
+    const t = setTimeout(() => setShowHint(false), 9000);
+    return () => clearTimeout(t);
+  }, [showCharacters]);
+  useEffect(() => { if (ready && characterId) apiRef.current.setCharacter?.(characterId); }, [ready, characterId]);
 
   /* ---------- Khởi tạo three.js ---------- */
   useEffect(() => {
@@ -444,9 +486,10 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       const player = buildPlayer(toon);
       scene.add(player.group);
 
-      /* --- Linh vật của trường (file GLB) – nếu có public/models/mascot.glb thì thay cho nhân vật vẽ bằng code --- */
+      /* --- Nhân vật khách đã chọn (file GLB/FBX) – chưa tải được thì giữ nhân vật vẽ bằng code --- */
       let disposed = false;
-      const mascot = { mixer: null, actions: {}, current: null, ready: false, model: null, animated: false };
+      let characterToken = 0; // chỉ lần chọn mới nhất được đưa lên cảnh
+      const mascot = { id: null, mixer: null, actions: {}, current: null, ready: false, model: null, animated: false };
       const playAnim = (name) => {
         const next = mascot.actions[name] ?? mascot.actions.walk ?? mascot.actions.idle;
         if (!next || next === mascot.current) return;
@@ -454,51 +497,61 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         mascot.current?.fadeOut(0.25);
         mascot.current = next;
       };
-      const cfg = TOUR_DATA.mascot ?? {};
-      if (cfg.url) {
-        fetch(cfg.url, { method: 'HEAD' })
-          .then((r) => {
-            if (!r.ok || disposed) return; // chưa có file → giữ nhân vật mặc định
-            const loader = new GLTFLoader();
-            loader.setMeshoptDecoder(MeshoptDecoder); // đọc được file đã nén bằng gltf-transform (meshopt)
-            loader.load(cfg.url, (gltf) => {
-              if (disposed) return;
-              // bọc model trong 1 nhóm: nhóm ngoài để nhún/nghiêng khi đi, nhóm trong giữ tỉ lệ và hướng
-              const inner = gltf.scene;
-              const model = new THREE.Group();
-              model.add(inner);
-              // tự co giãn cho cao đúng cfg.height (m) và đặt chân chạm sàn
-              const box = new THREE.Box3().setFromObject(inner);
-              const s = (cfg.height ?? 1.8) / Math.max(0.001, box.max.y - box.min.y);
-              inner.scale.setScalar(s);
-              inner.position.set(-((box.min.x + box.max.x) / 2) * s, -box.min.y * s, -((box.min.z + box.max.z) / 2) * s);
-              const turn = new THREE.Group(); // xoay hướng mặt quanh tâm model
-              turn.rotation.y = ((cfg.rotationDeg ?? 0) * Math.PI) / 180;
-              model.remove(inner); turn.add(inner); model.add(turn);
-              inner.traverse((o) => {
-                if (o.isMesh) {
-                  o.castShadow = true; o.receiveShadow = true;
-                  if (o.material?.map) o.material.map.anisotropy = 4;
-                }
-              });
-              player.group.children.forEach((c) => { if (c.name !== 'shadow') c.visible = false; });
-              player.group.add(model);
-              mascot.model = model;
-              mascot.animated = gltf.animations.length > 0;
-              // gán hoạt cảnh theo tên clip (Idle / Walk / Run – đặt tên trong Blender hoặc Mixamo)
-              mascot.mixer = new THREE.AnimationMixer(inner);
-              gltf.animations.forEach((clip) => {
-                const n = clip.name.toLowerCase();
-                const key = /run|chay|chạy/.test(n) ? 'run' : /walk|di bo|đi/.test(n) ? 'walk' : /idle|stand|dung|đứng/.test(n) ? 'idle' : null;
-                if (key && !mascot.actions[key]) mascot.actions[key] = mascot.mixer.clipAction(clip);
-              });
-              if (!mascot.actions.idle && gltf.animations[0]) mascot.actions.idle = mascot.mixer.clipAction(gltf.animations[0]);
-              mascot.ready = true;
-              playAnim('idle');
-            }, undefined, (err) => console.warn('Không tải được linh vật GLB:', err));
-          })
-          .catch(() => {});
-      }
+      const showCharacter = (cfg, { scene: inner, animations }) => {
+        if (mascot.model) {
+          mascot.mixer?.stopAllAction();
+          player.group.remove(mascot.model);
+          disposeModel(mascot.model);
+        }
+        // Model có xương: phải cập nhật xương trước, nếu không khung bao tính ra rỗng
+        inner.updateMatrixWorld(true);
+        inner.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); o.frustumCulled = false; } });
+        // bọc model trong 1 nhóm: nhóm ngoài để nhún/nghiêng khi đi, nhóm trong giữ tỉ lệ và hướng
+        const model = new THREE.Group();
+        // tự co giãn cho cao đúng cfg.height (m) và đặt chân chạm sàn
+        const box = new THREE.Box3().setFromObject(inner);
+        const s = (cfg.height ?? 1.8) / Math.max(0.001, box.max.y - box.min.y);
+        inner.scale.multiplyScalar(s);
+        inner.position.set(-((box.min.x + box.max.x) / 2) * s, -box.min.y * s, -((box.min.z + box.max.z) / 2) * s);
+        const turn = new THREE.Group(); // xoay hướng mặt quanh tâm model
+        turn.rotation.y = ((cfg.rotationDeg ?? 0) * Math.PI) / 180;
+        turn.add(inner); model.add(turn);
+        inner.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true; o.receiveShadow = true;
+            if (o.material?.map) o.material.map.anisotropy = 4;
+          }
+        });
+        player.group.children.forEach((c) => { if (c.name !== 'shadow') c.visible = false; });
+        player.group.add(model);
+        Object.assign(mascot, { id: cfg.id, model, animated: animations.length > 0, actions: {}, current: null, ready: true });
+        // gán hoạt cảnh theo tên clip (Idle / Walk / Run – đặt tên trong Blender hoặc Mixamo)
+        mascot.mixer = new THREE.AnimationMixer(inner);
+        animations.forEach((clip) => {
+          removeRootDrift(clip); // nhân vật do vòng lặp game di chuyển, hoạt cảnh chỉ chạy tại chỗ
+          const key = clipRole(clip.name);
+          if (key && !mascot.actions[key]) mascot.actions[key] = mascot.mixer.clipAction(clip);
+        });
+        if (!mascot.actions.idle && animations[0]) mascot.actions.idle = mascot.mixer.clipAction(animations[0]);
+        playAnim('idle');
+      };
+      apiRef.current.setCharacter = (id) => {
+        const cfg = findCharacter(CHARACTERS, id);
+        const token = ++characterToken;
+        if (!cfg || cfg.id === mascot.id) { setCharacterLoading(false); return; }
+        setCharacterLoading(true);
+        loadCharacterFile(cfg.url, (loaded) => {
+          if (disposed || token !== characterToken) { disposeModel(loaded.scene); return; }
+          showCharacter(cfg, loaded);
+          setCharacterLoading(false);
+        }, (err) => {
+          console.warn(`Không tải được nhân vật ${cfg.id}:`, err);
+          if (disposed || token !== characterToken) return;
+          setCharacterLoading(false);
+          setCharacterFailed(cfg.name);
+          setCharacterId(mascot.id ?? CHARACTERS[0].id); // quay về nhân vật đang đứng trên cảnh
+        });
+      };
 
       // Vị trí xuất phát (hoặc chỗ đứng trước khi mở ảnh 360°)
       const saved = playerStateRef?.current;
@@ -556,7 +609,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       const onKeyDown = (e) => {
         if (e.target instanceof HTMLInputElement) return;
         keys[e.code] = true;
-        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+        // đang mở bảng thì để phím hoạt động bình thường trên nút (Space bấm nút)
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && !(pausedRef.current && e.target instanceof HTMLButtonElement)) e.preventDefault();
         if (!pausedRef.current && (e.code === 'KeyE' || e.code === 'Enter') && nearbyRef.current) apiRef.current.open?.(nearbyRef.current);
         if (e.code === 'KeyM') apiRef.current.toggleMap?.();
         if (e.code === 'Escape') apiRef.current.closeAll?.();
@@ -675,13 +729,15 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         player.group.position.set(state.x, bob, state.z); player.group.rotation.y = state.rot;
 
         // Camera góc nhìn thứ ba
-        const h = Math.sin(state.camPitch) * state.camDist, flat = Math.cos(state.camPitch) * state.camDist;
+        const picking = pickingRef.current; // đang chọn nhân vật: nhìn gần, từ phía trước mặt
+        const camYaw = picking ? state.rot : state.camYaw, camPitch = picking ? 0.12 : state.camPitch, camDist = picking ? 4.5 : state.camDist;
+        const h = Math.sin(camPitch) * camDist, flat = Math.cos(camPitch) * camDist;
         let k = 1;
         for (; k > 0.25; k -= 0.05) {
-          const cx = state.x + Math.sin(state.camYaw) * flat * k, cz = state.z + Math.cos(state.camYaw) * flat * k;
+          const cx = state.x + Math.sin(camYaw) * flat * k, cz = state.z + Math.cos(camYaw) * flat * k;
           if (pointInPoly(cx, cz, walkable)) break;
         }
-        const want = new THREE.Vector3(state.x + Math.sin(state.camYaw) * flat * k, 1.4 + h, state.z + Math.cos(state.camYaw) * flat * k);
+        const want = new THREE.Vector3(state.x + Math.sin(camYaw) * flat * k, 1.4 + h, state.z + Math.cos(camYaw) * flat * k);
         camera.position.lerp(want, Math.min(1, dt * 8));
         camTarget.lerp(new THREE.Vector3(state.x, 1.4, state.z), Math.min(1, dt * 10));
         camera.lookAt(camTarget);
@@ -740,6 +796,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         if (playerStateRef) playerStateRef.current = apiRef.current.getState?.();
         disposed = true;
         mascot.mixer?.stopAllAction();
+        if (mascot.model) disposeModel(mascot.model);
+        delete apiRef.current.setCharacter;
         cancelAnimationFrame(reqId);
         window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('resize', onResize);
         el.removeEventListener('pointerdown', onPointerDown); el.removeEventListener('pointermove', onPointerMove); el.removeEventListener('pointerup', onPointerUp); el.removeEventListener('wheel', onWheel);
@@ -775,8 +833,18 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
   // Hàm cho vòng lặp 3D gọi ngược ra giao diện
   apiRef.current.open = openTarget;
-  apiRef.current.toggleMap = () => { if (!preview) setShowMap((v) => !v); };
-  apiRef.current.closeAll = () => { setSelected(null); setSelectedPoint(null); setSelectedExhibit(null); setShowMap(false); setShowMenu(false); };
+  apiRef.current.toggleMap = () => { if (!preview && !showCharacters) setShowMap((v) => !v); };
+  const finishCharacters = () => {
+    chosenCharacterId = characterId;
+    saveCharacterId(browserStorage(), characterId);
+    setCharacterFailed(null);
+    setShowCharacters(false);
+  };
+  const pickCharacter = (id) => { setCharacterFailed(null); setCharacterId(id); };
+  apiRef.current.closeAll = () => {
+    setSelected(null); setSelectedPoint(null); setSelectedExhibit(null); setShowMap(false); setShowMenu(false);
+    if (showCharacters) finishCharacters();
+  };
 
   const goTo = (nodeId) => { apiRef.current.teleport?.(nodeId); setShowMap(false); setShowMenu(false); openSpot(nodeId); };
   const open360 = (nodeId) => { if (playerStateRef) playerStateRef.current = apiRef.current.getState?.(); onOpen360?.(nodeId); };
@@ -825,7 +893,10 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
       {/* Nút tròn góc phải */}
       <div className="absolute top-4 right-4 md:top-6 md:right-6 z-20 flex gap-3">
-        {!preview && <button onClick={() => setShowMenu((v) => !v)} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label="Menu">
+        {!preview && CHARACTERS.length > 1 && <button onClick={() => { setShowMenu(false); if (showCharacters) finishCharacters(); else setShowCharacters(true); }} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label="Chọn nhân vật" title="Chọn nhân vật">
+          <UserRound className="w-6 h-6 text-fg" />
+        </button>}
+        {!preview && <button onClick={() => { if (showCharacters) finishCharacters(); setShowMenu((v) => !v); }} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label="Menu">
           {showMenu ? <X className="w-6 h-6 text-fg" /> : <Menu className="w-6 h-6 text-fg" />}
         </button>}
       </div>
@@ -851,8 +922,34 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         </div>
       )}
 
+      {/* Bảng chọn nhân vật: nhân vật đổi ngay trên cảnh phía sau bảng */}
+      {showCharacters && ready && !preview && (
+        <section role="dialog" aria-label="Chọn nhân vật" data-testid="character-picker" data-loading={characterLoading} className="absolute z-30 inset-x-4 bottom-4 md:inset-x-auto md:bottom-auto md:top-24 md:right-6 md:w-80 max-h-[50vh] md:max-h-[75vh] flex flex-col bg-surface rounded-card shadow-2xl p-4">
+          <h2 className="text-lg font-extrabold text-fg">Chọn nhân vật</h2>
+          <p className="text-sm text-fg-muted mb-3">Chọn người đồng hành đi tham quan công trình cùng bạn.</p>
+          <div className="min-h-0 overflow-y-auto space-y-2">
+            {CHARACTERS.map((c) => {
+              const active = c.id === characterId;
+              return (
+                <button key={c.id} onClick={() => pickCharacter(c.id)} aria-pressed={active} data-character-id={c.id} className={`w-full flex items-center gap-3 p-3 rounded-panel border-2 text-left transition-colors ${active ? 'border-primary bg-surface-muted' : 'border-line hover:bg-surface-hover'}`}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold text-fg">{c.name}</span>
+                    {c.description && <span className="block text-xs text-fg-muted">{c.description}</span>}
+                  </span>
+                  {active && (characterLoading
+                    ? <span className="text-xs font-semibold text-fg-muted flex-none" role="status">Đang tải…</span>
+                    : <Check className="w-5 h-5 text-primary flex-none" />)}
+                </button>
+              );
+            })}
+          </div>
+          {characterFailed && <p role="alert" className="mt-2 text-sm font-semibold text-primary-strong">Không tải được {characterFailed}. Vui lòng thử lại hoặc chọn nhân vật khác.</p>}
+          <button autoFocus onClick={finishCharacters} className="mt-3 flex-none py-3 rounded-control bg-primary font-extrabold uppercase text-white hover:bg-primary-hover shadow-lg shadow-primary/30">Đi tham quan</button>
+        </section>
+      )}
+
       {/* Hướng dẫn điều khiển lúc mới vào */}
-      {showHint && !selected && !selectedPoint && !selectedExhibit && (
+      {showHint && !panelOpen && (
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 translate-y-16 z-20 pointer-events-none bg-surface/95 rounded-card shadow-xl px-6 py-4 text-center">
           {isTouch ? (
             <p className="text-sm font-semibold text-fg">Dùng cần điều khiển góc trái để đi · vuốt để nhìn xung quanh</p>
@@ -876,7 +973,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       )}
 
       {/* Gợi ý khi đứng gần một điểm */}
-      {nearPoint && !selected && !selectedPoint && !selectedExhibit && !showMap && (
+      {nearPoint && !panelOpen && !showMap && (
         <button
           onClick={() => openTarget(nearby)}
           className="absolute bottom-36 left-1/2 -translate-x-1/2 z-20 max-w-[90vw] bg-surface rounded-full shadow-xl pl-5 pr-5 py-3 flex items-center gap-3 hover:scale-105 transition-transform"
@@ -887,7 +984,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         </button>
       )}
 
-      {nearFrame && !selected && !selectedPoint && !selectedExhibit && !showMap && (
+      {nearFrame && !panelOpen && !showMap && (
         <button
           onClick={() => openTarget(nearby)}
           className="absolute bottom-36 left-1/2 -translate-x-1/2 z-20 max-w-[90vw] bg-surface rounded-full shadow-xl pl-5 pr-5 py-3 flex items-center gap-3 hover:scale-105 transition-transform"
@@ -898,7 +995,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         </button>
       )}
 
-      {nearNode && !selected && !selectedPoint && !selectedExhibit && !showMap && (
+      {nearNode && !panelOpen && !showMap && (
         <button
           onClick={() => openSpot(nearNode.id)}
           className="absolute bottom-36 left-1/2 -translate-x-1/2 z-20 bg-surface rounded-full shadow-xl pl-2 pr-5 py-2 flex items-center gap-3 hover:scale-105 transition-transform"
@@ -911,7 +1008,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       )}
 
       {/* Nút MAP VIEW giữa đáy */}
-      {!preview && !selected && !selectedPoint && !selectedExhibit && (
+      {!preview && !panelOpen && (
         <button onClick={() => setShowMap(true)} className="group absolute bottom-0 left-1/2 -translate-x-1/2 z-20 w-56 h-28 rounded-t-full bg-surface shadow-2xl flex flex-col items-center justify-end pb-2 hover:-translate-y-1 transition-transform">
           <img src={TOUR_DATA.floorplan.image} alt="" className="w-24 h-16 object-contain mb-1 group-hover:scale-110 transition-transform" />
           <span className="text-xs font-extrabold tracking-wider text-fg flex items-center gap-1"><MapIcon className="w-3.5 h-3.5" /> MAP VIEW</span>
@@ -919,7 +1016,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       )}
 
       {/* Cần điều khiển ảo */}
-      {isTouch && !selected && !selectedPoint && !selectedExhibit && !showMap && (
+      {isTouch && !panelOpen && !showMap && (
         <div ref={joyBase} onTouchStart={onJoy} onTouchMove={onJoy} onTouchEnd={endJoy} className="absolute left-6 bottom-8 z-20 w-28 h-28 rounded-full bg-surface/40 border-2 border-white/80 backdrop-blur-sm">
           <div className="absolute left-1/2 top-1/2 w-12 h-12 -ml-6 -mt-6 rounded-full bg-surface shadow-lg" style={{ transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)` }} />
         </div>

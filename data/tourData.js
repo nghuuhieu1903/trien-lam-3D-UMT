@@ -31,12 +31,14 @@ export const TOUR_DATA = {
     labels: [], // chữ thêm lên sơ đồ lớn (ảnh sơ đồ đã có sẵn LỐI VÀO, SÂN KHẤU CHÍNH, BOOK STORE)
   },
   startNodeId: 'sanh2',
-  // Linh vật trong mô hình 3D. Chép file vào public/models/mascot.glb là tự dùng (không có file → nhân vật áo đỏ mặc định).
-  mascot: {
-    url: '/models/mascot.glb',
-    height: 1.8, // chiều cao hiển thị (m) – model to nhỏ cỡ nào cũng tự co giãn về đúng số này
-    rotationDeg: 0, // nếu linh vật đi giật lùi / đi ngang thì đổi thành 180 hoặc 90 / -90
-  },
+  // Nhân vật khách được chọn trong mô hình 3D (file .glb hoặc .fbx trong public/models). Nhân vật đầu tiên là mặc định.
+  // height: chiều cao hiển thị (m) – model to nhỏ cỡ nào cũng tự co giãn về đúng số này
+  // rotationDeg: nếu nhân vật đi giật lùi / đi ngang thì đổi thành 180 hoặc 90 / -90
+  characters: [
+    { id: 'linh-vat', name: 'Linh vật UMT', description: 'Linh vật của trường, nhún nhảy khi đi', url: '/models/mascot.glb', height: 1.8, rotationDeg: 0 },
+    { id: 'hip-hop', name: 'Vũ công Hip Hop', description: 'Vừa đi tham quan vừa nhảy', url: '/models/hiphop.fbx', height: 1.8, rotationDeg: 0 },
+    { id: 'chay-bo', name: 'Chạy bộ', description: 'Chạy nhẹ suốt chuyến tham quan', url: '/models/slowrun.fbx', height: 1.8, rotationDeg: 0 },
+  ],
   nodes: [
     /* ---------------- TẦNG TRỆT (đứng trong sảnh, có trên sơ đồ) ---------------- */
     {

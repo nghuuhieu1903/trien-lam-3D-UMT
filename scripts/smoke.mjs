@@ -26,8 +26,60 @@ async function adminLogin(page, password = ADMIN_PASSWORD) {
 }
 
 const scenarios = {
-  async floor1(page, shot, errors, logs) {
+  // Chọn nhân vật: lần đầu được hỏi, đổi nhân vật ngay trên cảnh, lần sau nhớ lựa chọn.
+  async character(page, shot, errors, logs) {
+    const picker = '[data-testid=character-picker]';
+    const pressed = () => page.$eval(`${picker} [aria-pressed=true]`, (el) => el.dataset.characterId);
+    const pick = async (id) => {
+      await page.click(`${picker} [data-character-id=${id}]`);
+      await page.waitForFunction((sel) => document.querySelector(sel)?.dataset.loading === 'false', { timeout: 90000, polling: 200 }, picker);
+      await sleep(2500);
+    };
     await page.goto(BASE_URL, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    if (!(await page.$(picker))) { errors.push('Lần đầu vào không thấy bảng chọn nhân vật'); return; }
+    await sleep(3000);
+    await shot('first');
+
+    await pick('hip-hop');
+    if (await pressed() !== 'hip-hop') errors.push('Bấm Hip Hop mà không được chọn');
+    await shot('hiphop');
+    await sleep(700);
+    await shot('hiphop-later');
+    if (logs.some((l) => l.includes('Không tải được nhân vật'))) errors.push(`Tải nhân vật lỗi: ${logs.join(' | ')}`);
+
+    await pick('linh-vat');
+    await shot('back-to-mascot');
+    await pick('chay-bo');
+    if (await pressed() !== 'chay-bo') errors.push('Bấm Chạy bộ mà không được chọn');
+    await shot('run-a');
+    await sleep(250);
+    await shot('run-b');
+    if (logs.some((l) => l.includes('Không tải được nhân vật'))) errors.push(`Tải nhân vật lỗi: ${logs.join(' | ')}`);
+    await pick('hip-hop');
+
+    await page.click(`${picker} button.bg-primary`);
+    await sleep(600);
+    if (await page.$(picker)) errors.push('Bấm Đi tham quan mà bảng không đóng');
+    await page.keyboard.down('KeyW');
+    await sleep(1500);
+    await page.keyboard.up('KeyW');
+    await sleep(1200);
+    await shot('walking');
+
+    await page.reload({ waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    if (await page.$(picker)) errors.push('Tải lại trang mà vẫn hỏi chọn nhân vật');
+    await page.click('button[aria-label="Chọn nhân vật"]');
+    await page.waitForSelector(picker);
+    if (await pressed() !== 'hip-hop') errors.push('Tải lại trang mà mất lựa chọn Hip Hop');
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    if (await page.$(picker)) errors.push('Esc không đóng bảng chọn nhân vật');
+  },
+
+  async floor1(page, shot, errors, logs) {
+    await page.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'load', timeout: 60000 });
     await waitForCanvas(page);
     await shot('start');
 
