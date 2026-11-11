@@ -5,7 +5,9 @@ import { pathToFileURL } from 'node:url';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
 import { loadPiece, instantiatePiece } from '../../lib/rooms/loader.js';
 import { assembleFloor } from '../../lib/world/assembleFloor.js';
-import { createElevatorMachine, buildElevatorCabin, inRect } from '../../lib/world/elevator.js';
+import { readFileSync } from 'node:fs';
+import { createElevatorMachine, buildElevatorCabin, inRect, withTimeout, CABIN } from '../../lib/world/elevator.js';
+import { rectsOverlap, rectEdges, polygonContainsRect } from '../../lib/geometry/rect.js';
 
 // Chạy máy trạng thái thêm `seconds` giây theo bước nhỏ.
 const run = (m, seconds, where, step = 0.05) => {
@@ -34,9 +36,9 @@ describe('createElevatorMachine', () => {
     const m = createElevatorMachine();
     m.update(0.05, NEAR);
     expect(m.state).toBe('opening');
-    run(m, 0.7, NEAR);
+    run(m, 0.7, NEAR); // 15 × 0,05 = 0,75 giây
     expect(m.state).toBe('opening');
-    run(m, 0.1, NEAR);
+    m.update(0.05, NEAR); // đúng 0,8 giây (16 × 0,05)
     expect(m.state).toBe('open');
     expect(m.doorT).toBe(1);
   });
@@ -120,6 +122,19 @@ describe('createElevatorMachine', () => {
     expect(m.events).not.toContain('travel');
   });
 
+  it('failed() while arriving (new floor could not be built) reopens on the old floor', () => {
+    const m = openInside();
+    m.select('2');
+    m.arrived();
+    run(m, 0.8 + 1.5, INSIDE);
+    expect(m.state).toBe('arriving');
+    m.failed();
+    expect(m.target).toBe(null);
+    run(m, 0.9, INSIDE);
+    expect(m.state).toBe('open');
+    expect(m.events).toContain('loadFailed');
+  });
+
   it('arrived()/failed() with nothing selected are ignored', () => {
     const m = openInside();
     m.arrived();
@@ -181,6 +196,23 @@ describe('buildElevatorCabin', () => {
     expect(Math.abs(bx - ax)).toBeCloseTo(1.8, 5);
   });
 
+  it('the door opening is at least 2.6 m high, panel stays under the 3.2 m cut', () => {
+    const c = buildElevatorCabin(THREE, ctx(), { x: 0, z: 0, rot: 0 });
+    expect(CABIN.doorH).toBeGreaterThanOrEqual(2.6);
+    const leaf = new THREE.Box3().setFromObject(c.group.getObjectByName('door-left'));
+    expect(leaf.max.y - leaf.min.y).toBeGreaterThanOrEqual(2.6 - 1e-6); // hình khối lưu float32
+    // không có gì của cabin chắn khoảng cửa (|x| < 0,9, mặt trước) dưới 2,6 m, trừ hai cánh cửa
+    c.group.updateMatrixWorld(true);
+    const blockers = c.group.children.filter((o) => o.isMesh && !o.name.startsWith('door-')).filter((o) => {
+      const b = new THREE.Box3().setFromObject(o);
+      return b.min.z < -1.1 && b.max.x > -0.9 + 1e-6 && b.min.x < 0.9 - 1e-6 && b.min.y < 2.6 - 1e-6 && b.max.y > 0.05;
+    });
+    expect(blockers.map((o) => o.name || o.geometry.type)).toEqual([]);
+    const panel = new THREE.Box3().setFromObject(c.group.getObjectByName('floor-panel'));
+    expect(panel.min.y).toBeGreaterThanOrEqual(2.6 - 1e-6);
+    expect(panel.max.y).toBeLessThan(3.2);
+  });
+
   it('setDoors slides the two leaves apart, clearing the 1.8 m opening', () => {
     const c = buildElevatorCabin(THREE, ctx(), { x: 0, z: 0, rot: 0 });
     const left = c.group.getObjectByName('door-left');
@@ -218,5 +250,56 @@ describe('smoke fixture hall-elevator', () => {
     const f1 = await assemble(['public', 'floors', '1', 'shell.js'], 1.75);
     const cabin = buildElevatorCabin(THREE, { ...createRoomCtx(THREE) }, f1.elevators[0]);
     expect(inRect(f1.anchors.elevator.x, f1.anchors.elevator.z, cabin.frontRect)).toBe(true);
+  });
+});
+
+describe('floor 1: the cabin fits the shell and the seed layout', () => {
+  const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
+  const seed = JSON.parse(readFileSync(new URL('../../storage-seed/data/layout.json', import.meta.url), 'utf8')).floors['1'];
+
+  it('cabin + 2.2 m in front of the door lie inside walkable and clear of shell colliders and rooms', async () => {
+    const ctx = { ...createRoomCtx(THREE), shellScale: seed.shellScale };
+    const shellP = await loadPiece(url('public', 'floors', '1', 'shell.js'), { isShell: true });
+    const shell = instantiatePiece(THREE, ctx, shellP);
+    const rooms = {};
+    for (const pl of seed.rooms) {
+      const p = await loadPiece(url('public', 'rooms', `${pl.id}.js`), { expectedId: pl.id });
+      rooms[pl.id] = instantiatePiece(THREE, ctx, p, { id: pl.id });
+    }
+    const a = assembleFloor(THREE, ctx, { floorId: '1', shell, rooms, floorLayout: seed });
+    const e = a.elevators[0];
+    const cabin = buildElevatorCabin(THREE, ctx, e);
+    const body = { x: e.x, z: e.z, w: CABIN.w, d: CABIN.d, rot: e.rot };
+    // chừa nửa bề dày tường bao (0,3 m) quanh cabin
+    const bodyWithWall = { ...body, w: body.w + 0.3, d: body.d + 0.3 };
+    expect(polygonContainsRect(a.walkable, bodyWithWall)).toBe(true);
+    expect(polygonContainsRect(a.walkable, cabin.frontRect)).toBe(true);
+    for (const c of shell.colliders) {
+      const r = { x: c.x, z: c.z, w: c.w, d: c.d, rot: 0 };
+      expect(rectsOverlap(r, body)).toBe(false);
+      expect(rectsOverlap(r, cabin.frontRect)).toBe(false);
+    }
+    for (const pl of seed.rooms) {
+      const { w, d } = rooms[pl.id].meta.size;
+      const r = { x: pl.x, z: pl.z, w, d, rot: pl.rot || 0 };
+      expect(rectsOverlap(r, body), pl.id).toBe(false);
+      expect(rectsOverlap(r, cabin.frontRect), pl.id).toBe(false);
+    }
+    // không đoạn tường nào của khung tầng cắt qua cabin hay khoảng trước cửa
+    const hit = a.segments.filter(([x1, z1, x2, z2]) => [body, cabin.frontRect].some((r) => inRect((x1 + x2) / 2, (z1 + z2) / 2, r)));
+    expect(hit).toEqual([]);
+    expect(rectEdges(body).length).toBe(4);
+  });
+});
+
+describe('withTimeout', () => {
+  it('passes the result through when in time', async () => {
+    await expect(withTimeout(Promise.resolve(7), 50)).resolves.toBe(7);
+  });
+  it('rejects a promise that never settles', async () => {
+    await expect(withTimeout(new Promise(() => {}), 20)).rejects.toThrow('Quá thời gian');
+  });
+  it('passes the original error through', async () => {
+    await expect(withTimeout(Promise.reject(new Error('404')), 50)).rejects.toThrow('404');
   });
 });

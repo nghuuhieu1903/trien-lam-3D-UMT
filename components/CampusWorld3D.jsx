@@ -26,7 +26,7 @@ import { fetchPublicData } from '@/lib/data/client';
 import { normalizeLayout, normalizeSite } from '@/lib/data/schema';
 import { getDraft, getSession } from '@/lib/admin/api';
 import { createExhibitManager } from '@/lib/world/exhibits';
-import { buildElevatorCabin, createElevatorMachine, inRect } from '@/lib/world/elevator';
+import { buildElevatorCabin, createElevatorMachine, inRect, withTimeout } from '@/lib/world/elevator';
 import ExhibitPanel from '@/components/world/ExhibitPanel';
 import ElevatorPanel, { playTing } from '@/components/world/ElevatorPanel';
 import FloorMap, { buildFloorMapData, clampedPct, makeMapProjection } from '@/components/world/FloorMap';
@@ -132,8 +132,8 @@ const getGlowTexture = () => {
 };
 
 /* ---------------- Môi trường quanh toà nhà ---------------- */
-// Bầu trời + sương mù gắn vào scene; đèn, cỏ, cây, mây gắn vào root của tầng (huỷ cùng tầng)
-function buildEnvironment(scene, root, toon, outline) {
+// Đèn, cỏ, cây, mây gắn vào root của tầng (huỷ cùng tầng); bầu trời + sương mù trả về để gắn vào scene sau
+function buildEnvironment(root, toon, outline) {
   const add = (m) => { m.castShadow = true; m.receiveShadow = true; root.add(m); return m; };
   const cx = outline.reduce((a, p) => a + p[0], 0) / outline.length;
   const cz = outline.reduce((a, p) => a + p[1], 0) / outline.length;
@@ -144,8 +144,7 @@ function buildEnvironment(scene, root, toon, outline) {
   sg.addColorStop(0, '#5cc2ec'); sg.addColorStop(0.6, '#bfe8fb'); sg.addColorStop(1, '#eaf8ff');
   sctx.fillStyle = sg; sctx.fillRect(0, 0, 2, 256);
   const skyTex = new THREE.CanvasTexture(sky); skyTex.colorSpace = THREE.SRGBColorSpace;
-  scene.background = skyTex;
-  scene.fog = new THREE.Fog('#d6f0fb', 70, 170);
+  const fog = new THREE.Fog('#d6f0fb', 70, 170);
 
   // Ánh sáng
   root.add(new THREE.HemisphereLight('#e8f6ff', '#9fd36b', 1.6));
@@ -193,7 +192,7 @@ function buildEnvironment(scene, root, toon, outline) {
     const a = rnd() * Math.PI * 2, r = 60 + rnd() * 60; g.position.set(cx + Math.cos(a) * r, 28 + rnd() * 12, cz + Math.sin(a) * r);
     root.add(g); clouds.push(g);
   }
-  return { clouds };
+  return { clouds, sky: skyTex, fog };
 }
 
 /** Điểm tham quan: vòng sáng trên sàn + quả cầu trắng phát sáng + tên */
@@ -324,10 +323,21 @@ async function loadTourData(draft) {
   }
 }
 
-const shellRetries = new Map(); // mã khung tầng → số lần tải lỗi
+const LOAD_TIMEOUT_MS = 25000; // nạp tầng mới quá thời gian này thì báo lỗi, mở lại cửa ở tầng cũ
+// ?debug=1&loadTimeout=<ms>: rút ngắn cho kiểm tra tự động
+const loadTimeoutMs = () => {
+  const q = new URLSearchParams(window.location.search);
+  const ms = Number(q.get('loadTimeout'));
+  return q.has('debug') && ms > 0 ? ms : LOAD_TIMEOUT_MS;
+};
+const loadFailures = new Map(); // mã tầng → số lần nạp lỗi / quá giờ (để thêm ?retry=n)
 
-/** Nạp dữ liệu, khung tầng và các phòng rồi ghép thành một tầng */
-async function loadFloor(floorId, draft) {
+/**
+ * Nạp dữ liệu, khung tầng và các phòng rồi ghép thành một tầng.
+ * retry > 0: lần thử lại sau lỗi / quá giờ – trình duyệt nhớ cả lần import() thất bại hay đang treo,
+ * nên thêm ?retry=n để tải lại thật.
+ */
+async function loadFloor(floorId, draft, { retry = 0 } = {}) {
   const { site, layout, exhibits, images, isDraft } = await loadTourData(draft);
   // Mã tầng lạ (ví dụ ?floor= sai, kể cả tên thuộc tính kế thừa như "constructor") thì về tầng xuất phát.
   const fid = floorId != null && Object.hasOwn(layout.floors, String(floorId)) ? String(floorId) : String(site.startFloor);
@@ -336,13 +346,8 @@ async function loadFloor(floorId, draft) {
   const floor = site.floors.find((f) => f.id === fid);
   const ctx = { ...createRoomCtx(THREE), shellScale: floorLayout.shellScale };
   const shellId = floor?.shell ?? fid;
-  // Trình duyệt nhớ cả lần import() thất bại: lần thử lại thêm ?retry=n để tải lại thật
-  const retry = shellRetries.get(shellId) ?? 0;
   const shellPiece = await loadPiece(shellUrl(shellId) + (retry ? `?retry=${retry}` : ''), { isShell: true });
-  if (!shellPiece.ok) {
-    shellRetries.set(shellId, retry + 1);
-    throw new Error(shellPiece.errors.join('; '));
-  }
+  if (!shellPiece.ok) throw new Error(shellPiece.errors.join('; '));
   const rooms = {};
   await Promise.all(floorLayout.rooms.map(async (pl) => {
     const piece = await loadPiece(roomUrl(pl.id), { expectedId: pl.id });
@@ -481,51 +486,69 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       scene.add(player.group);
 
       /* --- Tầng đang đứng: mọi thứ gắn với một tầng nằm trong `fv`, huỷ được khi đổi tầng --- */
-      const mountFloor = (result, machine = null) => {
-        const { ctx, assembly, floorLayout, exhibits, images } = result;
-        const label = result.floor?.label ?? result.floorId;
-        const cabins = preview ? [] : assembly.elevators.map((e) => buildElevatorCabin(THREE, ctx, { ...e, label }));
-        cabins.forEach((c) => assembly.group.add(c.group));
-        scene.add(assembly.group);
-        assembly.group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
-        assembly.group.traverse((o) => {
-          if (o.isSprite || !o.material) return; // biển chữ luôn hiện đủ
-          (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.clippingPlanes = [cutPlane]; });
-        });
-
-        // Cảnh ngoài trời, điểm tham quan, điểm thông tin: gom vào một nhóm riêng của tầng (vật liệu riêng)
-        const root = new THREE.Group();
-        root.name = 'floor-extras';
-        scene.add(root);
-        const env = buildEnvironment(scene, root, createRoomCtx(THREE).toon, assembly.walkable);
-        const proj = makeMapProjection(floorLayout.plan, assembly.walkable);
-        const toPct = clampedPct(proj);
-        const placedNodes = TOUR_DATA.nodes
-          .filter((n) => n.roomId && assembly.roomSpawns[n.roomId])
-          .map((node) => ({ node, x: assembly.roomSpawns[node.roomId].x, z: assembly.roomSpawns[node.roomId].z }));
-        const spots = buildSpots(root, placedNodes);
-        const infoPoints = buildInfoPoints(root, assembly.points);
-        const exhibitMgr = createExhibitManager(THREE, { frames: assembly.frames, exhibits, images });
-        const machines = cabins.map((_, i) => (i === 0 && machine) || createElevatorMachine());
-
-        pointsRef.current = assembly.points;
-        exhibitRef.current = exhibitMgr;
-        setFloorSpots(placedNodes.map((p) => ({ ...p, pct: toPct(p.x, p.z) })));
-        setFloorMap(buildFloorMapData(proj, { walkable: assembly.walkable, rooms: result.roomRects ?? [], frames: assembly.frames, elevators: assembly.elevators }));
-        setCurrentFloor(result.floorId);
-        if (result.site) { floorsRef.current = result.site.floors; setFloors(result.site.floors); }
-        return {
-          floorId: result.floorId, floorLayout, assembly, root, env, spots, infoPoints, exhibitMgr, toPct,
-          cabins, machines, virtual: cabins.length ? null : machine, // virtual: tầng không có cabin vẫn đi "thang máy" được
-          walkable: assembly.walkable, anchors: assembly.anchors, roomSpawns: assembly.roomSpawns,
-          segments: [...assembly.segments, ...cabins.flatMap((c) => c.colliders)],
-          hitTargets: [...spots.map((s) => s.hit), ...infoPoints.map((p) => p.hit)],
-          updaters: [...assembly.updaters],
-        };
-      };
       const disposeTree = (root) => {
         disposeModel(root);
         root.traverse((o) => { if (o.isLight) o.dispose?.(); });
+      };
+      // Dựng xong toàn bộ tầng mới rồi mới gắn vào cảnh: dựng lỗi thì dọn phần đã dựng, ném lỗi, cảnh không đổi.
+      const mountFloor = (result, machine = null) => {
+        const { ctx, assembly, floorLayout, exhibits, images } = result;
+        const root = new THREE.Group(); // cảnh ngoài trời, điểm tham quan, điểm thông tin (vật liệu riêng của tầng)
+        root.name = 'floor-extras';
+        let env = null;
+        let exhibitMgr = null;
+        let built;
+        try {
+          glowTex = null; // tầng mới có ảnh phát sáng riêng, huỷ cùng tầng
+          const label = result.floor?.label ?? result.floorId;
+          const cabins = preview ? [] : assembly.elevators.map((e) => buildElevatorCabin(THREE, ctx, { ...e, label }));
+          cabins.forEach((c) => assembly.group.add(c.group));
+          assembly.group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
+          assembly.group.traverse((o) => {
+            if (o.isSprite || !o.material) return; // biển chữ luôn hiện đủ
+            (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.clippingPlanes = [cutPlane]; });
+          });
+          env = buildEnvironment(root, createRoomCtx(THREE).toon, assembly.walkable);
+          const proj = makeMapProjection(floorLayout.plan, assembly.walkable);
+          const toPct = clampedPct(proj);
+          const placedNodes = TOUR_DATA.nodes
+            .filter((n) => n.roomId && assembly.roomSpawns[n.roomId])
+            .map((node) => ({ node, x: assembly.roomSpawns[node.roomId].x, z: assembly.roomSpawns[node.roomId].z }));
+          const spots = buildSpots(root, placedNodes);
+          const infoPoints = buildInfoPoints(root, assembly.points);
+          exhibitMgr = createExhibitManager(THREE, { frames: assembly.frames, exhibits, images });
+          const machines = cabins.map((_, i) => (i === 0 && machine) || createElevatorMachine());
+          built = {
+            view: {
+              floorId: result.floorId, floorLayout, assembly, root, env, spots, infoPoints, exhibitMgr, toPct,
+              cabins, machines, virtual: cabins.length ? null : machine, // virtual: tầng không có cabin vẫn đi "thang máy" được
+              walkable: assembly.walkable, anchors: assembly.anchors, roomSpawns: assembly.roomSpawns,
+              segments: [...assembly.segments, ...cabins.flatMap((c) => c.colliders)],
+              hitTargets: [...spots.map((s) => s.hit), ...infoPoints.map((p) => p.hit)],
+              updaters: [...assembly.updaters],
+            },
+            floorSpots: placedNodes.map((p) => ({ ...p, pct: toPct(p.x, p.z) })),
+            map: buildFloorMapData(proj, { walkable: assembly.walkable, rooms: result.roomRects ?? [], frames: assembly.frames, elevators: assembly.elevators }),
+          };
+        } catch (err) {
+          exhibitMgr?.dispose();
+          disposeTree(assembly.group);
+          disposeTree(root);
+          env?.sky.dispose();
+          throw err;
+        }
+        // Gắn vào cảnh + cập nhật giao diện (không còn bước nào có thể lỗi)
+        scene.add(assembly.group);
+        scene.add(root);
+        scene.background = env.sky;
+        scene.fog = env.fog;
+        pointsRef.current = assembly.points;
+        exhibitRef.current = built.view.exhibitMgr;
+        setFloorSpots(built.floorSpots);
+        setFloorMap(built.map);
+        setCurrentFloor(result.floorId);
+        if (result.site) { floorsRef.current = result.site.floors; setFloors(result.site.floors); }
+        return built.view;
       };
       // Gỡ tầng khỏi cảnh và giải phóng bộ nhớ đồ hoạ (hình khối, vật liệu, ảnh, bóng đổ của đèn, bầu trời)
       const unmountFloor = (v) => {
@@ -534,9 +557,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         v.exhibitMgr.dispose();
         disposeTree(v.assembly.group);
         disposeTree(v.root);
-        scene.background?.dispose?.();
-        scene.background = null;
-        glowTex = null; // ảnh phát sáng dùng chung đã bị huỷ cùng tầng
+        v.env.sky.dispose();
       };
       let fv = mountFloor(first);
       /* --- Nhân vật khách đã chọn (file GLB/FBX) – chưa tải được thì giữ nhân vật vẽ bằng code --- */
@@ -674,16 +695,20 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         trip = { id: fid, machine, result: null, token };
         setTravel(f);
         setFloorError(null);
-        loadFloor(fid, draft)
+        // Tải treo (mạng chập chờn) không được giữ người xem trong cabin mãi: quá LOAD_TIMEOUT_MS thì coi như lỗi.
+        withTimeout(loadFloor(fid, draft, { retry: loadFailures.get(fid) ?? 0 }), loadTimeoutMs())
           .then((res) => {
-            if (disposed || trip?.token !== token) return;
+            if (disposed || trip?.token !== token) return; // chuyến đã huỷ: bỏ kết quả đến muộn
             if (res.floorId !== fid) throw new Error(`Không có bố cục cho tầng ${fid}`);
             trip.result = res;
             machine.arrived();
           })
           .catch((err) => {
-            console.error(`Không tải được tầng ${fid}:`, err);
-            if (!disposed && trip?.token === token) machine.failed(); // cửa mở lại ở tầng cũ
+            console.error(`Không tải được tầng ${fid}: ${err?.message ?? err}`);
+            loadFailures.set(fid, (loadFailures.get(fid) ?? 0) + 1);
+            if (disposed || trip?.token !== token) return;
+            trip.token = ++tripToken; // kết quả đến muộn của lần tải này sẽ bị bỏ qua
+            machine.failed(); // cửa mở lại ở tầng cũ
           });
         return true;
       };
@@ -692,8 +717,16 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         if (ev !== 'arrive' || trip?.machine !== machine || !trip.result) return;
         const next = trip.result;
         trip.result = null;
+        let nextView;
+        try {
+          nextView = mountFloor(next, machine); // dựng tầng mới trước, tầng cũ vẫn nguyên
+        } catch (err) {
+          console.error(`Không dựng được tầng ${next.floorId}: ${err?.message ?? err}`);
+          machine.failed(); // cửa mở lại ở tầng cũ
+          return;
+        }
         unmountFloor(fv);
-        fv = mountFloor(next, machine);
+        fv = nextView;
         const c = fv.cabins[0];
         if (c) placeAt(c.stand.x, c.stand.z, c.stand.rot); // đứng trong cabin, quay mặt ra cửa
         else { const s = fv.anchors.entrance ?? { x: 0, z: 0 }; placeAt(s.x, s.z, SPAWN_VIEW.rot); }

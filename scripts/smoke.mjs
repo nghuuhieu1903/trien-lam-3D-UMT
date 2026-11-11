@@ -103,17 +103,19 @@ const scenarios = {
   async elevator(page, shot, errors, logs) {
     const fixture = readFileSync(path.resolve('tests/fixtures/floors/hall-elevator.js'), 'utf8');
     const site = JSON.parse(readFileSync(path.resolve('storage-seed/data/site.json'), 'utf8'));
-    let fail2 = false;
+    let soon3 = false; // lượt 2: site.json cho tầng 3 'Sắp mở'
+    let shell2 = null; // null | '404' | 'hang' (không bao giờ trả lời)
     await page.setRequestInterception(true);
     page.on('request', (req) => {
       const { pathname } = new URL(req.url());
       // lượt 2: tầng 3 'Sắp mở' – không bấm được
-      if (fail2 && pathname === '/data/site.json') {
+      if (soon3 && pathname === '/data/site.json') {
         const body = { ...site, floors: site.floors.map((f) => (f.id === '3' ? { ...f, status: 'soon' } : f)) };
         return req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
       }
       const m = pathname.match(/^\/floors\/([^/]+)\/shell\.js$/);
-      if (m && m[1] === '2' && fail2) return req.respond({ status: 404, contentType: 'text/plain', body: 'Not found' });
+      if (m && m[1] === '2' && shell2 === '404') return req.respond({ status: 404, contentType: 'text/plain', body: 'Not found' });
+      if (m && m[1] === '2' && shell2 === 'hang') return undefined; // treo: không respond / continue
       if (m && ['2', '3', '9'].includes(m[1]) && !existsSync(path.resolve('public/floors', m[1], 'shell.js'))) {
         return req.respond({ status: 200, contentType: 'text/javascript; charset=utf-8', body: fixture });
       }
@@ -185,8 +187,10 @@ const scenarios = {
     if (fatal.length) errors.push(`Lỗi tải tầng: ${fatal.join(' | ')}`);
 
     // Review Focus 3: tầng mới tải lỗi trong lúc đang ở thang máy → cửa mở lại ở tầng cũ, không bị kẹt.
-    fail2 = true;
-    await page.reload({ waitUntil: 'load', timeout: 60000 }); // trình duyệt nhớ module đã import, tải lại trang để import lại
+    soon3 = true;
+    shell2 = '404';
+    // trình duyệt nhớ module đã import → mở lại trang để import lại; loadTimeout ngắn cho bước "tải treo"
+    await page.goto(`${BASE_URL}/?debug=1&loadTimeout=4000`, { waitUntil: 'load', timeout: 60000 });
     await waitForCanvas(page);
     if (await floorNow() !== '1') { errors.push('Tải lại trang mà không về tầng 1'); return; }
     if (!(await enterCabin())) return;
@@ -215,9 +219,27 @@ const scenarios = {
     if ((await player()).inCabin) errors.push('Tải lỗi xong mà không bước ra khỏi cabin được');
     await shot('walked-out');
 
-    // Thử lại khi mạng đã ổn: vào lại cabin, nhấn 2 → tới tầng 2 (không dính lần import lỗi trước)
-    fail2 = false;
+    // Tải treo (không bao giờ trả lời): quá giờ thì cũng báo lỗi, cửa mở lại, vẫn ở tầng 1
+    shell2 = 'hang';
     if (!(await enterCabin())) return;
+    const t0 = Date.now();
+    await page.keyboard.press('2');
+    await sleep(600);
+    if (await page.$('[data-testid=floor-error]')) errors.push('Bấm 2 lần nữa mà thông báo lỗi cũ chưa tắt');
+    try {
+      await page.waitForFunction(() => document.querySelector('[data-testid=floor-error]')?.innerText.includes('Không tải được tầng, thử lại'), { timeout: 20000, polling: 200 });
+    } catch {
+      errors.push('Shell tầng 2 treo mà không thấy "Không tải được tầng, thử lại" (người xem kẹt trong cabin)');
+    }
+    console.log(`tải treo báo lỗi sau ${Date.now() - t0} ms`);
+    await sleep(1500);
+    const ph = await player();
+    console.log(`sau treo: ${JSON.stringify(ph)}`);
+    if (ph.floorId !== '1' || ph.elevator !== 'open' || !ph.inCabin) errors.push(`Tải treo: cần ở tầng 1, cửa mở, trong cabin: ${JSON.stringify(ph)}`);
+    await shot('load-hang');
+
+    // Thử lại khi mạng đã ổn: nhấn 2 → tới tầng 2 (không dính lần import lỗi / treo trước)
+    shell2 = null;
     await ride('2');
   },
 
