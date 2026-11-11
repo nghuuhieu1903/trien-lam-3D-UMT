@@ -33,6 +33,8 @@ const frame = (id, [px, py], rot) => {
 export const meta = {
   id: 'floor1',
   name: 'Tầng 1',
+  // cột cao 3,4 m (tường 3 m + gờ tới 3,12 m): tour cắt ngay dưới mức này khi camera ở cao hơn – tường còn nguyên
+  height: 3.4,
   walkable: OUTLINE.map(([x, y]) => P(x, y)),
   elevators: [{ x: P(...ELEVATOR_PX)[0], z: P(...ELEVATOR_PX)[1], rot: 0 }],
   anchors: {

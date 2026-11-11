@@ -15,6 +15,7 @@ const CORRIDOR = { x: 2.5, z: 1.4 };
 export const meta = {
   id: 'floor3',
   name: 'Lầu 3 – Thư viện & Phòng Lab',
+  height: HEIGHT, // tường + lõi: tour cắt ngay dưới mức này khi camera ở cao hơn
   walkable: walkable(),
   elevators: [{ ...ELEVATOR }],
   anchors: {

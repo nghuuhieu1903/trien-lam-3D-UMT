@@ -164,13 +164,13 @@ export function buildBuilding(THREE, ctx, { height, columns = COLUMNS, floor = {
     kit.wall(a, b, 0.08, 0.12, railMat, 1.2);
   });
 
-  // Lõi đặc: khối tường cao hết tầng. Camera trên cao thì tour cắt mọi thứ trên 3,2 m: tấm nắp xám ngay dưới
-  // mặt cắt cho lõi trông đặc (không nhìn xuyên xuống cỏ).
+  // Lõi đặc: khối tường cao hết tầng. Camera trên cao thì tour cắt khung tầng ngay dưới meta.height (= height,
+  // lib/world/cutaway.js): tấm nắp xám dưới mặt cắt cho lõi trông đặc (không nhìn xuyên xuống cỏ).
   const coreMat = toon('#e6e1d8');
   const capMat = toon('#9aa3ad');
   for (const poly of corePolygons()) {
     kit.prism(poly, height, coreMat);
-    kit.prism(poly, 0.04, capMat, 3.12);
+    kit.prism(poly, 0.04, capMat, height - 0.4);
   }
 
   // Cột: một InstancedMesh cho tất cả
@@ -238,7 +238,7 @@ export function buildHallWalls(THREE, ctx, kit, walls, { height, thick = 0.25, s
 }
 
 // Trần tự sáng (ô 2,4 m có đèn panel âm trần) phủ đa giác poly [[x, z], …] mét chưa nhân tỉ lệ, ở độ cao height.
-// Camera trên cao 3,2 m thì tour cắt bỏ, nên chỉ thấy khi đứng trong sảnh. Tự sáng vì mặt trần nhìn xuống chỉ nhận
+// Camera cao hơn trần thì tour cắt bỏ (mặt cắt ngay dưới meta.height của khung tầng), nên chỉ thấy khi ở dưới trần. Tự sáng vì mặt trần nhìn xuống chỉ nhận
 // màu cỏ của đèn bán cầu nên trông xanh lá.
 export function buildCeiling(THREE, ctx, kit, poly, height) {
   const tex = tiled(THREE, drawTexture(THREE, ctx, 128, 128, (g) => {

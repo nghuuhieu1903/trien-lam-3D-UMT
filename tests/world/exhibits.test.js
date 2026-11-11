@@ -86,6 +86,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 describe('createExhibitManager', () => {
   const setup = () => {
     const shared = new THREE.MeshBasicMaterial();
+    shared.clippingPlanes = [new THREE.Plane()]; // tour gắn mặt cắt cho mọi vật liệu của mảnh (lib/world/cutaway.js)
     const filled = fakeFrame('s1', 0);
     const gone = fakeFrame('s2', 5);
     const empty = fakeFrame('s3', 10);
@@ -153,6 +154,27 @@ describe('createExhibitManager', () => {
     await flush();
     expect(led.mesh.material).not.toBe(ledMat);
     expect(led.mesh.material.map).toBeTruthy();
+    m.dispose();
+  });
+
+  it('khung trống của hai mảnh có mặt cắt khác nhau: mỗi khung giữ mặt cắt của mảnh mình (tấm + logo)', async () => {
+    const a = fakeFrame('e1', 0);
+    const b = { ...fakeFrame('e2', 4), key: 'auditorium' };
+    const pa = new THREE.Plane(new THREE.Vector3(0, -1, 0), 4.42);
+    const pb = new THREE.Plane(new THREE.Vector3(0, -1, 0), 5.92);
+    a.mesh.material.clippingPlanes = [pa];
+    b.mesh.material.clippingPlanes = [pb];
+    const loadTexture = () => Promise.resolve(new THREE.Texture({ width: 100, height: 100 }));
+    const m = createExhibitManager(THREE, { frames: [a, b], exhibits: { frames: {} }, images: { items: {} }, loadTexture, logoUrl: '/logo.png', now: () => 0 });
+    await flush();
+    await flush();
+    expect(a.mesh.material.clippingPlanes[0]).toBe(pa);
+    expect(b.mesh.material.clippingPlanes[0]).toBe(pb);
+    const logo = (r) => r.mesh.getObjectByName('frame-logo');
+    expect(logo(a).material.clippingPlanes[0]).toBe(pa);
+    expect(logo(b).material.clippingPlanes[0]).toBe(pb);
+    expect(logo(a).material.map).toBeTruthy();
+    expect(logo(b).material.map).toBe(logo(a).material.map);
     m.dispose();
   });
 

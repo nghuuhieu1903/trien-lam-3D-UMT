@@ -210,6 +210,58 @@ const scenarios = {
       await page.keyboard.press('Escape');
       await sleep(300);
     };
+    // Tầng 3: cửa của 4 phòng mở ra hành lang giữa – đứng ngoài từng cửa chụp ảnh, rồi đi bộ (W) qua cửa vào studio.
+    const floor3Doors = async () => {
+      // đứng giữa hành lang (cách cửa 2 m), camera nhìn chếch từ trên cao để thấy cửa qua tường phòng đối diện
+      await page.evaluate(() => window.__umtDebug.setCamera({ dist: 14, pitch: 1.15 }));
+      for (const id of ['libhall', 'winlab', 'imac', 'studio']) {
+        if (!(await page.evaluate((r) => window.__umtDebug.standAtDoor(r, 'main', 2), id))) { errors.push(`Không đứng được trước cửa ${id}.main`); continue; }
+        await sleep(1500);
+        await shot(`floor-3-door-${id}`);
+      }
+      await page.evaluate(() => window.__umtDebug.setCamera({ dist: 9, pitch: 0.5 }));
+      await page.evaluate(() => window.__umtDebug.standAtDoor('studio', 'main', 2.5));
+      await sleep(800);
+      if (await page.evaluate(() => window.__umtDebug.inRoom('studio'))) errors.push('Đứng ngoài cửa studio mà đã ở trong phòng');
+      await page.keyboard.down('KeyW');
+      await sleep(1600);
+      await page.keyboard.up('KeyW');
+      await sleep(800);
+      const p = await player();
+      console.log(`đi qua cửa studio: ${JSON.stringify(p)}`);
+      if (!(await page.evaluate(() => window.__umtDebug.inRoom('studio')))) errors.push(`Đi thẳng qua cửa studio mà không vào được phòng: ${JSON.stringify(p)}`);
+      await shot('floor-3-in-studio');
+    };
+    // Tầng 9: mặt cắt hội trường theo trần của chính nó (6 m), không cắt màn LED / giàn đèn; zoom ra xa (camera trên
+    // trần) thì chỉ mất trần. Khung tầng (4,5 m) vẫn cắt khi camera cao hơn.
+    const auditoriumCut = async () => {
+      const dbg = (fn, ...a) => page.evaluate((f, args) => window.__umtDebug[f](...args), fn, a);
+      await dbg('standBeforeFrame', 'auditorium', 'screen');
+      await sleep(2500);
+      const top = await dbg('topOf', 'auditorium', 'frame:screen');
+      const check = async (label) => {
+        const cuts = await dbg('cuts');
+        const v = await dbg('view');
+        const clip = await dbg('clipOf', 'auditorium', 'frame:screen');
+        const aud = cuts.find((c) => c.key === 'auditorium');
+        console.log(`hội trường ${label}: camera y ${v.cam.y.toFixed(2)}, mặt cắt ${JSON.stringify(cuts)}, màn LED đỉnh ${top?.toFixed(2)} cắt ở ${clip}`);
+        if (!aud) { errors.push('Hội trường không có mặt cắt riêng'); return; }
+        if (clip == null || top == null || clip < top) errors.push(`${label}: màn LED (đỉnh ${top}) bị cắt ở ${clip}`);
+        if (aud.height < 5.5 || aud.height >= 6) errors.push(`${label}: mặt cắt hội trường ở ${aud.height}, cần ngay dưới trần 6 m`);
+        const want = v.cam.y > aud.height ? aud.height : 1e6;
+        if (aud.constant !== want) errors.push(`${label}: hội trường cắt ở ${aud.constant}, camera cao ${v.cam.y} → cần ${want}`);
+        const sh = cuts.find((c) => c.key === 'shell');
+        if (!sh || (v.cam.y > sh.height && sh.constant !== sh.height)) errors.push(`${label}: khung tầng không cắt dưới trần sảnh: ${JSON.stringify(sh)}`);
+      };
+      await check('góc nhìn mặc định');
+      await shot('auditorium-default');
+      await dbg('setCamera', { dist: 22, pitch: 0.9 });
+      await sleep(2500);
+      await check('zoom ra xa');
+      await shot('auditorium-zoomed-out');
+      await dbg('setCamera', { dist: 9, pitch: 0.5 });
+      await sleep(1500);
+    };
     const enterCabin = async () => {
       if (!(await page.evaluate(() => window.__umtDebug?.standAtElevator()))) { errors.push('Tầng không có thang máy'); return false; }
       await sleep(1500); // cửa tự mở khi đứng trước cửa
@@ -252,8 +304,11 @@ const scenarios = {
     if (!(await ride('2'))) return;
     if (!(await ride('3'))) return;
     await expectRooms('3', ['libhall', 'winlab', 'imac', 'studio']);
+    await floor3Doors();
+    if (!(await enterCabin())) return;
     if (!(await ride('9'))) return;
     await expectRooms('9', ['auditorium']);
+    await auditoriumCut();
     await sitInAuditorium();
 
     // MAP VIEW tầng 9 (sa bàn lau_9.jpg, kèm đường walkable), bấm tab Tầng 1 → đi thang máy về tầng 1
@@ -377,6 +432,15 @@ const scenarios = {
     await page.keyboard.press('Escape');
     await sleep(2000);
     await shot('inside-coffee');
+    // Mặt cắt theo từng phòng: camera mặc định cao hơn trần Coffee (5,4 m) và Thư viện (3,7 m) → hai phòng bỏ trần
+    const cuts = await page.evaluate(() => window.__umtDebug.cuts());
+    const cam = (await page.evaluate(() => window.__umtDebug.view())).cam;
+    console.log(`camera y ${cam.y.toFixed(2)}, mặt cắt: ${JSON.stringify(cuts)}`);
+    for (const id of ['coffee1', 'library', 'shell']) {
+      const c = cuts.find((q) => q.key === id);
+      if (!c) errors.push(`Không có mặt cắt cho ${id}`);
+      else if (cam.y <= c.height || c.constant !== c.height) errors.push(`Góc nhìn mặc định mà ${id} chưa bỏ trần: ${JSON.stringify(c)} (camera ${cam.y})`);
+    }
 
     const placeholders = logs.filter((l) => l.includes('dùng hộp giữ chỗ'));
     console.log(`phòng giữ chỗ: ${placeholders.length ? placeholders.join(' | ') : '(không)'}`);

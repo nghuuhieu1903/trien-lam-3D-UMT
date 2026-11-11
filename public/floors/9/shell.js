@@ -67,6 +67,7 @@ const LOBBY = { x: 2.5, z: (NORTH_Z + HALL_NORTH_Z) / 2 }; // giữa Sảnh lớ
 export const meta = {
   id: 'floor9',
   name: 'Lầu 9 – Hội trường',
+  height: HEIGHT, // tường + trần Sảnh lớn: tour cắt ngay dưới mức này khi camera ở cao hơn
   walkable: walkable(),
   elevators: [{ ...ELEVATOR }],
   anchors: {

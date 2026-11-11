@@ -31,6 +31,9 @@ import { createExhibitManager } from '@/lib/world/exhibits';
 import { buildElevatorCabin, createElevatorMachine, inRect, withTimeout } from '@/lib/world/elevator';
 import { nearestSeat, seatView } from '@/lib/world/seats';
 import { PLAYER_CLEARANCE } from '@/lib/world/player';
+import { applyCutaway, cameraFits, cutConstant, floorCuts } from '@/lib/world/cutaway';
+import { doorLocal } from '@/lib/rooms/contract';
+import { toWorld } from '@/lib/geometry/rect';
 import ExhibitPanel from '@/components/world/ExhibitPanel';
 import ElevatorPanel, { playTing } from '@/components/world/ElevatorPanel';
 import FloorMap, { buildFloorMapData, clampedPct, makeMapProjection } from '@/components/world/FloorMap';
@@ -55,8 +58,8 @@ const SPAWN_VIEW = { rot: Math.PI / 2, camYaw: -Math.PI / 2 }; // đứng ở l�
 const LABEL_RANGE = 14; // tên điểm thông tin chỉ hiện trong bán kính này
 const POINT_RANGE = 2.6; // đứng cách chỗ đứng của điểm trong bán kính này thì gợi ý mở điểm thông tin
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-const CUT_HEIGHT = 3.2; // camera cao hơn mức này thì cắt phần phòng/khung tầng phía trên (nhìn kiểu nhà búp bê)
-const NO_CUT = 1e6;
+// Nhìn kiểu nhà búp bê: mỗi phòng / khung tầng có mặt cắt riêng ngay dưới trần của nó, bật khi camera cao hơn
+// (lib/world/cutaway.js). Mỗi phòng dựng với ctx riêng nên không dùng chung vật liệu với mảnh khác.
 
 /* ---------------- Tiện ích hình học ---------------- */
 const pointInPoly = (x, z, poly) => {
@@ -306,11 +309,20 @@ async function loadPreviewFloor(roomId) {
   const ctx = { ...createRoomCtx(THREE), shellScale: 1 };
   const piece = await loadPiece(roomUrl(roomId), { expectedId: roomId });
   if (!piece.ok) console.warn(`Phòng ${roomId} dùng hộp giữ chỗ:`, piece.errors);
-  const room = instantiatePiece(THREE, ctx, piece, { id: roomId });
+  const room = instantiatePiece(THREE, { ...createRoomCtx(THREE), shellScale: 1 }, piece, { id: roomId });
   const shell = buildPreviewShell(ctx, room.meta.size);
   const floorLayout = { shellScale: 1, rooms: [{ id: roomId, x: 0, z: 0, rot: 0 }], connections: [] };
   const assembly = assembleFloor(THREE, ctx, { floorId: 'preview', shell, rooms: { [roomId]: room }, floorLayout });
-  return { floorId: 'preview', floor: null, site: null, ctx, assembly, floorLayout, exhibits: { frames: {} }, images: { items: {} }, roomMeta: room.meta, roomRects: [] };
+  const cuts = pieceCuts({ shell, rooms: { [roomId]: room }, floorLayout });
+  return { floorId: 'preview', floor: null, site: null, ctx, assembly, cuts, floorLayout, exhibits: { frames: {} }, images: { items: {} }, roomMeta: room.meta, roomRects: [] };
+}
+
+/** Mặt cắt của từng mảnh trên tầng: { key, height, rect, group, meta } (group: cây hình của mảnh để gắn mặt cắt) */
+function pieceCuts({ shell, rooms, floorLayout }) {
+  return floorCuts({ shell, rooms, floorLayout }).map((c) => {
+    const piece = c.key === 'shell' ? shell : rooms[c.key];
+    return { ...c, group: piece.group, meta: piece.meta };
+  });
 }
 
 /** Dữ liệu công khai; ở chế độ nháp và đã đăng nhập thì thay site + bố cục bằng bản nháp */
@@ -357,7 +369,9 @@ async function loadFloor(floorId, draft, { retry = 0 } = {}) {
   await Promise.all(floorLayout.rooms.map(async (pl) => {
     const piece = await loadPiece(roomUrl(pl.id), { expectedId: pl.id });
     if (!piece.ok) console.warn(`Phòng ${pl.id} dùng hộp giữ chỗ:`, piece.errors);
-    rooms[pl.id] = instantiatePiece(THREE, ctx, piece, { id: pl.id });
+    // ctx riêng cho mỗi phòng: vật liệu ctx.toon dùng chung theo màu chỉ trong phòng đó, mặt cắt riêng của phòng
+    // không lan sang phòng khác / khung tầng
+    rooms[pl.id] = instantiatePiece(THREE, { ...createRoomCtx(THREE), shellScale: floorLayout.shellScale }, piece, { id: pl.id });
   }));
   const shell = instantiatePiece(THREE, ctx, shellPiece, { id: shellId });
   if (shell.isPlaceholder) throw new Error(shell.errors.join('; '));
@@ -368,7 +382,8 @@ async function loadFloor(floorId, draft, { retry = 0 } = {}) {
     .map((pl) => ({ pl, m: rooms[pl.id]?.meta }))
     .filter(({ m }) => m?.size)
     .map(({ pl, m }) => ({ id: pl.id, name: m.name ?? pl.id, x: pl.x, z: pl.z, rot: pl.rot || 0, w: m.size.w, d: m.size.d }));
-  return { floorId: fid, floor: floor ?? null, site, ctx, assembly, floorLayout, exhibits, images, roomRects, isDraft: !!isDraft };
+  const cuts = pieceCuts({ shell, rooms, floorLayout });
+  return { floorId: fid, floor: floor ?? null, site, ctx, assembly, cuts, floorLayout, exhibits, images, roomRects, isDraft: !!isDraft };
 }
 
 /* ======================================================================= */
@@ -489,7 +504,6 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       // Bộ vật liệu riêng cho người chơi: ctx.toon dùng chung vật liệu theo màu với phòng,
       // nếu dùng chung thì mặt cắt trần sẽ cắt luôn nhân vật, và huỷ tầng cũ sẽ huỷ luôn vật liệu của nhân vật.
       const { toon } = createRoomCtx(THREE);
-      const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), CUT_HEIGHT);
       const player = buildPlayer(toon);
       scene.add(player.group);
 
@@ -500,7 +514,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       };
       // Dựng xong toàn bộ tầng mới rồi mới gắn vào cảnh: dựng lỗi thì dọn phần đã dựng, ném lỗi, cảnh không đổi.
       const mountFloor = (result, machine = null) => {
-        const { ctx, assembly, floorLayout, exhibits, images } = result;
+        const { assembly, floorLayout, exhibits, images } = result;
         const root = new THREE.Group(); // cảnh ngoài trời, điểm tham quan, điểm thông tin (vật liệu riêng của tầng)
         root.name = 'floor-extras';
         let env = null;
@@ -509,13 +523,17 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         try {
           glowTex = null; // tầng mới có ảnh phát sáng riêng, huỷ cùng tầng
           const label = result.floor?.label ?? result.floorId;
-          const cabins = preview ? [] : assembly.elevators.map((e) => buildElevatorCabin(THREE, ctx, { ...e, label }));
+          // Mặt cắt riêng cho từng mảnh (khung tầng, mỗi phòng). Cabin thang máy cao 3 m, không mái: không cắt
+          // (dựng với ctx riêng nên không dùng chung vật liệu với khung tầng).
+          const claimed = new WeakMap();
+          const cuts = (result.cuts ?? []).map((c) => {
+            const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), c.height);
+            applyCutaway(c.group, plane, claimed);
+            return { ...c, plane };
+          });
+          const cabins = preview ? [] : assembly.elevators.map((e) => buildElevatorCabin(THREE, createRoomCtx(THREE), { ...e, label }));
           cabins.forEach((c) => assembly.group.add(c.group));
           assembly.group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
-          assembly.group.traverse((o) => {
-            if (o.isSprite || !o.material) return; // biển chữ luôn hiện đủ
-            (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.clippingPlanes = [cutPlane]; });
-          });
           env = buildEnvironment(root, createRoomCtx(THREE).toon, assembly.walkable);
           const proj = makeMapProjection(floorLayout.plan, assembly.walkable);
           const toPct = clampedPct(proj);
@@ -528,7 +546,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           const machines = cabins.map((_, i) => (i === 0 && machine) || createElevatorMachine());
           built = {
             view: {
-              floorId: result.floorId, floorLayout, assembly, root, env, spots, infoPoints, exhibitMgr, toPct,
+              floorId: result.floorId, floorLayout, assembly, root, env, spots, infoPoints, exhibitMgr, toPct, cuts,
               cabins, machines, virtual: cabins.length ? null : machine, // virtual: tầng không có cabin vẫn đi "thang máy" được
               walkable: assembly.walkable, anchors: assembly.anchors, roomSpawns: assembly.roomSpawns, seats: assembly.seats,
               segments: [...assembly.segments, ...cabins.flatMap((c) => c.colliders)],
@@ -800,6 +818,42 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
             placeAt(s.world.standX, s.world.standZ, Math.atan2(s.world.x - s.world.standX, s.world.z - s.world.standZ));
             return true;
           },
+          // mặt cắt của từng mảnh lúc này: { key, height, constant }
+          cuts: () => fv.cuts.map((c) => ({ key: c.key, height: c.height, constant: c.plane.constant })),
+          // mặt cắt thấp nhất đang áp lên vật `name` của mảnh `key` (null: không bị cắt / không có vật đó)
+          clipOf: (key, name) => {
+            const c = fv.cuts.find((q) => q.key === key);
+            const o = c?.group.getObjectByName(name);
+            if (!o?.material) return null;
+            const ks = [].concat(o.material).flatMap((m) => m.clippingPlanes ?? []).map((p) => p.constant);
+            return ks.length ? Math.min(...ks) : null;
+          },
+          // đỉnh của vật `name` trong mảnh `key` (toạ độ thế giới)
+          topOf: (key, name) => {
+            const o = fv.cuts.find((q) => q.key === key)?.group.getObjectByName(name);
+            return o ? new THREE.Box3().setFromObject(o).max.y : null;
+          },
+          // đứng ngoài cửa doorId của phòng roomId, cách cửa `out` mét, quay mặt vào cửa
+          standAtDoor: (roomId, doorId, out = 2) => {
+            const pl = fv.floorLayout.rooms.find((r) => r.id === roomId);
+            const meta = fv.cuts.find((c) => c.key === roomId)?.meta;
+            const dr = meta?.doors?.find((q) => q.id === doorId);
+            if (!pl || !dr) return false;
+            const dl = doorLocal(meta, dr);
+            const [x, z] = toWorld([dl.x + dl.nx * out, dl.z + dl.nz * out], pl);
+            const [dx, dz] = toWorld([dl.x, dl.z], pl);
+            placeAt(x, z, Math.atan2(dx - x, dz - z));
+            return true;
+          },
+          // người chơi đang ở trong khung phòng roomId không
+          inRoom: (roomId) => {
+            const c = fv.cuts.find((q) => q.key === roomId);
+            return !!c?.rect && inRect(state.x, state.z, c.rect);
+          },
+          setCamera: ({ dist, pitch } = {}) => {
+            if (dist != null) state.camDist = dist;
+            if (pitch != null) state.camPitch = pitch;
+          },
           view: () => {
             const d = camera.getWorldDirection(new THREE.Vector3());
             return { seated: seat?.rec.seatId ?? null, playerVisible: player.group.visible, markersVisible: [...fv.infoPoints, ...fv.spots].some((m) => m.group.visible), cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, dir: { x: d.x, y: d.y, z: d.z } };
@@ -963,17 +1017,19 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           const picking = pickingRef.current; // đang chọn nhân vật: nhìn gần, từ phía trước mặt
           const camYaw = picking ? state.rot : state.camYaw, camPitch = picking ? 0.12 : state.camPitch, camDist = picking ? 4.5 : state.camDist;
           const h = Math.sin(camPitch) * camDist, flat = Math.cos(camPitch) * camDist;
+          // Rút ngắn cần camera: trong sàn đi được (như trước), rồi tới khi tia nhìn xuống người chơi đi qua được đỉnh
+          // tường còn lại của các phòng (tường giữ tới ngay dưới trần từng phòng, hội trường 6 m cao hơn cả camera).
+          const camY = 1.4 + h;
+          const camAt = (k) => ({ x: state.x + Math.sin(camYaw) * flat * k, z: state.z + Math.cos(camYaw) * flat * k });
           let k = 1;
-          for (; k > 0.25; k -= 0.05) {
-            const cx = state.x + Math.sin(camYaw) * flat * k, cz = state.z + Math.cos(camYaw) * flat * k;
-            if (pointInPoly(cx, cz, fv.walkable)) break;
-          }
-          const want = new THREE.Vector3(state.x + Math.sin(camYaw) * flat * k, 1.4 + h, state.z + Math.cos(camYaw) * flat * k);
+          for (; k > 0.25; k -= 0.05) { const c = camAt(k); if (pointInPoly(c.x, c.z, fv.walkable)) break; }
+          for (; k > 0.05 && !cameraFits(fv.cuts, camY, state, camAt(k)); k -= 0.05);
+          const want = new THREE.Vector3(state.x + Math.sin(camYaw) * flat * k, camY, state.z + Math.cos(camYaw) * flat * k);
           camera.position.lerp(want, Math.min(1, dt * 8));
           camTarget.lerp(new THREE.Vector3(state.x, 1.4, state.z), Math.min(1, dt * 10));
           camera.lookAt(camTarget);
         }
-        cutPlane.constant = camera.position.y > CUT_HEIGHT ? CUT_HEIGHT : NO_CUT;
+        for (const c of fv.cuts) c.plane.constant = cutConstant(c.height, camera.position.y);
 
         // Điểm tham quan và điểm thông tin: nhấp nháy + tìm điểm gần nhất
         let near = null, nearD = Infinity;

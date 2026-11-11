@@ -76,6 +76,7 @@ const CENTER = { x: 2.5, z: 2.5 };
 export const meta = {
   id: 'floor2',
   name: 'Tầng 2 – Phòng Vinh Danh',
+  height: HEIGHT, // tường + trần sảnh: tour cắt ngay dưới mức này khi camera ở cao hơn
   walkable: walkable(),
   elevators: [{ ...ELEVATOR }],
   anchors: {
