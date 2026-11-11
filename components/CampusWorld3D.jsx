@@ -845,6 +845,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
             placeAt(x, z, Math.atan2(dx - x, dz - z));
             return true;
           },
+          // đặt người chơi ở (x, z), quay mặt rot (radian, như state.rot)
+          place: (x, z, rot = 0) => { placeAt(x, z, rot); return true; },
           // người chơi đang ở trong khung phòng roomId không
           inRoom: (roomId) => {
             const c = fv.cuts.find((q) => q.key === roomId);
@@ -1017,13 +1019,13 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           const picking = pickingRef.current; // đang chọn nhân vật: nhìn gần, từ phía trước mặt
           const camYaw = picking ? state.rot : state.camYaw, camPitch = picking ? 0.12 : state.camPitch, camDist = picking ? 4.5 : state.camDist;
           const h = Math.sin(camPitch) * camDist, flat = Math.cos(camPitch) * camDist;
-          // Rút ngắn cần camera: trong sàn đi được (như trước), rồi tới khi tia nhìn xuống người chơi đi qua được đỉnh
-          // tường còn lại của các phòng (tường giữ tới ngay dưới trần từng phòng, hội trường 6 m cao hơn cả camera).
+          // Rút ngắn cần camera: trong sàn đi được (như trước), rồi tới khi tường còn lại của phòng / sảnh giữa camera và
+          // người chơi chỉ lộ ở mép dưới khung hình (lib/world/cutaway.js cameraFits; ô cửa dưới lanh tô coi là thông).
           const camY = 1.4 + h;
           const camAt = (k) => ({ x: state.x + Math.sin(camYaw) * flat * k, z: state.z + Math.cos(camYaw) * flat * k });
           let k = 1;
           for (; k > 0.25; k -= 0.05) { const c = camAt(k); if (pointInPoly(c.x, c.z, fv.walkable)) break; }
-          for (; k > 0.05 && !cameraFits(fv.cuts, camY, state, camAt(k)); k -= 0.05);
+          for (; k > 0.05 && !cameraFits(fv.cuts, camY, state, camAt(k), { fov: camera.fov }); k -= 0.05);
           const want = new THREE.Vector3(state.x + Math.sin(camYaw) * flat * k, camY, state.z + Math.cos(camYaw) * flat * k);
           camera.position.lerp(want, Math.min(1, dt * 8));
           camTarget.lerp(new THREE.Vector3(state.x, 1.4, state.z), Math.min(1, dt * 10));

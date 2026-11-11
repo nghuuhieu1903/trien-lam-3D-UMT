@@ -264,7 +264,7 @@ const scenarios = {
     };
     const enterCabin = async () => {
       if (!(await page.evaluate(() => window.__umtDebug?.standAtElevator()))) { errors.push('Tầng không có thang máy'); return false; }
-      await sleep(1500); // cửa tự mở khi đứng trước cửa
+      await waitDoorOpen(); // cửa tự mở khi đứng trước cửa
       if ((await player()).elevator !== 'open') errors.push(`Đứng trước cửa mà cửa chưa mở (${(await player()).elevator})`);
       await page.keyboard.down('KeyW');
       await sleep(1300);
@@ -275,6 +275,13 @@ const scenarios = {
       if (!(await page.$('[data-testid=elevator-panel]'))) { errors.push('Vào cabin mà không thấy bảng chọn tầng'); return false; }
       return true;
     };
+    // Chrome kiểm tra (swiftshader) chỉ ~12 khung/giây, vòng lặp tour giới hạn dt 0,05 s nên hoạt cảnh chạy chậm hơn
+    // đồng hồ thật: chờ cửa mở (tối đa 6 s) thay vì ngủ cố định.
+    const waitDoorOpen = async () => {
+      await sleep(1000);
+      await page.waitForFunction(() => window.__umtDebug?.player()?.elevator === 'open', { timeout: 6000, polling: 200 }).catch(() => {});
+      await sleep(300);
+    };
     const ride = async (key) => {
       const from = await floorNow();
       await page.keyboard.press(key);
@@ -284,7 +291,7 @@ const scenarios = {
         errors.push(`Nhấn ${key} ở tầng ${from} mà không tới tầng ${key}`);
         return false;
       }
-      await sleep(1800); // cửa mở ở tầng mới
+      await waitDoorOpen(); // cửa mở ở tầng mới
       const p = await player();
       console.log(`tầng ${from} -> ${key}: ${JSON.stringify(p)}`);
       if (p.floorId !== key) errors.push(`Đang ở tầng ${p.floorId}, cần ${key}`);
@@ -323,7 +330,7 @@ const scenarios = {
     await page.click('[data-floor-tab="1"]');
     try {
       await page.waitForFunction(() => document.querySelector('[data-floor-id]')?.dataset.floorId === '1', { timeout: 30000, polling: 200 });
-      await sleep(1800);
+      await waitDoorOpen();
       const p = await player();
       console.log(`tab Tầng 1: ${JSON.stringify(p)}`);
       if (!p.inCabin || p.elevator !== 'open') errors.push(`Đi bằng tab bản đồ mà không đứng trong cabin mở cửa: ${JSON.stringify(p)}`);

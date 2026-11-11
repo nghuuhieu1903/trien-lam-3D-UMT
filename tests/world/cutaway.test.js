@@ -35,12 +35,14 @@ describe('cut height per piece', () => {
   });
 });
 
-describe('camera keeps a clear line of sight to the player over room walls', () => {
-  // hội trường 24 × 22 m cao 6 m, xoay 90° (24 m theo Bắc–Nam); phòng thấp 3,7 m bên cạnh; khung tầng không có khung
+describe('camera keeps a clear view of the player over room and shell walls', () => {
+  // hội trường 24 × 22 m cao 6 m, xoay 90° (24 m theo Bắc–Nam), cửa Tây; phòng thấp 3,7 m; Coffee 19 × 17,6 m cao
+  // 5,4 m (cắt 5,15); khung tầng với một đoạn tường dài và một cột
   const cuts = [
-    { key: 'hall', height: 5.75, rect: { x: 0, z: 0, w: 24, d: 22, rot: 90 } },
-    { key: 'low', height: 3.45, rect: { x: 30, z: 0, w: 10, d: 10, rot: 0 } },
-    { key: 'shell', height: 4.25, rect: null },
+    { key: 'hall', height: 5.75, rect: { x: 0, z: 0, w: 24, d: 22, rot: 90 }, doors: [{ id: 'main', wall: 'W', offset: 3, width: 2, height: 2.6 }] },
+    { key: 'low', height: 3.45, rect: { x: 30, z: 0, w: 10, d: 10, rot: 0 }, doors: [] },
+    { key: 'coffee1', height: 5.15, rect: { x: 0, z: 60, w: 19, d: 17.6, rot: 0 }, doors: [{ id: 'main', wall: 'E', offset: 2.45, width: 2, height: 2.6 }] },
+    { key: 'shell', height: 4.25, rect: null, walls: [{ x: 60, z: 0, w: 20, d: 0.25, rot: 0 }] },
   ];
 
   it('standing room (camera below its cut): camera must stay well inside with the player', () => {
@@ -54,14 +56,40 @@ describe('camera keeps a clear line of sight to the player over room walls', () 
     expect(cameraFits(cuts, 5.71, out, { x: 0, z: 12.1 })).toBe(false); // sát mặt ngoài tường
   });
 
-  it('cut room (camera above its cut): the remaining wall blocks only a low line of sight', () => {
+  it('cut room (camera above its cut): the remaining wall may only show at the very bottom of the view', () => {
     const p = { x: 0, z: 9 };
-    expect(cameraFits(cuts, 7.5, p, { x: 0, z: 14 })).toBe(false); // qua tường ở độ cao 5,06 m < 5,75 m
-    expect(cameraFits(cuts, 12, p, { x: 0, z: 14 })).toBe(true); // qua tường ở 7,76 m
-    expect(cameraFits(cuts, 5.71, { x: 30, z: 0 }, { x: 30, z: 7.9 })).toBe(true); // giữa phòng thấp: nhìn qua tường 3,45 m
+    expect(cameraFits(cuts, 7.5, p, { x: 0, z: 14 })).toBe(false); // tường che người chơi
+    expect(cameraFits(cuts, 12, p, { x: 0, z: 14 })).toBe(false); // nhìn dốc: tường 2 m trước camera vẫn chiếm ~1/3 đáy màn hình
+    expect(cameraFits(cuts, 12, p, { x: 0, z: 12.6 })).toBe(true); // ngay sau tường
+    expect(cameraFits(cuts, 5.71, { x: 30, z: 0 }, { x: 30, z: 7.9 })).toBe(false); // tường 3,45 m giữa khung hình
+    expect(cameraFits(cuts, 5.71, { x: 30, z: 0 }, { x: 30, z: 5.6 })).toBe(true); // camera ngay sau tường: tường ở mép dưới
     expect(cameraFits(cuts, 5.71, { x: 30, z: 4 }, { x: 30, z: 11.9 })).toBe(false); // sát tường: tường che
-    expect(cameraFits(cuts, 18, { x: 30, z: 4 }, { x: 30, z: 11.9 })).toBe(true); // camera rất cao
+    expect(cameraFits(cuts, 18, { x: 30, z: 4 }, { x: 30, z: 5.4 })).toBe(true); // camera rất cao ngay sau tường
     expect(cameraFits(cuts, 5.71, { x: 0, z: 20 }, { x: 0, z: 27 })).toBe(true); // không qua phòng nào
+  });
+
+  it('coffee1 (cut 5.15, camera 5.71): no wall slab across the foreground', () => {
+    const p = { x: 0, z: 61.7 }; // trong Coffee, cách tường Nam (z 68,8) 7,1 m
+    // camera 0,8 m sau tường Nam: tia nhìn vẫn qua đỉnh tường (5,27 m > 5,15 m) nhưng đỉnh tường nằm cao trong nửa dưới
+    // khung hình (ảnh smoke floor1-inside-coffee: mảng tường xám ~40% đáy màn hình) → không được
+    expect(cameraFits(cuts, 5.71, p, { x: 0, z: 69.6 })).toBe(false);
+    expect(cameraFits(cuts, 5.71, p, { x: 0, z: 69.2 })).toBe(true); // ngay sau tường: tường chỉ ở mép dưới
+    expect(cameraFits(cuts, 5.71, p, { x: 0, z: 67.5 })).toBe(true); // trong phòng
+  });
+
+  it('a sight line through a door gap below the lintel is open (no camera dip while walking through a door)', () => {
+    // hội trường xoay 90°: tường W nằm ở z −12, cửa main (offset 3) ở x 3, mở ra phía Bắc
+    const door = { x: 3, z: -12 };
+    expect(cameraFits(cuts, 5.71, { x: door.x, z: door.z + 0.3 }, { x: door.x, z: door.z - 7.6 })).toBe(true);
+    // lệch khỏi ô cửa 2 m: tường che
+    expect(cameraFits(cuts, 5.71, { x: door.x + 2, z: door.z + 0.3 }, { x: door.x + 2, z: door.z - 7.6 })).toBe(false);
+  });
+
+  it('includes shell walls (floors 2/9 hall walls 4.5 m, cut 4.25)', () => {
+    const p = { x: 60, z: -1.2 }; // ngay sau tường khung tầng z 0
+    expect(cameraFits(cuts, 5.71, p, { x: 60, z: 6.6 })).toBe(false);
+    expect(cameraFits(cuts, 5.71, p, { x: 60, z: -8 })).toBe(true); // cùng phía
+    expect(cameraFits(cuts, 5.71, { x: 69, z: -1.2 }, { x: 76, z: 3 })).toBe(true); // tia nhìn vòng qua đầu tường (x 50 → 70)
   });
 });
 
@@ -82,6 +110,29 @@ describe('applyCutaway', () => {
     expect(b.material[0]).toBe(shared);
     expect(b.material[1].clippingPlanes[0]).toBe(plane);
     expect(sprite.material.clippingPlanes).toBe(null);
+  });
+
+  it('draws back faces of opaque solids that reach above the cut (cut column / wall / lintel looks solid), only those', () => {
+    const solid = new THREE.MeshToonMaterial();
+    const low = new THREE.MeshToonMaterial();
+    const glass = new THREE.MeshToonMaterial({ transparent: true, opacity: 0.4 });
+    const line = new THREE.LineBasicMaterial();
+    const g = new THREE.Group();
+    const tall = mesh(solid);
+    tall.position.y = 3; // hộp 1 m: 2,5 → 3,5 m, qua mặt cắt 3 m
+    const pane = mesh(glass);
+    pane.position.y = 3;
+    const cols = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 4, 1), new THREE.MeshToonMaterial(), 2);
+    cols.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 2, 0));
+    cols.setMatrixAt(1, new THREE.Matrix4().makeTranslation(5, 2, 0));
+    g.add(tall, mesh(low), pane, cols, new THREE.LineSegments(new THREE.BufferGeometry(), line));
+    applyCutaway(g, new THREE.Plane(new THREE.Vector3(0, -1, 0), 3), new WeakMap());
+    expect(solid.side).toBe(THREE.DoubleSide);
+    expect(solid.shadowSide).toBe(THREE.BackSide); // bóng đổ như vật liệu một mặt trước đây
+    expect(cols.material.side).toBe(THREE.DoubleSide); // cột (InstancedMesh) cao 4 m
+    expect(low.side).toBe(THREE.FrontSide); // đồ thấp dưới mặt cắt: không tốn thêm mặt sau
+    expect(glass.side).toBe(THREE.FrontSide);
+    expect(line.clippingPlanes).toHaveLength(1);
   });
 
   it('clones a material already cut by another piece instead of moving it to this piece plane', () => {
@@ -113,6 +164,9 @@ describe('applyCutaway', () => {
     const a = assembleFloor(THREE, ctx, { floorId: '3', shell, rooms, floorLayout: seed });
     const cuts = floorCuts({ shell, rooms, floorLayout: seed });
     expect(cuts.map((c) => c.key).sort()).toEqual(['imac', 'libhall', 'shell', 'studio', 'winlab']);
+    expect(cuts.find((c) => c.key === 'studio').doors).toEqual(rooms.studio.meta.doors);
+    // tường khung tầng: collider dài (lõi / cột không tính); lầu 3 chỉ có cột → không có tường
+    expect(cuts.find((c) => c.key === 'shell').walls).toEqual([]);
     const claimed = new WeakMap();
     const planes = new Map();
     for (const c of cuts) {
