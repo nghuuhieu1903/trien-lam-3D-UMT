@@ -286,6 +286,19 @@ describe('isInFront và nearest theo phía mặt trước', () => {
     m.dispose();
   });
 
+  it('khung có chỗ đứng xem (stand, màn hình trên sân khấu): đo từ chỗ đứng, không xét phía trước tấm', () => {
+    const f = fakeFrame('s1', 0);
+    f.stand = { x: 0, z: -7 }; // chỗ đứng ở sau mặt phẳng tấm, cách tấm 7 m
+    f.mesh.updateMatrixWorld(true);
+    const m = createExhibitManager(THREE, { frames: [f], exhibits, images, logoUrl: null, now: () => 0 });
+    const n = m.nearest(0.5, -7);
+    expect(n?.rec).toBe(f);
+    expect(n.distance).toBeCloseTo(0.5, 9);
+    expect(m.nearest(0, 2)).toBeNull(); // ngay trước tấm nhưng xa chỗ đứng
+    expect(m.nearest(0, -10.5)).toBeNull();
+    m.dispose();
+  });
+
   it('standee (tấm một mặt) dùng cùng phép kiểm tra', () => {
     const m = build('standee');
     expect(m.nearest(0, 2)).toBeTruthy();

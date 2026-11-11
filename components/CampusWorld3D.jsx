@@ -30,6 +30,7 @@ import { getDraft, getSession } from '@/lib/admin/api';
 import { createExhibitManager } from '@/lib/world/exhibits';
 import { buildElevatorCabin, createElevatorMachine, inRect, withTimeout } from '@/lib/world/elevator';
 import { nearestSeat, seatView } from '@/lib/world/seats';
+import { PLAYER_CLEARANCE } from '@/lib/world/player';
 import ExhibitPanel from '@/components/world/ExhibitPanel';
 import ElevatorPanel, { playTing } from '@/components/world/ElevatorPanel';
 import FloorMap, { buildFloorMapData, clampedPct, makeMapProjection } from '@/components/world/FloorMap';
@@ -673,13 +674,12 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       };
       apiRef.current.standUp = standUp;
 
-      const R = 0.42; // bán kính nhân vật
       const pushOut = (segs) => {
         for (const [ax, az, bx, bz] of segs) {
           const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
           let t = ((state.x - ax) * dx + (state.z - az) * dz) / L2; t = Math.max(0, Math.min(1, t));
           const px = ax + dx * t, pz = az + dz * t; const ex = state.x - px, ez = state.z - pz; const d = Math.hypot(ex, ez);
-          if (d < R + 0.18 && d > 1e-6) { const push = R + 0.18 - d; state.x += (ex / d) * push; state.z += (ez / d) * push; }
+          if (d < PLAYER_CLEARANCE && d > 1e-6) { const push = PLAYER_CLEARANCE - d; state.x += (ex / d) * push; state.z += (ez / d) * push; }
         }
       };
       const collide = () => {
@@ -771,6 +771,10 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           standBeforeFrame: (key, frameId) => {
             const rec = fv.assembly.frames.find((f) => f.key === key && f.frameId === frameId);
             if (!rec) return false;
+            if (rec.stand) { // khung xem từ chỗ đứng riêng (màn hình trên sân khấu): đứng đó, nhìn vào khung
+              placeAt(rec.stand.x, rec.stand.z, Math.atan2(rec.world.x - rec.stand.x, rec.world.z - rec.stand.z));
+              return true;
+            }
             const n = new THREE.Vector3(0, 0, 1).applyQuaternion(rec.mesh.getWorldQuaternion(new THREE.Quaternion()));
             state.x = rec.world.x + n.x * 1.6; state.z = rec.world.z + n.z * 1.6;
             state.rot = Math.atan2(-n.x, -n.z); state.camYaw = state.rot + Math.PI; state.target = null;
@@ -1043,6 +1047,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         delete apiRef.current.goFloor;
         delete apiRef.current.sit;
         delete apiRef.current.standUp;
+        setSeated(false); // tầng dựng lại (hoặc lỗi) thì không còn ghế đang ngồi
         delete window.__umtDebug;
         exhibitRef.current = null;
         glowTex = null;
@@ -1140,7 +1145,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         {!preview && <button onClick={() => setMuted((v) => !v)} aria-pressed={muted} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label={muted ? 'Bật tiếng' : 'Tắt tiếng'} title={muted ? 'Bật tiếng' : 'Tắt tiếng'}>
           {muted ? <VolumeX className="w-6 h-6 text-fg" /> : <Volume2 className="w-6 h-6 text-fg" />}
         </button>}
-        {!preview && CHARACTERS.length > 1 && <button onClick={() => { setShowMenu(false); if (showCharacters) finishCharacters(); else setShowCharacters(true); }} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label="Chọn nhân vật" title="Chọn nhân vật">
+        {!preview && CHARACTERS.length > 1 && <button onClick={() => { setShowMenu(false); if (showCharacters) finishCharacters(); else { apiRef.current.standUp?.(); setShowCharacters(true); } }} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label="Chọn nhân vật" title="Chọn nhân vật">
           <UserRound className="w-6 h-6 text-fg" />
         </button>}
         {!preview && <button onClick={() => { if (showCharacters) finishCharacters(); setShowMenu((v) => !v); }} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label="Menu">

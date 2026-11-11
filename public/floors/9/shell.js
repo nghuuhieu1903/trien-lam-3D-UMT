@@ -1,6 +1,8 @@
 // Khung tầng 9 – Sảnh lớn & Hội trường, theo bản vẽ public/panos/lau_9.jpg (tỉ lệ thật, shellScale 1).
 // Cùng khối nhà với lầu 2 (đường bao, lõi thang bộ Tây Bắc, lõi kỹ thuật Đông, thang máy – ../_lib/building.js):
-// đặt đường bao chung lên lau_9.jpg theo hiệu chỉnh bên dưới thì trùng bản vẽ trong khoảng 0,3 m.
+// đặt đường bao chung lên lau_9.jpg theo hiệu chỉnh bên dưới thì trùng bản vẽ trong khoảng 0,2 m (đo trên ảnh qua P():
+// mép trong lan can Bắc 0,0 m, mép trong lan can Nam 0,16 m, vách kính Tây ≤ 0,2 m, mặt Tây lõi kỹ thuật 0,02 m,
+// khối giếng thang máy ≤ 0,15 m).
 // Khối Hội trường + Giảng đường KHÔNG dựng ở đây: phòng public/rooms/auditorium.js (24 × 22 m) đặt vào đó qua bố cục
 // (storage-seed/data/layout.json, xoay 90° cho sân khấu về phía Giảng đường, cửa mở ra Sảnh lớn). Vùng đó để trống,
 // không có tường. Khung tầng chỉ dựng: tường Sảnh lớn (tường vát Tây Bắc, tường kính Bắc ra hành lang có mái che,
@@ -21,14 +23,17 @@ const P = (x, y) => [(x - ORIGIN_PX[0]) / PX_PER_M, (y - ORIGIN_PX[1]) / PX_PER_
 const HEIGHT = 4.5;
 const WALL_T = 0.25;
 
-// Sảnh lớn đo trên bản vẽ (px): tường đặc vát Tây Bắc (237,162)→(280,112)→(307,112), cong xuống tường Tây
-// x 217 (182 → 247, tới tường Bắc khối hội trường); tường kính Bắc y 112 chạy tới mặt Tây lõi kỹ thuật.
-const NW = [P(237, 162), P(280, 112), P(307, 112)];
+// Sảnh lớn đo trên bản vẽ (px): tường đặc vát Tây Bắc (237,162)→(280,112.8)→(307,112.8), cong xuống tường Tây
+// x 217 (182 → 247, tới tường Bắc khối hội trường); vách Bắc là hai nét y 108,5 / 117 (tâm 112,8) chạy liền tới mặt
+// Tây lõi kỹ thuật (x 906). Bản vẽ không vẽ cửa nào trên vách này nên không khoét cửa: hành lang có mái che vào từ
+// góc Tây Bắc (vòng qua tường vát, xuống dải phía Tây) – test shellHall kiểm tra đi tới được.
+const NW = [P(237, 162), P(280, 112.8), P(307, 112.8)];
 const WEST = [P(217, 182), P(217, 247)];
 const NORTH_Z = NW[2][1];
 const HALL_NORTH_Z = WEST[1][1]; // tường Bắc khối hội trường trên bản vẽ (Sảnh lớn sâu 6 m)
-// Cửa 3 m từ Sảnh lớn ra hành lang có mái che, giữa cột x 10,8 và lõi kỹ thuật.
-const GATE = [12, 15];
+// Trần Sảnh phủ tới mặt Bắc của phòng hội trường theo bố cục khởi tạo (phòng xoay 90°, sâu 24 m theo Bắc–Nam, tâm
+// z 4,2 → mép Bắc z −7,8), để trước cửa hội trường không hở trần.
+const SANH_SOUTH_Z = -7.8;
 
 // Đoạn tường [a, b, có cửa sổ trên cao?]: tường Bắc đặc tới 2,8 m (treo khung ảnh), kính phía trên.
 const HALL_WALLS = [
@@ -36,8 +41,7 @@ const HALL_WALLS = [
   [NW[1], NW[2], false],
   [NW[0], WEST[0], false],
   [WEST[0], WEST[1], false],
-  [NW[2], [GATE[0], NORTH_Z], true],
-  [[GATE[1], NORTH_Z], [CORE_X, NORTH_Z], true],
+  [NW[2], [CORE_X, NORTH_Z], true],
 ];
 
 // Cột: bỏ 4 cột trục x -10,8 và 0 ở hàng z 0 và 8,4 – chúng rơi vào trong hội trường, phòng tự có kết cấu. Hàng z -8,4
@@ -77,8 +81,8 @@ export const meta = {
 export function build(THREE, ctx) {
   const { group, colliders, kit } = buildBuilding(THREE, ctx, { height: HEIGHT, columns: HALL_COLUMNS });
   colliders.push(...buildHallWalls(THREE, ctx, kit, HALL_WALLS, { height: HEIGHT, thick: WALL_T }));
-  // Trần Sảnh lớn, tới tường Bắc khối hội trường trên bản vẽ
-  buildCeiling(THREE, ctx, kit, [NW[1], NW[2], [CORE_X, NORTH_Z], [CORE_X, HALL_NORTH_Z], WEST[1], WEST[0], NW[0]], HEIGHT);
+  // Trần Sảnh lớn, tới mặt Bắc hội trường
+  buildCeiling(THREE, ctx, kit, [NW[1], NW[2], [CORE_X, NORTH_Z], [CORE_X, SANH_SOUTH_Z], [WEST[1][0], SANH_SOUTH_Z], WEST[1], WEST[0], NW[0]], HEIGHT);
   buildWallFrames(THREE, ctx, group, FRAMES);
   // Thang máy: chỉ khai báo trong meta.elevators; cabin do tour dựng (lib/world/elevator.js).
   return { group, colliders };

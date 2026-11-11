@@ -49,8 +49,8 @@ export const meta = {
     { id: 'f6', wall: 'S', offset: 6, y: 2.0, w: 1.4, h: 1.0 },
     { id: 'f7', wall: 'S', offset: -2.5, y: 2.0, w: 1.4, h: 1.0 },
     // Màn hình lớn: chính tấm LED (đặt bằng x, z trên mặt màn). Admin gán ảnh thì màn hiện ảnh, chưa gán thì giữ
-    // ảnh LED. Đứng xem từ trước sân khấu (standX/standZ) vì sân khấu là vật cản.
-    { id: 'screen', wall: 'E', offset: 0, x: LED.x, z: 0, rot: 90, y: LED.y, w: LED.w, h: LED.h, standX: 2.4, standZ: 0 },
+    // ảnh LED. Đứng xem từ trước sân khấu (standX/standZ, lệch khỏi chỗ đứng của điểm aud-led) vì sân khấu là vật cản.
+    { id: 'screen', wall: 'E', offset: 0, x: LED.x, z: 0, rot: 90, y: LED.y, w: LED.w, h: LED.h, standX: 1.2, standZ: 0 },
   ],
   seats: SEATS,
   spawn: { x: 2.2, z: 0, facing: 'E' },

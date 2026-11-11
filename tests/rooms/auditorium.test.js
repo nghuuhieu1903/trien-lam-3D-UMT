@@ -7,6 +7,7 @@ import { loadPiece } from '../../lib/rooms/loader.js';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
 import { frameLocal, seatLocal } from '../../lib/rooms/contract.js';
 import { seatView } from '../../lib/world/seats.js';
+import { PLAYER_CLEARANCE } from '../../lib/world/player.js';
 
 const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
 
@@ -73,7 +74,7 @@ describe('auditorium – ghế ngồi xem', () => {
       expect(diff, s.id).toBeLessThan((1 * Math.PI) / 180);
       const l = seatLocal(s);
       for (const k of built.colliders) {
-        const inside = Math.abs(l.standX - k.x) < k.w / 2 + 0.42 && Math.abs(l.standZ - k.z) < k.d / 2 + 0.42;
+        const inside = Math.abs(l.standX - k.x) < k.w / 2 + PLAYER_CLEARANCE && Math.abs(l.standZ - k.z) < k.d / 2 + PLAYER_CLEARANCE;
         expect(inside, `${s.id} đứng dậy vướng collider (${k.x}, ${k.z})`).toBe(false);
       }
     }

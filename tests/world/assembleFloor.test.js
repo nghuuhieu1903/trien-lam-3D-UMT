@@ -113,6 +113,28 @@ describe('assembleFloor', () => {
     expect(r.updaters).toEqual([upd, upd]);
   });
 
+  it('carries a frame stand spot (standX/standZ) to world for rooms, scaled for the shell', async () => {
+    const { ctx, shell, sample } = await pieces(2);
+    const frames = sample.meta.frames.map((f, i) => (i === 0 ? { ...f, standX: 1, standZ: -1.5 } : f));
+    const room = { ...sample, meta: { ...sample.meta, frames } };
+    const shellFrames = [{ id: 'sf', x: 3, z: 4, rot: 0, y: 1.7, w: 1, h: 1, standX: 3, standZ: 5 }];
+    const g = shell.group.clone();
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
+    plate.name = 'frame:sf';
+    plate.position.set(6, 1.7, 8);
+    g.add(plate);
+    const sh = { ...shell, group: g, meta: { ...shell.meta, frames: shellFrames } };
+    const pl = { id: '_sample', x: 5, z: -2, rot: 90 };
+    const r = assembleFloor(THREE, ctx, { floorId: 'f1', shell: sh, rooms: { _sample: room }, floorLayout: layout([pl], 2) });
+    const rf = r.frames.find((f) => f.key === '_sample' && f.frameId === frames[0].id);
+    const [sx, sz] = toWorld([1, -1.5], pl);
+    expect(rf.stand.x).toBeCloseTo(sx, 6);
+    expect(rf.stand.z).toBeCloseTo(sz, 6);
+    expect(r.frames.find((f) => f.key === '_sample' && f.frameId === frames[1].id).stand).toBeNull();
+    const sfr = r.frames.find((f) => f.key === 'shell-f1' && f.frameId === 'sf');
+    expect(sfr.stand).toEqual({ x: 6, z: 10 });
+  });
+
   it('transforms room seats to world: position, floor height, facing (rot + room rot) and stand spot', async () => {
     const { ctx, shell, sample } = await pieces();
     const seats = [

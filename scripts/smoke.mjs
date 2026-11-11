@@ -106,9 +106,17 @@ const scenarios = {
     const site = JSON.parse(readFileSync(path.resolve('storage-seed/data/site.json'), 'utf8'));
     let soon3 = false; // lượt 2: site.json cho tầng 3 'Sắp mở'
     let shell2 = null; // null | '404' | 'hang' (không bao giờ trả lời)
+    const thumb = readFileSync(path.resolve('public/panos/coffee/thumb.jpg'));
     await page.setRequestInterception(true);
     page.on('request', (req) => {
       const { pathname } = new URL(req.url());
+      // ảnh mẫu gán vào màn hình lớn của hội trường (chỉ trong trình duyệt kiểm tra, không ghi vào storage)
+      const json = (body) => req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+      if (pathname === '/data/exhibits.json') return json({ revision: 1, frames: { auditorium: { screen: { imageId: 'man-hinh', focusX: 0.5, focusY: 0.5 } } } });
+      if (pathname === '/data/images.json') {
+        return json({ revision: 1, items: { 'man-hinh': { title: 'Lễ tốt nghiệp 2025', caption: '', credit: '', achievement: '', w: 1600, h: 900, createdAt: '2026-01-01T00:00:00Z' } } });
+      }
+      if (pathname.startsWith('/uploads/')) return req.respond({ status: 200, contentType: 'image/jpeg', body: thumb });
       // lượt 2: tầng 3 'Sắp mở' – không bấm được
       if (soon3 && pathname === '/data/site.json') {
         const body = { ...site, floors: site.floors.map((f) => (f.id === '3' ? { ...f, status: 'soon' } : f)) };
@@ -178,6 +186,29 @@ const scenarios = {
       await page.keyboard.press('KeyW');
       await sleep(500);
       if ((await view()).seated) errors.push('Nhấn W mà không đứng dậy');
+      // Đang ngồi mà mở bảng chọn nhân vật: đứng dậy trước (thấy nhân vật), Esc đóng bảng, vẫn đứng
+      await sit();
+      await page.click('button[aria-label="Chọn nhân vật"]');
+      await sleep(800);
+      const pick = await view();
+      if (!(await page.$('[data-testid=character-picker]'))) errors.push('Đang ngồi bấm Chọn nhân vật mà không mở bảng');
+      if (pick.seated || !pick.playerVisible) errors.push(`Mở bảng chọn nhân vật khi đang ngồi mà không đứng dậy: ${JSON.stringify(pick)}`);
+      await shot('seated-picker');
+      await page.keyboard.press('Escape');
+      await sleep(500);
+      if (await page.$('[data-testid=character-picker]')) errors.push('Esc không đóng bảng chọn nhân vật');
+      if ((await view()).seated) errors.push('Đóng bảng chọn nhân vật mà lại ngồi');
+      // Màn hình lớn đã gán ảnh: đứng ở chỗ xem trước sân khấu thì có gợi ý E, nhấn E mở bảng ảnh
+      await page.evaluate(() => window.__umtDebug.standBeforeFrame('auditorium', 'screen'));
+      await sleep(2500);
+      await shot('screen-image');
+      await page.keyboard.press('KeyE');
+      await sleep(800);
+      const panel = await page.$eval('[data-testid=exhibit-panel]', (el) => el.innerText).catch(() => null);
+      console.log(`màn hình: ${JSON.stringify(panel)}`);
+      if (!panel?.includes('Lễ tốt nghiệp 2025')) errors.push('Màn hình lớn đã gán ảnh mà nhấn E không mở bảng ảnh');
+      await page.keyboard.press('Escape');
+      await sleep(300);
     };
     const enterCabin = async () => {
       if (!(await page.evaluate(() => window.__umtDebug?.standAtElevator()))) { errors.push('Tầng không có thang máy'); return false; }

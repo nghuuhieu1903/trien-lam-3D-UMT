@@ -7,7 +7,7 @@ import { loadPiece, instantiatePiece } from '../../lib/rooms/loader.js';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
 import { validateMeta, validateBuild, doorLocal } from '../../lib/rooms/contract.js';
 import { assembleFloor } from '../../lib/world/assembleFloor.js';
-import { toWorld, rectsOverlap, pointInPolygon, polygonContainsRect } from '../../lib/geometry/rect.js';
+import { toWorld, rectsOverlap, rectCorners, pointInPolygon, polygonContainsRect } from '../../lib/geometry/rect.js';
 
 const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
 const floors = JSON.parse(readFileSync(new URL('../../storage-seed/data/layout.json', import.meta.url), 'utf8')).floors;
@@ -92,6 +92,7 @@ describe('floor 9 – Sảnh lớn + Hội trường (lau_9.jpg)', () => {
     const { w, d } = rooms.auditorium.meta.size;
     return { x: pl.x, z: pl.z, w, d, rot: pl.rot };
   };
+  const northEdge = (r) => Math.min(...rectCorners(r).map((c) => c[1]));
 
   it('plan overlay: lau_9.jpg calibrated, every drawn column is a shell column or lies inside the placed hall', async () => {
     const { seed, shell, rooms } = await assemble('9');
@@ -133,7 +134,7 @@ describe('floor 9 – Sảnh lớn + Hội trường (lau_9.jpg)', () => {
       expect(oz - dz, dr.id).toBeCloseTo(-1.5, 6);
       expect(Math.abs(ox - dx), dr.id).toBeLessThan(1e-6);
       expect(pointInPolygon([ox, oz], a.walkable), dr.id).toBe(true);
-      expect(oz).toBeLessThan(hall.z - hall.d / 2);
+      expect(oz).toBeLessThan(northEdge(hall));
     }
   });
 
@@ -173,6 +174,60 @@ describe('floor 9 – Sảnh lớn + Hội trường (lau_9.jpg)', () => {
         expect(along - (p.w + q.w) / 2, `${p.id}-${q.id}`).toBeGreaterThanOrEqual(0.4);
       }
     }
+  });
+
+  it('roofs the Sảnh lớn up to the auditorium door (no open strip in front of it)', async () => {
+    const { seed, rooms, shell } = await assemble('9');
+    const hall = auditoriumRect(seed, rooms);
+    const ceiling = shell.group.getObjectByName('ceiling');
+    shell.group.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(ceiling);
+    expect(box.max.z).toBeGreaterThanOrEqual(northEdge(hall) - 1e-6);
+    expect(box.min.y).toBeCloseTo(4.5, 6);
+  });
+
+  it('reaches every part of the floor on foot from the elevator: Sảnh, the covered north corridor, east corridor, south corridor', async () => {
+    const { a } = await assemble('9');
+    // lưới 0,25 m, bán kính nhân vật 0,42 m, va chạm = mọi đoạn tường của tầng đã ghép (khung tầng + phòng)
+    const STEP = 0.25;
+    const R = 0.42;
+    const xs = a.walkable.map((p) => p[0]);
+    const zs = a.walkable.map((p) => p[1]);
+    const [x0, z0] = [Math.min(...xs), Math.min(...zs)];
+    const nx = Math.ceil((Math.max(...xs) - x0) / STEP);
+    const nz = Math.ceil((Math.max(...zs) - z0) / STEP);
+    const segDist = (px, pz, [ax, az, bx, bz]) => {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(px - ax - t * dx, pz - az - t * dz);
+    };
+    const free = (i, j) => {
+      const px = x0 + i * STEP;
+      const pz = z0 + j * STEP;
+      return pointInPolygon([px, pz], a.walkable) && a.segments.every((sg) => segDist(px, pz, sg) >= R);
+    };
+    const cell = (x, z) => [Math.round((x - x0) / STEP), Math.round((z - z0) / STEP)];
+    const seen = new Set();
+    const start = cell(a.anchors.elevator.x, a.anchors.elevator.z);
+    expect(free(...start)).toBe(true);
+    const queue = [start];
+    seen.add(start.join(','));
+    while (queue.length) {
+      const [i, j] = queue.pop();
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = `${i + di},${j + dj}`;
+        if (i + di < 0 || j + dj < 0 || i + di > nx || j + dj > nz || seen.has(k) || !free(i + di, j + dj)) continue;
+        seen.add(k);
+        queue.push([i + di, j + dj]);
+      }
+    }
+    const reach = (x, z) => seen.has(cell(x, z).join(','));
+    expect(reach(2.5, -12.5), 'Sảnh lớn').toBe(true);
+    expect(reach(5, -18.3), 'hành lang có mái che (Bắc)').toBe(true);
+    expect(reach(14, 2), 'hành lang Đông').toBe(true);
+    expect(reach(0, 18), 'hành lang không có mái che (Nam)').toBe(true);
+    expect(reach(-13.3, 4), 'dải phía Tây').toBe(true);
   });
 
   it('has no furniture: only walls (≤ 0.3 m thick) and columns collide; anchors lie in walkable outside the hall', async () => {
