@@ -100,6 +100,7 @@ const scenarios = {
 
   // Thang máy: tầng 1 → 2 → 3 → 9 bằng phím số trong cabin; shell tầng 2 lỗi 404 thì báo lỗi, vẫn ở tầng 1.
   // Tầng chưa có public/floors/<id>/shell.js thật thì dùng khung thử tests/fixtures/floors/hall-elevator.js.
+  // Tầng 3 phải có đủ libhall, winlab, imac, studio; tầng 9 có auditorium, và ngồi được vào ghế xem màn hình lớn.
   async elevator(page, shot, errors, logs) {
     const fixture = readFileSync(path.resolve('tests/fixtures/floors/hall-elevator.js'), 'utf8');
     const site = JSON.parse(readFileSync(path.resolve('storage-seed/data/site.json'), 'utf8'));
@@ -123,6 +124,61 @@ const scenarios = {
     });
     const player = () => page.evaluate(() => window.__umtDebug?.player());
     const floorNow = () => page.$eval('[data-floor-id]', (el) => el.dataset.floorId);
+    const expectRooms = async (floor, ids) => {
+      const have = await page.evaluate(() => window.__umtDebug.rooms());
+      const missing = ids.filter((id) => !have.includes(id));
+      console.log(`phòng tầng ${floor}: ${have.join(', ')}`);
+      if (missing.length) errors.push(`Tầng ${floor} không dựng được phòng: ${missing.join(', ')}`);
+    };
+    // Ghế hội trường: đứng ở lối đi → "Ngồi xuống" → E: camera ở tầm mắt người ngồi (mặt bậc + 1,15 m), nhìn vào màn
+    // hình lớn (khung 'screen'), nhân vật ẩn → E: đứng dậy ở lối đi. Phím di chuyển cũng làm đứng dậy.
+    const sitInAuditorium = async () => {
+      const seats = await page.evaluate(() => window.__umtDebug.seats());
+      console.log(`ghế: ${seats.length}`);
+      if (seats.length < 12) errors.push(`Hội trường chỉ có ${seats.length} ghế ngồi được`);
+      const id = 'h4-T-bien';
+      const seat = seats.find((q) => q.id === id);
+      if (!seat) { errors.push(`Không có ghế ${id}`); return; }
+      const view = () => page.evaluate(() => window.__umtDebug.view());
+      const sit = async () => {
+        await page.evaluate((i) => window.__umtDebug.standAtSeat(i), id);
+        await sleep(800);
+        const prompt = await page.$eval('[data-testid=seat-prompt]', (el) => el.innerText).catch(() => null);
+        if (!prompt?.includes('Ngồi xuống')) errors.push(`Đứng cạnh ghế ${id} mà không thấy "Ngồi xuống" (${prompt})`);
+        await page.keyboard.press('KeyE');
+        await sleep(800);
+      };
+      await sit();
+      await shot('seated');
+      const v = await view();
+      const scr = await page.evaluate(() => window.__umtDebug.frameWorld('auditorium', 'screen'));
+      const to = { x: scr.x - v.cam.x, y: scr.y - v.cam.y, z: scr.z - v.cam.z };
+      const len = Math.hypot(to.x, to.y, to.z);
+      const angle = (Math.acos((to.x * v.dir.x + to.y * v.dir.y + to.z * v.dir.z) / len) * 180) / Math.PI;
+      console.log(`ngồi: ${JSON.stringify(v)} – lệch so với tâm màn ${angle.toFixed(1)}°`);
+      if (v.seated !== id) errors.push(`Nhấn E cạnh ghế mà không ngồi (${v.seated})`);
+      if (Math.abs(v.cam.y - (seat.y + 1.15)) > 0.05) errors.push(`Camera khi ngồi cao ${v.cam.y.toFixed(2)} m, cần ${(seat.y + 1.15).toFixed(2)} m`);
+      if (Math.hypot(v.cam.x - seat.x, v.cam.z - seat.z) > 0.05) errors.push('Camera khi ngồi không ở chỗ ghế');
+      if (angle > 10) errors.push(`Ngồi mà không nhìn vào màn hình lớn (lệch ${angle.toFixed(1)}°)`);
+      if (v.playerVisible) errors.push('Ngồi mà nhân vật vẫn hiện, che màn hình');
+      if (v.markersVisible) errors.push('Ngồi mà quả cầu / tên điểm thông tin vẫn hiện, che màn hình');
+      if (!(await page.$('[data-testid=stand-up]'))) errors.push('Đang ngồi mà không thấy nút "Đứng lên"');
+      await page.keyboard.press('KeyE');
+      await sleep(800);
+      const up = await view();
+      const p = await player();
+      if (up.seated) errors.push('Nhấn E lần nữa mà vẫn ngồi');
+      if (!up.playerVisible) errors.push('Đứng dậy mà nhân vật vẫn ẩn');
+      if (Math.hypot(p.x - seat.standX, p.z - seat.standZ) > 0.3) errors.push(`Đứng dậy không ở lối đi cạnh ghế: ${JSON.stringify(p)}`);
+      if (up.cam.y < seat.y + 1.5) errors.push(`Đứng dậy mà camera chưa về góc nhìn thứ ba (cao ${up.cam.y.toFixed(2)} m)`);
+      await shot('stood-up');
+      // phím di chuyển cũng đứng dậy
+      await sit();
+      if ((await view()).seated !== id) errors.push('Ngồi lại lần hai không được');
+      await page.keyboard.press('KeyW');
+      await sleep(500);
+      if ((await view()).seated) errors.push('Nhấn W mà không đứng dậy');
+    };
     const enterCabin = async () => {
       if (!(await page.evaluate(() => window.__umtDebug?.standAtElevator()))) { errors.push('Tầng không có thang máy'); return false; }
       await sleep(1500); // cửa tự mở khi đứng trước cửa
@@ -164,15 +220,20 @@ const scenarios = {
     if (lit !== '1') errors.push(`Nút tầng hiện tại không sáng (đang sáng: ${lit})`);
     if (!(await ride('2'))) return;
     if (!(await ride('3'))) return;
+    await expectRooms('3', ['libhall', 'winlab', 'imac', 'studio']);
     if (!(await ride('9'))) return;
+    await expectRooms('9', ['auditorium']);
+    await sitInAuditorium();
 
-    // MAP VIEW tầng 9 (không có sa bàn: tự vẽ walkable), bấm tab Tầng 1 → đi thang máy về tầng 1
+    // MAP VIEW tầng 9 (sa bàn lau_9.jpg, kèm đường walkable), bấm tab Tầng 1 → đi thang máy về tầng 1
     await page.click('button ::-p-text(MAP VIEW)');
     await sleep(800);
     await shot('map-9');
     const tabs = await page.$$eval('[data-floor-tab]', (els) => els.map((e) => `${e.dataset.floorTab}:${e.getAttribute('aria-selected')}`));
     if (tabs.join(' ') !== '1:false 2:false 3:false 9:true') errors.push(`Tab tầng sai: ${tabs.join(' ')}`);
-    if (!(await page.$('svg polygon'))) errors.push('Bản đồ tầng không có sa bàn mà không vẽ walkable');
+    const mapImg = await page.$eval('img[alt^="Sơ đồ"]', (el) => el.getAttribute('src')).catch(() => null);
+    if (mapImg !== '/panos/lau_9.jpg') errors.push(`Bản đồ tầng 9 không hiện sa bàn lau_9.jpg (${mapImg})`);
+    if (!(await page.$('svg polygon'))) errors.push('Bản đồ tầng 9 không vẽ hội trường / thang máy');
     await page.click('[data-floor-tab="1"]');
     try {
       await page.waitForFunction(() => document.querySelector('[data-floor-id]')?.dataset.floorId === '1', { timeout: 30000, polling: 200 });
@@ -625,6 +686,12 @@ const scenarios = {
       return { x: r?.x, ribbon };
     };
 
+    // Mọi tầng đã có file khung: giả lập "tầng chưa có khung tầng" bằng cách trả 404 cho khung tầng 2.
+    await page.setRequestInterception(true);
+    page.on('request', (req) => {
+      if (new URL(req.url()).pathname === '/floors/2/shell.js') return req.respond({ status: 404, contentType: 'text/plain', body: 'Not found' });
+      return req.continue();
+    });
     await page.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
     await adminLogin(page);
     await page.waitForSelector('nav', { timeout: 30000 });
@@ -934,6 +1001,16 @@ const scenarios = {
 
     // Dòng "[error] ... 404" trong log là /favicon.ico (ứng dụng chưa có favicon), không phải lỗi của màn này; 404 khác thì báo lỗi.
     page.on('response', (r) => { if (r.status() === 404 && !r.url().endsWith('/favicon.ico')) errors.push(`404 bất ngờ: ${r.url()}`); });
+    // Mọi tầng (1, 2, 3, 9) đã có file khung: giả lập "Khung 2 chưa có file" bằng cách bỏ '2' khỏi danh sách khung của /api/rooms.
+    await page.setRequestInterception(true);
+    page.on('request', async (req) => {
+      if (new URL(req.url()).pathname !== '/api/rooms') return req.continue();
+      const cookie = (await page.cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+      const r = await fetch(req.url(), { headers: { cookie } });
+      const body = await r.json();
+      if (Array.isArray(body.shells)) body.shells = body.shells.filter((id) => id !== '2');
+      return req.respond({ status: r.status, contentType: 'application/json', body: JSON.stringify(body) });
+    });
     await page.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
     await adminLogin(page);
     await page.waitForSelector('nav', { timeout: 30000 });

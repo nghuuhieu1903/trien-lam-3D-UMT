@@ -292,7 +292,7 @@ describe('floor 1: the cabin fits the shell and the seed layout', () => {
   });
 });
 
-describe.each(['2', '3'])('floor %s: the cabin fits the shell and the seed layout', (floorId) => {
+describe.each(['2', '3', '9'])('floor %s: the cabin fits the shell and the seed layout', (floorId) => {
   const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
   const seed = JSON.parse(readFileSync(new URL('../../storage-seed/data/layout.json', import.meta.url), 'utf8')).floors[floorId];
 
@@ -332,19 +332,26 @@ describe.each(['2', '3'])('floor %s: the cabin fits the shell and the seed layou
   });
 });
 
-describe('floors 2 and 3 share one elevator shaft', () => {
+// Cùng một giếng thang: thang máy của các lầu cùng toà nhà (2, 3, 9) trùng nhau ≤ 0,01 m (kiểm tra duy nhất ở đây).
+describe('floors 2, 3 and 9 share one elevator shaft', () => {
   const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
-  it('their elevators coincide within 0.01 m', async () => {
-    const shells = [];
-    for (const id of ['2', '3']) {
+  it('their elevators coincide within 0.01 m in world coordinates', async () => {
+    const layout = JSON.parse(readFileSync(new URL('../../storage-seed/data/layout.json', import.meta.url), 'utf8')).floors;
+    const world = [];
+    for (const id of ['2', '3', '9']) {
       const p = await loadPiece(url('public', 'floors', id, 'shell.js'), { isShell: true });
-      expect(p.errors).toEqual([]);
-      shells.push(p.meta.elevators[0]);
+      expect(p.errors, id).toEqual([]);
+      expect(p.meta.elevators.length, id).toBe(1);
+      const e = p.meta.elevators[0];
+      const s = layout[id].shellScale;
+      world.push({ id, x: e.x * s, z: e.z * s, rot: e.rot });
     }
-    const [a, b] = shells;
-    expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(0.01);
-    expect(Math.abs(a.z - b.z)).toBeLessThanOrEqual(0.01);
-    expect(a.rot).toBe(b.rot);
+    const [a, ...rest] = world;
+    for (const b of rest) {
+      expect(Math.abs(a.x - b.x), b.id).toBeLessThanOrEqual(0.01);
+      expect(Math.abs(a.z - b.z), b.id).toBeLessThanOrEqual(0.01);
+      expect(b.rot, b.id).toBe(a.rot);
+    }
   });
 });
 

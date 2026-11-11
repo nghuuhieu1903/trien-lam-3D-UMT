@@ -1,4 +1,4 @@
-// Khối nhà dùng chung cho các lầu cùng mặt bằng (lầu 2, lầu 3; lầu 9 dùng lại ở phần sau): đường bao
+// Khối nhà dùng chung cho các lầu cùng mặt bằng (lầu 2, lầu 3, lầu 9): đường bao
 // đi được, lưới cột, lõi thang bộ Tây Bắc, lõi kỹ thuật phía Đông (WC, kỹ thuật, thang máy, thang bộ).
 // Đo trên bản vẽ public/panos/lau_2.jpg (1045 × 957 px). Không import gì: three.js đến qua tham số THREE,
 // tiện ích qua ctx. Toạ độ mét: gốc ở cột giữa toà nhà, +X Đông, -Z Bắc.
@@ -35,6 +35,9 @@ const OUTLINE_PX = [
   [200, 90, 'g'],
 ];
 
+// Mặt Tây lõi kỹ thuật (x 874 px): tường Đông của sảnh / hành lang các lầu.
+export const CORE_X = P(874, 0)[0];
+
 // Lõi đặc (px): thang bộ Tây Bắc; lõi kỹ thuật Đông chia hai khối bởi sảnh thang máy.
 const STAIR_CORE_PX = [[89, 201], [151, 255], [151, 488], [140, 490], [45, 428], [43, 245]];
 const SERVICE_CORE_PX = [
@@ -56,25 +59,32 @@ export const ELEVATOR_WAIT = { x: EX, z: EZ - 2.3 }; // chỗ đứng chờ trư
 export const walkable = () => OUTLINE_PX.map(([x, y]) => P(x, y));
 const corePolygons = () => [STAIR_CORE_PX, ...SERVICE_CORE_PX].map((poly) => poly.map(([x, y]) => P(x, y)));
 
-const canvasTexture = (THREE, canvas) => {
-  const tex = new THREE.CanvasTexture(canvas);
+// Texture vẽ bằng canvas w × h px: draw(g, w, h) với g là CanvasRenderingContext2D.
+export function drawTexture(THREE, ctx, w, h, draw) {
+  const c = ctx.createCanvas(w, h);
+  draw(c.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-};
+}
 
-function tileTexture(THREE, ctx, { base, line, size = 2.4 }) {
-  const c = ctx.createCanvas(128, 128);
-  const g = c.getContext('2d');
-  g.fillStyle = base;
-  g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = line;
-  g.lineWidth = 3;
-  g.strokeRect(0, 0, 128, 128);
-  const tex = canvasTexture(THREE, c);
+// Ô vuông lặp lại mỗi `size` mét trên hình có UV theo mét (ShapeGeometry)
+function tiled(THREE, tex, size) {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1 / size, 1 / size);
   return tex;
+}
+
+function tileTexture(THREE, ctx, { base, line, size = 2.4 }) {
+  const tex = drawTexture(THREE, ctx, 128, 128, (g) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = line;
+    g.lineWidth = 3;
+    g.strokeRect(0, 0, 128, 128);
+  });
+  return tiled(THREE, tex, size);
 }
 
 // Bộ dựng hình nhỏ: mọi vị trí truyền vào là mét CHƯA nhân shellScale; at() nhân giùm.
@@ -120,7 +130,7 @@ function makeKit(THREE, ctx, group) {
     if (Math.abs(rot) > 1e-9 && Math.abs(Math.abs(rot) - 180) > 1e-9) c.rot = rot;
     return c;
   };
-  return { scale, at, add, box, wall, prism, wallCollider };
+  return { group, scale, at, add, box, wall, prism, wallCollider };
 }
 
 // Phần vỏ chung: sàn trong đường bao, lan can / vách kính ngoài nhà, hai lõi đặc, các cột đã chọn.
@@ -178,6 +188,15 @@ export function buildBuilding(THREE, ctx, { height, columns = COLUMNS, floor = {
   return { group, colliders, kit };
 }
 
+// Ma trận đặt một vật quay mặt theo rot (độ, chiều kim đồng hồ, 0 = mặt nhìn Nam +Z) tại (x, z) mét ở tỉ lệ chơi:
+// đẩy ra trước mặt `out` mét, tâm cao y, co giãn scale [sx, sy, sz]. Dùng cho InstancedMesh và Mesh.applyMatrix4.
+export function poseMatrix(THREE, x, z, rot, { out = 0, y = 0, scale = [1, 1, 1] } = {}) {
+  const rad = (rot * Math.PI) / 180;
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -rad);
+  const p = new THREE.Vector3(x - Math.sin(rad) * out, y, z + Math.cos(rad) * out);
+  return new THREE.Matrix4().compose(p, q, new THREE.Vector3(...scale));
+}
+
 // Khung ảnh treo tường: meta frame có x, z ở mặt tường, rot độ (0 = mặt nhìn Nam), y tâm khung.
 // Viền khung gộp thành một InstancedMesh; tấm 'frame:<id>' là Mesh riêng để tour gắn ảnh.
 export function buildWallFrames(THREE, ctx, group, frames) {
@@ -185,26 +204,60 @@ export function buildWallFrames(THREE, ctx, group, frames) {
   const scale = ctx.shellScale ?? 1;
   const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.03), ctx.toon('#3b4252'), frames.length);
   const plateMat = ctx.toon('#ffffff');
-  const m4 = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
   frames.forEach((f, i) => {
-    const rad = (f.rot * Math.PI) / 180;
-    const nx = -Math.sin(rad);
-    const nz = Math.cos(rad);
-    const px = f.x * scale;
-    const pz = f.z * scale;
-    q.setFromAxisAngle(up, -rad);
-    m4.compose(new THREE.Vector3(px + nx * 0.015, f.y, pz + nz * 0.015), q, new THREE.Vector3(f.w + 0.12, f.h + 0.12, 1));
-    backs.setMatrixAt(i, m4);
+    const [px, pz] = [f.x * scale, f.z * scale];
+    backs.setMatrixAt(i, poseMatrix(THREE, px, pz, f.rot, { out: 0.015, y: f.y, scale: [f.w + 0.12, f.h + 0.12, 1] }));
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h), plateMat);
     plate.name = 'frame:' + f.id;
-    plate.position.set(px + nx * 0.035, f.y, pz + nz * 0.035);
-    plate.rotation.y = -rad;
+    plate.applyMatrix4(poseMatrix(THREE, px, pz, f.rot, { out: 0.035, y: f.y }));
     group.add(plate);
   });
   backs.name = 'frame-borders';
   group.add(backs);
+}
+
+// Tường bao của sảnh, kiểu "Phòng học lớn lầu 8": trắng, dải màu chân tường hai mặt, đoạn có cửa sổ thì đặc tới
+// bậu (treo được khung ảnh) + kính + tường trên. walls: [[a, b, có cửa sổ?], …] ([x, z] mét chưa nhân tỉ lệ).
+// -> colliders của các đoạn tường
+export function buildHallWalls(THREE, ctx, kit, walls, { height, thick = 0.25, sill = 2.8, top = 4.2 }) {
+  const { palette, toon } = ctx;
+  const wallMat = toon('#f8fafc');
+  const baseMat = toon(palette.navy);
+  const glassMat = toon('#bfe6f7', { transparent: true, opacity: 0.4, depthWrite: false });
+  return walls.map(([a, b, windows]) => {
+    if (windows) {
+      kit.wall(a, b, sill, thick, wallMat);
+      kit.wall(a, b, top - sill, 0.08, glassMat, sill).castShadow = false;
+      kit.wall(a, b, height - top, thick, wallMat, top);
+    } else {
+      kit.wall(a, b, height, thick, wallMat);
+    }
+    kit.wall(a, b, 0.16, thick + 0.04, baseMat);
+    return kit.wallCollider(a, b, thick);
+  });
+}
+
+// Trần tự sáng (ô 2,4 m có đèn panel âm trần) phủ đa giác poly [[x, z], …] mét chưa nhân tỉ lệ, ở độ cao height.
+// Camera trên cao 3,2 m thì tour cắt bỏ, nên chỉ thấy khi đứng trong sảnh. Tự sáng vì mặt trần nhìn xuống chỉ nhận
+// màu cỏ của đèn bán cầu nên trông xanh lá.
+export function buildCeiling(THREE, ctx, kit, poly, height) {
+  const tex = tiled(THREE, drawTexture(THREE, ctx, 128, 128, (g) => {
+    g.fillStyle = '#f1f5f9';
+    g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = '#d7dde5';
+    g.lineWidth = 2;
+    g.strokeRect(0, 0, 128, 128);
+    g.fillStyle = '#ffffff';
+    g.fillRect(40, 40, 48, 48);
+  }), 2.4);
+  const mat = ctx.toon('#ffffff', { map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.75 });
+  const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(...kit.at(x, z))));
+  const ceiling = new THREE.Mesh(new THREE.ShapeGeometry(shape), mat);
+  ceiling.rotation.x = Math.PI / 2; // hình (x, z) nằm ngang ở độ cao height, mặt quay xuống
+  ceiling.position.y = height;
+  ceiling.name = 'ceiling';
+  kit.group.add(ceiling);
+  return ceiling;
 }
 
 // n khung đều nhau trên đoạn tường từ a tới b (toạ độ dọc tường); ids() cho id kế tiếp.

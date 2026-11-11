@@ -4,19 +4,16 @@
 // tường trắng có dải màu chân tường, cửa sổ, trần đèn, tường đầu phòng có màn chiếu, bảng và chữ nổi "VINH DANH".
 // Hình học chung của toà nhà (đường bao, cột, lõi, thang máy, hiệu chỉnh px → m) nằm ở ../_lib/building.js.
 import {
-  P, walkable, ELEVATOR, ELEVATOR_WAIT, buildBuilding, buildWallFrames, frameRun,
+  P, walkable, CORE_X, ELEVATOR, ELEVATOR_WAIT, buildBuilding, buildWallFrames, buildHallWalls, buildCeiling, drawTexture, poseMatrix, frameRun,
 } from '../_lib/building.js';
 
 const HEIGHT = 4.5;
-const WALL_T = 0.25;
-const WINDOW_SILL = 2.8; // cửa sổ trên cao: tường đặc bên dưới để treo khung ảnh
-const WINDOW_TOP = 4.2;
+const WALL_T = 0.25; // bề dày tường bao (buildHallWalls); cửa sổ trên cao từ 2,8 m, tường đặc bên dưới treo khung ảnh
 
 // Tường bao khối phòng, đo trên bản vẽ (px): Tây x 205, Bắc y 100, Nam y 864; góc Tây Bắc vát
-// (217,146)→(260,100), góc Tây Nam bo R1000 (205,842)→(227,864). Mặt Tây lõi kỹ thuật x 874.
+// (205,165)→(260,100), góc Tây Nam bo R1000 (205,842)→(227,864). Mặt Tây lõi kỹ thuật x 874.
 const [WEST_X, NORTH_Z] = P(205, 100);
 const SOUTH_Z = P(0, 864)[1];
-const CORE_X = P(874, 0)[0];
 const NW = [P(205, 165), P(260, 100)]; // tường vát Tây Bắc
 const SW = [P(205, 842), P(227, 864)]; // góc bo Tây Nam
 // Hành lang Đông cũ (x 762 → 874 px) nay thuộc sảnh; cửa 3 m ra hai dải hành lang thông thoáng Bắc / Nam.
@@ -90,62 +87,16 @@ export const meta = {
   frames: [...WALL_FRAMES, ...STANDEES],
 };
 
-function textTexture(THREE, ctx, w, h, draw) {
-  const c = ctx.createCanvas(w, h);
-  draw(c.getContext('2d'), w, h);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function ceilingTexture(THREE, ctx) {
-  const tex = textTexture(THREE, ctx, 128, 128, (g) => {
-    g.fillStyle = '#f1f5f9';
-    g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = '#d7dde5';
-    g.lineWidth = 2;
-    g.strokeRect(0, 0, 128, 128);
-    g.fillStyle = '#ffffff';
-    g.fillRect(40, 40, 48, 48); // đèn panel âm trần
-  });
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1 / 2.4, 1 / 2.4);
-  return tex;
-}
-
 export function build(THREE, ctx) {
   const { group, colliders, kit } = buildBuilding(THREE, ctx, { height: HEIGHT });
   const { palette, toon } = ctx;
   const s = kit.scale;
-  const wallMat = toon('#f8fafc');
-  const baseMat = toon(palette.navy);
-  const glassMat = toon('#bfe6f7', { transparent: true, opacity: 0.4, depthWrite: false });
 
   // Tường bao khối phòng: tường đặc (hoặc tường thấp + cửa sổ trên cao), dải màu chân tường hai mặt
-  for (const [a, b, windows] of HALL_WALLS) {
-    if (windows) {
-      kit.wall(a, b, WINDOW_SILL, WALL_T, wallMat);
-      kit.wall(a, b, WINDOW_TOP - WINDOW_SILL, 0.08, glassMat, WINDOW_SILL).castShadow = false;
-      kit.wall(a, b, HEIGHT - WINDOW_TOP, WALL_T, wallMat, WINDOW_TOP);
-    } else {
-      kit.wall(a, b, HEIGHT, WALL_T, wallMat);
-    }
-    kit.wall(a, b, 0.16, WALL_T + 0.04, baseMat);
-    colliders.push(kit.wallCollider(a, b, WALL_T));
-  }
+  colliders.push(...buildHallWalls(THREE, ctx, kit, HALL_WALLS, { height: HEIGHT, thick: WALL_T }));
 
-  // Trần sảnh (camera trên cao 3,2 m thì tour cắt bỏ, nên chỉ thấy khi đứng trong sảnh)
-  const ceilW = (CORE_X - WEST_X) * s;
-  const ceilD = (SOUTH_Z - NORTH_Z) * s;
-  // tự sáng: mặt trần nhìn xuống chỉ nhận màu cỏ của đèn bán cầu nên trông xanh lá
-  const ceilTex = ceilingTexture(THREE, ctx);
-  const ceilMat = toon('#ffffff', { map: ceilTex, emissive: '#ffffff', emissiveMap: ceilTex, emissiveIntensity: 0.75 });
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(ceilW, ceilD), ceilMat);
-  ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.set(((CORE_X + WEST_X) / 2) * s, HEIGHT, ((SOUTH_Z + NORTH_Z) / 2) * s);
-  ceiling.name = 'ceiling';
-  group.add(ceiling);
+  // Trần sảnh
+  buildCeiling(THREE, ctx, kit, [[WEST_X, NORTH_Z], [CORE_X, NORTH_Z], [CORE_X, SOUTH_Z], [WEST_X, SOUTH_Z]], HEIGHT);
 
   // Tường đầu phòng: màn chiếu, hai bảng trắng, bảng chữ nổi "VINH DANH"
   const face = W_FACE * s;
@@ -154,7 +105,7 @@ export function build(THREE, ctx) {
     mesh.rotation.y = Math.PI / 2; // mặt tấm nhìn sang Đông
     return kit.add(mesh, false);
   };
-  const screenTex = textTexture(THREE, ctx, 512, 224, (g, w, h) => {
+  const screenTex = drawTexture(THREE, ctx, 512, 224, (g, w, h) => {
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, w, h);
     g.fillStyle = palette.navy;
@@ -171,7 +122,7 @@ export function build(THREE, ctx) {
     onWall(new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.4, 0.04), toon('#94a3b8')), z, 1.55, 0.02);
     onWall(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.3), toon('#ffffff')), z, 1.55, 0.045);
   }
-  const titleTex = textTexture(THREE, ctx, 1024, 112, (g, w, h) => {
+  const titleTex = drawTexture(THREE, ctx, 1024, 112, (g, w, h) => {
     g.fillStyle = palette.navy;
     g.fillRect(0, 0, w, h);
     g.font = '900 84px "Segoe UI", Arial, sans-serif';
@@ -198,23 +149,12 @@ export function build(THREE, ctx) {
     [new THREE.BoxGeometry(0.06, 0.3, 0.06), toon('#3b4252'), 0.15, -0.03],
   ].map(([geo, mat, py, pz]) => ({ mesh: new THREE.InstancedMesh(geo, mat, STANDEES.length), py, pz }));
   const plateMat = toon('#ffffff');
-  const m4 = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  const one = new THREE.Vector3(1, 1, 1);
   STANDEES.forEach((f, i) => {
-    const rad = (f.rot * Math.PI) / 180;
     const [px, pz] = kit.at(f.x, f.z);
-    q.setFromAxisAngle(up, -rad);
-    const nx = -Math.sin(rad);
-    const nz = Math.cos(rad);
-    for (const p of parts) {
-      p.mesh.setMatrixAt(i, m4.compose(new THREE.Vector3(px + nx * p.pz, p.py, pz + nz * p.pz), q, one));
-    }
+    for (const p of parts) p.mesh.setMatrixAt(i, poseMatrix(THREE, px, pz, f.rot, { out: p.pz, y: p.py }));
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(w, h), plateMat);
     plate.name = 'frame:' + f.id;
-    plate.position.set(px, y, pz);
-    plate.rotation.y = -rad;
+    plate.applyMatrix4(poseMatrix(THREE, px, pz, f.rot, { y }));
     group.add(plate);
     colliders.push({ x: px, z: pz, w: footW, d: footD, rot: f.rot });
   });
@@ -222,7 +162,9 @@ export function build(THREE, ctx) {
 
   // Thảm tròn dưới mỗi cụm standee
   const rugs = new THREE.InstancedMesh(new THREE.CircleGeometry(RING_R + 0.9, 40), toon('#dbe4f0'), CLUSTERS.length);
+  const m4 = new THREE.Matrix4();
   const flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+  const one = new THREE.Vector3(1, 1, 1);
   CLUSTERS.forEach(([cx, cz], i) => {
     const [px, pz] = kit.at(cx, cz);
     rugs.setMatrixAt(i, m4.compose(new THREE.Vector3(px, 0.02, pz), flat, one));

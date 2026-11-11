@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadPiece, instantiatePiece } from '../../lib/rooms/loader.js';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
-import { frameLocal, pointLocal } from '../../lib/rooms/contract.js';
+import { frameLocal, pointLocal, seatLocal } from '../../lib/rooms/contract.js';
 import { toWorld } from '../../lib/geometry/rect.js';
 import { assembleFloor } from '../../lib/world/assembleFloor.js';
 
@@ -111,6 +111,34 @@ describe('assembleFloor', () => {
     expect(p.world.standZ).toBeCloseTo(loc.standZ * 2, 6);
     expect(p.world.y).toBeCloseTo(loc.y, 6);
     expect(r.updaters).toEqual([upd, upd]);
+  });
+
+  it('transforms room seats to world: position, floor height, facing (rot + room rot) and stand spot', async () => {
+    const { ctx, shell, sample } = await pieces();
+    const seats = [
+      { id: 'g1', x: -2, z: 1, rot: -90, y: 0.52, standX: -2, standZ: 2.2 },
+      { id: 'g2', x: 3, z: -1, rot: 0 },
+    ];
+    const room = { ...sample, meta: { ...sample.meta, seats } };
+    const pl = { id: '_sample', x: 5, z: -2, rot: 90 };
+    const r = assembleFloor(THREE, ctx, { floorId: 'f1', shell, rooms: { _sample: room }, floorLayout: layout([pl]) });
+    expect(r.seats.map((s) => [s.key, s.seatId])).toEqual([['_sample', 'g1'], ['_sample', 'g2']]);
+    for (const [i, s] of seats.entries()) {
+      const l = seatLocal(s);
+      const w = r.seats[i].world;
+      const [x, z] = toWorld([l.x, l.z], pl);
+      const [sx, sz] = toWorld([l.standX, l.standZ], pl);
+      expect(w.x).toBeCloseTo(x, 6);
+      expect(w.z).toBeCloseTo(z, 6);
+      expect(w.standX).toBeCloseTo(sx, 6);
+      expect(w.standZ).toBeCloseTo(sz, 6);
+      expect(w.y).toBe(l.y);
+      expect(w.rot).toBe(l.rot + 90);
+    }
+    // ghế quay mặt +X (rot -90) trong phòng xoay 90° thì nhìn về +Z (rot 0) trong thế giới
+    expect(r.seats[0].world.rot).toBe(0);
+    // không có ghế thì mảng rỗng
+    expect(assembleFloor(THREE, ctx, { floorId: 'f1', shell, rooms: {}, floorLayout: layout([]) }).seats).toEqual([]);
   });
 
   it('keeps the rot of shell colliders (diagonal walls, turned standees)', () => {

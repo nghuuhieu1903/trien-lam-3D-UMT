@@ -10,6 +10,7 @@ import {
   validateBuild,
   checkWalkability,
   countTriangles,
+  seatLocal,
 } from '../../lib/rooms/contract.js';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
 import { placeholderMeta, buildPlaceholder } from '../../lib/rooms/placeholder.js';
@@ -351,5 +352,79 @@ describe('checkWalkability', () => {
     const blocked = checkWalkability(m, [...colliders, { x: 0, z: 0, w: 9, d: 1 }]).errors;
     expect(blocked.some((e) => e.includes('điểm p1'))).toBe(true);
     expect(blocked.some((e) => e.includes('standee s1'))).toBe(true);
+  });
+});
+
+describe('seats (ghế ngồi xem)', () => {
+  const withSeats = (seats) => ({ ...clone(sample.meta), seats });
+  it('seats are optional; a valid list passes', () => {
+    expect(validateMeta(clone(sample.meta)).errors).toEqual([]);
+    const m = withSeats([
+      { id: 'g1', x: -2, z: -2, rot: -90 },
+      { id: 'g-2_b', x: 1, z: -1.5, rot: 0, y: 0.52, standX: 1, standZ: -0.6 },
+    ]);
+    expect(validateMeta(m).errors).toEqual([]);
+  });
+  it('rejects a non-array, bad or duplicate ids, non-finite numbers', () => {
+    expect(validateMeta(withSeats({})).errors.some((e) => e.includes('seats phải là mảng'))).toBe(true);
+    const errs = validateMeta(withSeats([
+      { id: 'a b', x: 0, z: 0, rot: 0 },
+      { id: 'g1', x: 0, z: 0, rot: 0 },
+      { id: 'g1', x: 1, z: 0, rot: 0 },
+      { id: 'g2', x: Infinity, z: 0, rot: 0 },
+      { id: 'g3', x: 0, z: 0 },
+      { id: 'g4', x: 0, z: 0, rot: 0, y: Number.NaN },
+    ])).errors;
+    expect(errs.some((e) => e.includes('Ghế thứ 1') && e.includes('id không hợp lệ'))).toBe(true);
+    expect(errs.some((e) => e.includes('Ghế g1 bị trùng id'))).toBe(true);
+    expect(errs.some((e) => e.includes('Ghế g2') && e.includes('x, z'))).toBe(true);
+    expect(errs.some((e) => e.includes('Ghế g3') && e.includes('rot'))).toBe(true);
+    expect(errs.some((e) => e.includes('Ghế g4') && e.includes('y'))).toBe(true);
+  });
+  it('seat and its stand spot must lie inside the room; standX/standZ come together', () => {
+    const errs = validateMeta(withSeats([
+      { id: 'out', x: 4.5, z: 0, rot: 0 },
+      { id: 'st', x: 0, z: 0, rot: 0, standX: 0, standZ: 9 },
+      { id: 'half', x: 0, z: 0, rot: 0, standX: 1 },
+    ])).errors;
+    expect(errs.some((e) => e.includes('Ghế out') && e.includes('ngoài phòng'))).toBe(true);
+    expect(errs.some((e) => e.includes('Ghế st') && e.includes('chỗ đứng'))).toBe(true);
+    expect(errs.some((e) => e.includes('Ghế half') && e.includes('standX và standZ'))).toBe(true);
+  });
+  it('seatLocal: floor height defaults to 0, stand spot to the seat itself', () => {
+    expect(seatLocal({ id: 'g', x: 1, z: 2, rot: 30 })).toEqual({ x: 1, y: 0, z: 2, rot: 30, standX: 1, standZ: 2 });
+    expect(seatLocal({ id: 'g', x: 1, z: 2, rot: -90, y: 0.78, standX: 1, standZ: 0.5 }))
+      .toEqual({ x: 1, y: 0.78, z: 2, rot: -90, standX: 1, standZ: 0.5 });
+  });
+  it('checkWalkability needs every seat stand spot to be reachable', () => {
+    const ctx = createRoomCtx(THREE);
+    const { colliders } = sample.build(THREE, ctx);
+    const m = withSeats([{ id: 'g1', x: 0, z: -3.6, rot: 0, standX: 0, standZ: -2.6 }]);
+    expect(checkWalkability(m, colliders).errors).toEqual([]);
+    const blocked = checkWalkability(m, [...colliders, { x: 0, z: 0, w: 9, d: 1 }]).errors;
+    expect(blocked.some((e) => e.includes('ghế g1'))).toBe(true);
+  });
+});
+
+describe('frames viewed from a stand spot (màn hình trên sân khấu)', () => {
+  const ctx = createRoomCtx(THREE);
+  // khung tường đặt bằng x, z riêng trước tường N, phía sau một bục chắn: chỗ đứng xem mặc định (1 m trước khung) bị chắn
+  const stageRoom = (frame) => ({ ...clone(sample.meta), frames: [frame] });
+  const stage = { x: 0, z: -2.5, w: 9, d: 3 };
+  const screen = { id: 'screen', wall: 'N', offset: 0, x: 0, z: -3.5, rot: 0, y: 2, w: 3, h: 1.2 };
+  it('without standX/standZ the frame counts as unreachable', () => {
+    const { colliders } = sample.build(THREE, ctx);
+    const errs = checkWalkability(stageRoom(screen), [...colliders, stage]).errors;
+    expect(errs.some((e) => e.includes('khung screen'))).toBe(true);
+  });
+  it('a reachable standX/standZ makes it viewable', () => {
+    const { colliders } = sample.build(THREE, ctx);
+    const m = stageRoom({ ...screen, standX: 0, standZ: 1.5 });
+    expect(validateMeta(m).errors).toEqual([]);
+    expect(checkWalkability(m, [...colliders, stage]).errors).toEqual([]);
+  });
+  it('standX/standZ must come together and lie inside the room', () => {
+    expect(validateMeta(stageRoom({ ...screen, standX: 0 })).errors.some((e) => e.includes('standX và standZ'))).toBe(true);
+    expect(validateMeta(stageRoom({ ...screen, standX: 0, standZ: 30 })).errors.some((e) => e.includes('chỗ đứng'))).toBe(true);
   });
 });

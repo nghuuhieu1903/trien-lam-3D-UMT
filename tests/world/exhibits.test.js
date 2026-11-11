@@ -131,6 +131,31 @@ describe('createExhibitManager', () => {
     m.dispose();
   });
 
+  it('khung trống có userData.keepWhenEmpty (màn LED hội trường) giữ nguyên hình của phòng', () => {
+    const led = fakeFrame('screen', 0, 8.5, 3.7);
+    const ledMat = led.mesh.material;
+    led.mesh.userData.keepWhenEmpty = true;
+    const m = createExhibitManager(THREE, { frames: [led], exhibits, images, logoUrl: null, now: () => 0 });
+    expect(led.mesh.material).toBe(ledMat);
+    expect(led.mesh.children.filter((c) => c.name === 'frame-logo')).toEqual([]);
+    expect(m.pick(led.mesh)).toBeNull();
+    m.dispose();
+    expect(led.mesh.material).toBe(ledMat);
+  });
+
+  it('khung keepWhenEmpty đã gán ảnh thì vẫn hiện ảnh', async () => {
+    const led = fakeFrame('s1', 0, 8.5, 3.7);
+    const ledMat = led.mesh.material;
+    led.mesh.userData.keepWhenEmpty = true;
+    const loadTexture = () => Promise.resolve(new THREE.Texture({ width: 2000, height: 1000 }));
+    const m = createExhibitManager(THREE, { frames: [led], exhibits, images, loadTexture, logoUrl: null, now: () => 0 });
+    m.update(0, 0);
+    await flush();
+    expect(led.mesh.material).not.toBe(ledMat);
+    expect(led.mesh.material.map).toBeTruthy();
+    m.dispose();
+  });
+
   it('khung trống dùng tấm riêng, không đụng vật liệu dùng chung', () => {
     const { m, empty, shared } = setup();
     expect(empty.mesh.material).not.toBe(shared);

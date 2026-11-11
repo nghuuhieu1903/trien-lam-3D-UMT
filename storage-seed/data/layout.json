@@ -119,20 +119,20 @@
     "9": {
       "shellScale": 1,
       "plan": {
-        "image": null,
-        "imageW": 0,
-        "imageH": 0,
-        "pxPerMeter": 1,
-        "offsetX": 0,
-        "offsetZ": 0,
+        "image": "/panos/lau_9.jpg",
+        "imageW": 1086,
+        "imageH": 990,
+        "pxPerMeter": 22.847,
+        "offsetX": -22.2606,
+        "offsetZ": -21.9916,
         "rotation": 0
       },
       "rooms": [
         {
           "id": "auditorium",
-          "x": 0,
-          "z": -4,
-          "rot": 0
+          "x": -0.8,
+          "z": 4.2,
+          "rot": 90
         }
       ],
       "connections": []

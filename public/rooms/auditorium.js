@@ -2,14 +2,43 @@
 // umt_3d_virtual_campus_tour_a_kh_ng_gian_3d.html, theo khuôn phòng (lib/rooms/contract.js).
 import * as kit from './_lib/umt-kit.js';
 
+// Khán đài: 6 hàng bậc mỗi bên lối đi giữa (|z| < 1,4), hàng đầu ở x -1,8, mỗi hàng lùi 1,25 m và cao thêm 0,26 m.
+const ROWS = 6;
+const rowX = (row) => -1.8 - row * 1.25;
+const RISE = 0.26;
+const tierTop = (row) => RISE + row * RISE; // mặt bậc của hàng (sàn chỗ ghế)
+const SIDE_Z = 4.6; // tâm dãy ghế mỗi bên
+// Màn LED giữa sân khấu, mặt phát sáng quay về khán đài (-X)
+const LED = { x: 9.8 - 0.13, y: 2.75, w: 8.5, h: 3.7 };
+
+// Ghế ngồi xem: mỗi hàng, mỗi bên hai chỗ – đầu dãy sát lối đi giữa và giữa-ngoài dãy, vào từ lối đi biên. Đứng ở
+// lối đi (standX/standZ) nhấn E để ngồi; mắt cao hơn mặt bậc 1,15 m, nhìn thẳng vào tâm màn LED. Ghế ngoài không
+// đặt sát mép dãy: từ đó khối U-M-T / bục phát biểu che nhiều góc dưới của màn hơn.
+const SEAT_ENDS = [
+  { end: 'giua', z: 2.0, standZ: 0.75 },
+  { end: 'bien', z: 5.0, standZ: 8.7 },
+];
+const r1 = (v) => Math.round(v * 10) / 10;
+const SEATS = [];
+for (let row = 0; row < ROWS; row++) {
+  for (const side of [-1, 1]) {
+    for (const { end, z, standZ } of SEAT_ENDS) {
+      const x = rowX(row);
+      const rot = r1((Math.atan2(-(LED.x - x), -side * z) * 180) / Math.PI);
+      SEATS.push({ id: `h${row + 1}-${side < 0 ? 'T' : 'P'}-${end}`, x, z: side * z, rot, y: Math.round(tierTop(row) * 100) / 100, standX: x, standZ: side * standZ });
+    }
+  }
+}
+
 export const meta = {
   id: 'auditorium',
   name: 'Hội Trường Lớn UMT',
   floor: 9,
   size: { w: 24.0, d: 22.0, h: 6.0 },
   doors: [
-    // bản gốc không vẽ tường/cửa nên đặt ở tường S, chính giữa, cách xa sân khấu và khán đài
-    { id: 'main', wall: 'S', offset: 0, width: 2.0, height: 2.6 },
+    // Lầu 9: hội trường xoay 90° (sân khấu về phía Nam, đúng chỗ Giảng đường trên bản vẽ lau_9.jpg) nên tường W
+    // nhìn ra Sảnh lớn. Cửa ở sau khán đài, giữa hai khung f1 và f2.
+    { id: 'main', wall: 'W', offset: 3, width: 2.0, height: 2.6 },
   ],
   frames: [
     { id: 'f1', wall: 'W', offset: 6, y: 2.2, w: 1.4, h: 1.0 },
@@ -19,7 +48,11 @@ export const meta = {
     { id: 'f5', wall: 'N', offset: 1, y: 2.0, w: 1.4, h: 1.0 },
     { id: 'f6', wall: 'S', offset: 6, y: 2.0, w: 1.4, h: 1.0 },
     { id: 'f7', wall: 'S', offset: -2.5, y: 2.0, w: 1.4, h: 1.0 },
+    // Màn hình lớn: chính tấm LED (đặt bằng x, z trên mặt màn). Admin gán ảnh thì màn hiện ảnh, chưa gán thì giữ
+    // ảnh LED. Đứng xem từ trước sân khấu (standX/standZ) vì sân khấu là vật cản.
+    { id: 'screen', wall: 'E', offset: 0, x: LED.x, z: 0, rot: 90, y: LED.y, w: LED.w, h: LED.h, standX: 2.4, standZ: 0 },
   ],
+  seats: SEATS,
   spawn: { x: 2.2, z: 0, facing: 'E' },
   points: [
     {
@@ -154,7 +187,8 @@ export function build(THREE, ctx) {
   [-8, -3, 3, 8].forEach((x) => [-7, -2, 2, 7].forEach((z) => downlights.push({ x, z, w: 0.42, d: 0.42 })));
   group.add(kit.createCeiling(THREE, ctx, W, L, H, { color: 0x334155, leds: downlights, ledColor: 0xfde68a }));
   group.add(kit.buildWalls(THREE, ctx, meta, { color: 0xcbd5e1 }).group);
-  group.add(kit.buildFrames(THREE, ctx, meta));
+  // khung 'screen' là tấm LED dựng ở bước 2, không thêm tấm trắng trên tường E
+  group.add(kit.buildFrames(THREE, ctx, { ...meta, frames: meta.frames.filter((f) => f.id !== 'screen') }));
 
   // 1. Sân khấu gỗ cao 0.82 m (đứng dưới sàn nên là vật cản), rèm nhung đỏ, khối U-M-T, bục phát biểu, giàn truss
   const stage = kit.parts(THREE);
@@ -163,13 +197,17 @@ export function build(THREE, ctx) {
   stage.box(1.1, 1.35, 1.1, 0x1d4ed8, { pos: [6.2, 1.5, -4.4] });
   stage.box(0.75, 1.25, 0.75, 0x991b1b, { pos: [6.2, 1.45, 4.4] });
   stage.box(0.35, 0.35, 16.5, 0x0f172a, { pos: [3.5, H - 0.45, 0] });
-  group.add(stage.mesh(ctx));
+  const stageMesh = stage.mesh(ctx);
+  stageMesh.name = 'stage';
+  group.add(stageMesh);
   colliders.push({ x: 8.2, z: 0, w: 7.2, d: 18.0 });
 
   // 2. Màn hình LED lớn giữa sân khấu: khung + mặt phát sáng quay về phía khán đài (-X)
-  add(kit.box(THREE, ctx, 0.25, 3.8, 8.6, 0x0f172a), 9.8, 2.75, 0);
-  const led = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 3.7), new THREE.MeshBasicMaterial({ map: createLedTexture(THREE, ctx) }));
-  add(led, 9.8 - 0.13, 2.75, 0, -Math.PI / 2);
+  add(kit.box(THREE, ctx, 0.25, 3.8, 8.6, 0x0f172a), 9.8, LED.y, 0);
+  const led = new THREE.Mesh(new THREE.PlaneGeometry(LED.w, LED.h), new THREE.MeshBasicMaterial({ map: createLedTexture(THREE, ctx) }));
+  led.name = 'frame:screen';
+  led.userData.keepWhenEmpty = true; // chưa gán ảnh thì tour giữ ảnh LED, không thay bằng tấm trống
+  add(led, LED.x, LED.y, 0, -Math.PI / 2);
 
   // 3. 6 chùm đèn spotlight xanh trên giàn truss (dao động trong update)
   const coneGeo = new THREE.ConeGeometry(1.1, 3.8, 12, 1, true);
@@ -186,13 +224,13 @@ export function build(THREE, ctx) {
 
   // 4. Khán đài bậc thang hai bên lối đi giữa: bàn VIP + 6 hàng (bậc + dãy ghế), gộp 1 mesh
   const seating = kit.parts(THREE);
-  [-4.6, 4.6].forEach((zSide) => {
+  [-SIDE_Z, SIDE_Z].forEach((zSide) => {
     seating.box(0.75, 0.76, 6.4, 0xb45309, { pos: [-0.5, 0.38, zSide] });
     colliders.push({ x: -0.5, z: zSide, w: 0.75, d: 6.4 });
-    for (let row = 0; row < 6; row++) {
-      const rx = -1.8 - row * 1.25;
-      const ry = row * 0.26;
-      seating.box(1.15, 0.26 + ry, 6.4, 0x334155, { pos: [rx, (0.26 + ry) / 2, zSide] });
+    for (let row = 0; row < ROWS; row++) {
+      const rx = rowX(row);
+      const ry = row * RISE;
+      seating.box(1.15, tierTop(row), 6.4, 0x334155, { pos: [rx, tierTop(row) / 2, zSide] });
       seating.box(0.55, 0.65, 6.0, row % 3 === 1 ? 0xd6d3d1 : 0x1d4ed8, { pos: [rx, ry + 0.55, zSide] });
     }
     colliders.push({ x: -4.925, z: zSide, w: 7.4, d: 6.4 }); // cả khối khán đài một bên
@@ -210,6 +248,8 @@ export function build(THREE, ctx) {
   return { group, colliders, update };
 }
 
+// Lầu 9: cửa main chuyển từ tường S sang tường W (nhìn ra Sảnh lớn khi phòng xoay 90°); thêm ghế ngồi xem
+// (meta.seats) và khung 'screen' trên mặt màn LED. Hình phòng giữ nguyên.
 // Ghi chú: giữ sàn thảm sọc, sân khấu gỗ, màn LED chế độ 0, rèm đỏ hai cánh gà, khối U-M-T, bục phát biểu, giàn
 // truss + 6 chùm đèn, 2 khán đài bậc thang 6 hàng + bàn VIP. Tường dựng bằng kit.buildWalls (gốc không có), thêm
 // trần phẳng + đèn downlight (gốc không có trần). Khán đài và sân khấu là hộp vật cản: người chơi đi ở sàn,
