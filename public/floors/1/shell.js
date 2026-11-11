@@ -23,7 +23,6 @@ const COLUMNS = [[145, 672], [145, 978], [145, 1288], [230, 1565], [535, 1565], 
 const WALL_H = 3;
 const WALL_T = 0.3;
 const FRAME_LIFT = WALL_T / 2 + 0.02;
-const ELEVATOR = { w: 3.2, d: 2.4, h: 3 };
 const ELEVATOR_PX = [887.5, 2030];
 
 const frame = (id, [px, py], rot) => {
@@ -204,15 +203,8 @@ export function build(THREE, ctx) {
     group.add(plate);
   }
 
-  // Thang máy (hộp giữ chỗ – cabin thật ở Task 15)
-  const [ex, ez] = at(...ELEVATOR_PX);
-  box(ex, ez, ELEVATOR.w, ELEVATOR.d, ELEVATOR.h, toon(palette.gray));
-  colliders.push({ x: ex, z: ez, w: ELEVATOR.w, d: ELEVATOR.d });
-  const signMat = new THREE.MeshBasicMaterial({ map: signTexture(THREE, ctx, 'THANG MÁY', palette.red, '#ffffff') });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), signMat);
-  sign.rotation.y = Math.PI; // nhìn về phía Bắc
-  sign.position.set(ex, 2.4, ez - ELEVATOR.d / 2 - 0.02);
-  group.add(sign);
+  // Thang máy: chỉ khai báo trong meta.elevators; cabin (cửa đôi, bảng số tầng, vật cản) do tour dựng
+  // (lib/world/elevator.js) để mọi tầng dùng chung một kiểu cabin.
 
   return { group, colliders };
 }

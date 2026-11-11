@@ -18,36 +18,19 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { TOUR_DATA, getNode, getPhotos } from '@/data/tourData';
 import { browserStorage, clipRole, findCharacter, hasCharacter, isFbxUrl, readSavedCharacterId, removeRootDrift, saveCharacterId } from '@/lib/world/characters';
-import { tokenHex, MAP_BACKDROP } from '@/lib/tokens';
+import { tokenHex } from '@/lib/tokens';
 import { createRoomCtx } from '@/lib/rooms/ctx';
 import { loadPiece, instantiatePiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import { assembleFloor } from '@/lib/world/assembleFloor';
 import { fetchPublicData } from '@/lib/data/client';
 import { normalizeLayout, normalizeSite } from '@/lib/data/schema';
 import { getDraft, getSession } from '@/lib/admin/api';
-import { worldToPlan } from '@/lib/layout/editor';
 import { createExhibitManager } from '@/lib/world/exhibits';
+import { buildElevatorCabin, createElevatorMachine, inRect } from '@/lib/world/elevator';
 import ExhibitPanel from '@/components/world/ExhibitPanel';
-import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound } from 'lucide-react';
-
-/* ---------------- Toạ độ sơ đồ ---------------- */
-// mét chơi → px của sơ đồ (index.html); pxPerMeter = 40 / shellScale
-const makeToPlan = (pxPerMeter) => (wx, wz) => [wx * pxPerMeter + 850, wz * pxPerMeter + 810];
-// px của sơ đồ → % trên ảnh so-do.jpg; phòng nằm ngoài ảnh (dải phụ phía Nam) được ghim sát mép dưới
-const clampPct = (v) => Math.min(97, Math.max(1, v));
-const planToPct = (X, Y) => ({ x: clampPct((X * 1.206 - 2) / 19.32), y: clampPct((Y * 1.206 - 4) / 19.19) });
-// Tầng có sa bàn thật (biết kích thước ảnh): quy đổi theo plan; còn lại giữ công thức sơ đồ cũ.
-const makeWorldToPct = (floorLayout) => {
-  const plan = floorLayout.plan;
-  if (plan?.image && plan.imageW > 0 && plan.imageH > 0) {
-    return (x, z) => {
-      const [px, py] = worldToPlan([x, z], plan);
-      return { x: clampPct((px / plan.imageW) * 100), y: clampPct((py / plan.imageH) * 100) };
-    };
-  }
-  const toPlan = makeToPlan(plan?.pxPerMeter || 40 / floorLayout.shellScale);
-  return (x, z) => planToPct(...toPlan(x, z));
-};
+import ElevatorPanel, { playTing } from '@/components/world/ElevatorPanel';
+import FloorMap, { buildFloorMapData, clampedPct, makeMapProjection } from '@/components/world/FloorMap';
+import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound, Volume2, VolumeX } from 'lucide-react';
 
 // Màu chính của cảnh 3D – đọc từ design token (design/tokens.json) lúc khởi tạo, giá trị dưới là dự phòng
 const COLORS = { navy: '#1E376C', red: '#ED1B30', grass: '#9fd36b' };
@@ -60,6 +43,7 @@ const loadSceneColors = () => {
 };
 
 let hintShown = false; // bảng hướng dẫn điều khiển chỉ hiện ở lần vào đầu tiên
+let soundMuted = false; // nút tắt tiếng, giữ trong lượt xem này
 const CHARACTERS = TOUR_DATA.characters ?? [];
 let chosenCharacterId = null; // lựa chọn trong lượt xem này, phòng khi trình duyệt chặn localStorage
 const rememberedCharacterId = () => chosenCharacterId ?? readSavedCharacterId(browserStorage());
@@ -148,8 +132,9 @@ const getGlowTexture = () => {
 };
 
 /* ---------------- Môi trường quanh toà nhà ---------------- */
-function buildEnvironment(scene, toon, outline) {
-  const add = (m) => { m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; };
+// Bầu trời + sương mù gắn vào scene; đèn, cỏ, cây, mây gắn vào root của tầng (huỷ cùng tầng)
+function buildEnvironment(scene, root, toon, outline) {
+  const add = (m) => { m.castShadow = true; m.receiveShadow = true; root.add(m); return m; };
   const cx = outline.reduce((a, p) => a + p[0], 0) / outline.length;
   const cz = outline.reduce((a, p) => a + p[1], 0) / outline.length;
 
@@ -163,21 +148,21 @@ function buildEnvironment(scene, toon, outline) {
   scene.fog = new THREE.Fog('#d6f0fb', 70, 170);
 
   // Ánh sáng
-  scene.add(new THREE.HemisphereLight('#e8f6ff', '#9fd36b', 1.6));
+  root.add(new THREE.HemisphereLight('#e8f6ff', '#9fd36b', 1.6));
   const sun = new THREE.DirectionalLight('#fff4de', 2.4);
   sun.position.set(cx - 30, 55, cz - 25);
   sun.target.position.set(cx, 0, cz);
-  scene.add(sun.target);
+  root.add(sun.target);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 160 });
   sun.shadow.bias = -0.0005;
   sun.shadow.camera.updateProjectionMatrix();
-  scene.add(sun);
+  root.add(sun);
 
   // Cỏ bên ngoài
   const ground = new THREE.Mesh(new THREE.CircleGeometry(180, 48), toon(COLORS.grass));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -0.05, cz); ground.receiveShadow = true; scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -0.05, cz); ground.receiveShadow = true; root.add(ground);
 
   // Cây low-poly bên ngoài
   let s = 42; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
@@ -206,13 +191,13 @@ function buildEnvironment(scene, toon, outline) {
     const g = new THREE.Group();
     for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(2 + rnd() * 2, 1), toon('#ffffff')); m.position.set(k * 2.4 - 3.6, rnd() * 1.2, rnd() * 1.5); g.add(m); }
     const a = rnd() * Math.PI * 2, r = 60 + rnd() * 60; g.position.set(cx + Math.cos(a) * r, 28 + rnd() * 12, cz + Math.sin(a) * r);
-    scene.add(g); clouds.push(g);
+    root.add(g); clouds.push(g);
   }
   return { clouds };
 }
 
 /** Điểm tham quan: vòng sáng trên sàn + quả cầu trắng phát sáng + tên */
-function buildSpots(scene, placed) {
+function buildSpots(parent, placed) {
   return placed.map(({ node, x, z }) => {
     const g = new THREE.Group(); g.position.set(x, 0, z);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.98, 40), new THREE.MeshBasicMaterial({ color: '#53C8E9', transparent: true, opacity: 0.85, depthWrite: false }));
@@ -224,13 +209,13 @@ function buildSpots(scene, placed) {
     const label = makeLabel(node.name, { size: 0.9, border: COLORS.navy }); label.position.y = 3.0; g.add(label);
     const hit = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     hit.position.y = 1.6; hit.userData.target = `node:${node.id}`; g.add(hit);
-    scene.add(g);
+    parent.add(g);
     return { target: `node:${node.id}`, node, x, z, group: g, ring, glow, halo, hit, label };
   });
 }
 
 /** Điểm thông tin trong phòng: quả cầu sáng nhỏ; tên chỉ tạo và hiện khi người chơi ở gần */
-function buildInfoPoints(scene, points) {
+function buildInfoPoints(parent, points) {
   return points.map((p, i) => {
     const { x, y, z, standX, standZ } = p.world;
     const g = new THREE.Group(); g.position.set(x, 0, z);
@@ -240,7 +225,7 @@ function buildInfoPoints(scene, points) {
     halo.position.y = y; g.add(halo);
     const hit = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     hit.position.y = y; hit.userData.target = `point:${i}`; g.add(hit);
-    scene.add(g);
+    parent.add(g);
     return { target: `point:${i}`, x, y, z, standX, standZ, group: g, glow, halo, hit, title: p.point.title, label: null };
   });
 }
@@ -321,7 +306,7 @@ async function loadPreviewFloor(roomId) {
   const shell = buildPreviewShell(ctx, room.meta.size);
   const floorLayout = { shellScale: 1, rooms: [{ id: roomId, x: 0, z: 0, rot: 0 }], connections: [] };
   const assembly = assembleFloor(THREE, ctx, { floorId: 'preview', shell, rooms: { [roomId]: room }, floorLayout });
-  return { ctx, assembly, floorLayout, exhibits: { frames: {} }, images: { items: {} }, roomMeta: room.meta };
+  return { floorId: 'preview', floor: null, site: null, ctx, assembly, floorLayout, exhibits: { frames: {} }, images: { items: {} }, roomMeta: room.meta, roomRects: [] };
 }
 
 /** Dữ liệu công khai; ở chế độ nháp và đã đăng nhập thì thay site + bố cục bằng bản nháp */
@@ -339,18 +324,25 @@ async function loadTourData(draft) {
   }
 }
 
+const shellRetries = new Map(); // mã khung tầng → số lần tải lỗi
+
 /** Nạp dữ liệu, khung tầng và các phòng rồi ghép thành một tầng */
 async function loadFloor(floorId, draft) {
   const { site, layout, exhibits, images, isDraft } = await loadTourData(draft);
-  // Mã tầng lạ (ví dụ ?floor= sai) thì về tầng xuất phát.
-  const fid = floorId != null && layout.floors[String(floorId)] ? String(floorId) : String(site.startFloor);
-  const floorLayout = layout.floors[fid];
+  // Mã tầng lạ (ví dụ ?floor= sai, kể cả tên thuộc tính kế thừa như "constructor") thì về tầng xuất phát.
+  const fid = floorId != null && Object.hasOwn(layout.floors, String(floorId)) ? String(floorId) : String(site.startFloor);
+  const floorLayout = Object.hasOwn(layout.floors, fid) ? layout.floors[fid] : null;
   if (!floorLayout) throw new Error(`Không có bố cục cho tầng ${fid}`);
   const floor = site.floors.find((f) => f.id === fid);
   const ctx = { ...createRoomCtx(THREE), shellScale: floorLayout.shellScale };
   const shellId = floor?.shell ?? fid;
-  const shellPiece = await loadPiece(shellUrl(shellId), { isShell: true });
-  if (!shellPiece.ok) throw new Error(shellPiece.errors.join('; '));
+  // Trình duyệt nhớ cả lần import() thất bại: lần thử lại thêm ?retry=n để tải lại thật
+  const retry = shellRetries.get(shellId) ?? 0;
+  const shellPiece = await loadPiece(shellUrl(shellId) + (retry ? `?retry=${retry}` : ''), { isShell: true });
+  if (!shellPiece.ok) {
+    shellRetries.set(shellId, retry + 1);
+    throw new Error(shellPiece.errors.join('; '));
+  }
   const rooms = {};
   await Promise.all(floorLayout.rooms.map(async (pl) => {
     const piece = await loadPiece(roomUrl(pl.id), { expectedId: pl.id });
@@ -361,7 +353,12 @@ async function loadFloor(floorId, draft) {
   if (shell.isPlaceholder) throw new Error(shell.errors.join('; '));
   const assembly = assembleFloor(THREE, ctx, { floorId: fid, shell, rooms, floorLayout });
   if (assembly.issues.length) console.warn(`Tầng ${fid}: bố cục có vấn đề`, assembly.issues);
-  return { ctx, assembly, floorLayout, exhibits, images, isDraft: !!isDraft };
+  // khung phòng trên bản đồ (kích thước thật lấy từ meta của phòng)
+  const roomRects = floorLayout.rooms
+    .map((pl) => ({ pl, m: rooms[pl.id]?.meta }))
+    .filter(({ m }) => m?.size)
+    .map(({ pl, m }) => ({ id: pl.id, name: m.name ?? pl.id, x: pl.x, z: pl.z, rot: pl.rot || 0, w: m.size.w, d: m.size.d }));
+  return { floorId: fid, floor: floor ?? null, site, ctx, assembly, floorLayout, exhibits, images, roomRects, isDraft: !!isDraft };
 }
 
 /* ======================================================================= */
@@ -399,6 +396,15 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   const [characterLoading, setCharacterLoading] = useState(false);
   const [characterFailed, setCharacterFailed] = useState(null); // tên nhân vật vừa tải lỗi
   const playerDotRef = useRef(null);
+  const [floors, setFloors] = useState([]); // site.floors
+  const floorsRef = useRef([]);
+  const [currentFloor, setCurrentFloor] = useState(null); // mã tầng đang đứng
+  const [floorMap, setFloorMap] = useState(null); // dữ liệu vẽ MAP VIEW của tầng đang đứng
+  const [inCabin, setInCabin] = useState(false); // đang đứng trong cabin thang máy
+  const [travel, setTravel] = useState(null); // tầng thang máy đang đi tới
+  const [floorError, setFloorError] = useState(null);
+  const [muted, setMuted] = useState(() => soundMuted);
+  const mutedRef = useRef(muted);
   const panelOpen = !!selected || !!selectedPoint || !!selectedExhibit || showCharacters;
 
   const openSpot = useCallback((nodeId) => {
@@ -434,6 +440,12 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
     return () => clearTimeout(t);
   }, [showCharacters]);
   useEffect(() => { if (ready && characterId) apiRef.current.setCharacter?.(characterId); }, [ready, characterId]);
+  useEffect(() => { mutedRef.current = muted; soundMuted = muted; }, [muted]);
+  useEffect(() => {
+    if (!floorError) return undefined;
+    const t = setTimeout(() => setFloorError(null), 6000);
+    return () => clearTimeout(t);
+  }, [floorError]);
 
   /* ---------- Khởi tạo three.js ---------- */
   useEffect(() => {
@@ -446,8 +458,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
     setReady(false);
     setLoadError(null);
 
-    const start = ({ ctx, assembly, floorLayout, exhibits, images, roomMeta, isDraft: draftData }) => {
-      setIsDraft(!!draftData);
+    const start = (first) => {
+      setIsDraft(!!first.isDraft);
+      const draftData = !!first.isDraft;
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 400);
       const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -458,34 +471,74 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.localClippingEnabled = true;
       container.appendChild(renderer.domElement);
+      const camTarget = new THREE.Vector3();
 
-      // Bộ vật liệu riêng cho người chơi và cảnh ngoài trời: ctx.toon dùng chung vật liệu theo màu với phòng,
-      // nếu dùng chung thì mặt cắt trần sẽ cắt luôn cả mây và cây.
+      // Bộ vật liệu riêng cho người chơi: ctx.toon dùng chung vật liệu theo màu với phòng,
+      // nếu dùng chung thì mặt cắt trần sẽ cắt luôn nhân vật, và huỷ tầng cũ sẽ huỷ luôn vật liệu của nhân vật.
       const { toon } = createRoomCtx(THREE);
-      const { walkable, segments, anchors, roomSpawns, updaters } = assembly;
-      scene.add(assembly.group);
-      assembly.group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
       const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), CUT_HEIGHT);
-      assembly.group.traverse((o) => {
-        if (o.isSprite || !o.material) return; // biển chữ luôn hiện đủ
-        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.clippingPlanes = [cutPlane]; });
-      });
-
-      const worldToPct = makeWorldToPct(floorLayout);
-      const placedNodes = TOUR_DATA.nodes
-        .filter((n) => n.roomId && roomSpawns[n.roomId])
-        .map((node) => ({ node, x: roomSpawns[node.roomId].x, z: roomSpawns[node.roomId].z }));
-      const env = buildEnvironment(scene, toon, walkable);
-      const spots = buildSpots(scene, placedNodes);
-      const infoPoints = buildInfoPoints(scene, assembly.points);
-      const hitTargets = [...spots.map((s) => s.hit), ...infoPoints.map((p) => p.hit)];
-      pointsRef.current = assembly.points;
-      setFloorSpots(placedNodes.map((p) => ({ ...p, pct: worldToPct(p.x, p.z) })));
-      const exhibitMgr = createExhibitManager(THREE, { frames: assembly.frames, exhibits, images });
-      exhibitRef.current = exhibitMgr;
       const player = buildPlayer(toon);
       scene.add(player.group);
 
+      /* --- Tầng đang đứng: mọi thứ gắn với một tầng nằm trong `fv`, huỷ được khi đổi tầng --- */
+      const mountFloor = (result, machine = null) => {
+        const { ctx, assembly, floorLayout, exhibits, images } = result;
+        const label = result.floor?.label ?? result.floorId;
+        const cabins = preview ? [] : assembly.elevators.map((e) => buildElevatorCabin(THREE, ctx, { ...e, label }));
+        cabins.forEach((c) => assembly.group.add(c.group));
+        scene.add(assembly.group);
+        assembly.group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
+        assembly.group.traverse((o) => {
+          if (o.isSprite || !o.material) return; // biển chữ luôn hiện đủ
+          (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.clippingPlanes = [cutPlane]; });
+        });
+
+        // Cảnh ngoài trời, điểm tham quan, điểm thông tin: gom vào một nhóm riêng của tầng (vật liệu riêng)
+        const root = new THREE.Group();
+        root.name = 'floor-extras';
+        scene.add(root);
+        const env = buildEnvironment(scene, root, createRoomCtx(THREE).toon, assembly.walkable);
+        const proj = makeMapProjection(floorLayout.plan, assembly.walkable);
+        const toPct = clampedPct(proj);
+        const placedNodes = TOUR_DATA.nodes
+          .filter((n) => n.roomId && assembly.roomSpawns[n.roomId])
+          .map((node) => ({ node, x: assembly.roomSpawns[node.roomId].x, z: assembly.roomSpawns[node.roomId].z }));
+        const spots = buildSpots(root, placedNodes);
+        const infoPoints = buildInfoPoints(root, assembly.points);
+        const exhibitMgr = createExhibitManager(THREE, { frames: assembly.frames, exhibits, images });
+        const machines = cabins.map((_, i) => (i === 0 && machine) || createElevatorMachine());
+
+        pointsRef.current = assembly.points;
+        exhibitRef.current = exhibitMgr;
+        setFloorSpots(placedNodes.map((p) => ({ ...p, pct: toPct(p.x, p.z) })));
+        setFloorMap(buildFloorMapData(proj, { walkable: assembly.walkable, rooms: result.roomRects ?? [], frames: assembly.frames, elevators: assembly.elevators }));
+        setCurrentFloor(result.floorId);
+        if (result.site) { floorsRef.current = result.site.floors; setFloors(result.site.floors); }
+        return {
+          floorId: result.floorId, floorLayout, assembly, root, env, spots, infoPoints, exhibitMgr, toPct,
+          cabins, machines, virtual: cabins.length ? null : machine, // virtual: tầng không có cabin vẫn đi "thang máy" được
+          walkable: assembly.walkable, anchors: assembly.anchors, roomSpawns: assembly.roomSpawns,
+          segments: [...assembly.segments, ...cabins.flatMap((c) => c.colliders)],
+          hitTargets: [...spots.map((s) => s.hit), ...infoPoints.map((p) => p.hit)],
+          updaters: [...assembly.updaters],
+        };
+      };
+      const disposeTree = (root) => {
+        disposeModel(root);
+        root.traverse((o) => { if (o.isLight) o.dispose?.(); });
+      };
+      // Gỡ tầng khỏi cảnh và giải phóng bộ nhớ đồ hoạ (hình khối, vật liệu, ảnh, bóng đổ của đèn, bầu trời)
+      const unmountFloor = (v) => {
+        scene.remove(v.assembly.group);
+        scene.remove(v.root);
+        v.exhibitMgr.dispose();
+        disposeTree(v.assembly.group);
+        disposeTree(v.root);
+        scene.background?.dispose?.();
+        scene.background = null;
+        glowTex = null; // ảnh phát sáng dùng chung đã bị huỷ cùng tầng
+      };
+      let fv = mountFloor(first);
       /* --- Nhân vật khách đã chọn (file GLB/FBX) – chưa tải được thì giữ nhân vật vẽ bằng code --- */
       let disposed = false;
       let characterToken = 0; // chỉ lần chọn mới nhất được đưa lên cảnh
@@ -553,57 +606,125 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         });
       };
 
-      // Vị trí xuất phát (hoặc chỗ đứng trước khi mở ảnh 360°)
-      const saved = playerStateRef?.current;
-      const spawn = (preview ? roomSpawns[previewRoomId] : null) ?? anchors.entrance ?? { x: 0, z: 0 };
-      const view = preview && roomMeta?.spawn
-        ? { rot: FACING_ROT[roomMeta.spawn.facing] ?? Math.PI, camYaw: (FACING_ROT[roomMeta.spawn.facing] ?? Math.PI) + Math.PI }
+      // Vị trí xuất phát. Chỗ đứng trước khi mở ảnh 360° chỉ dùng lại nếu đúng tầng đó.
+      const saved = playerStateRef?.current?.floorId === fv.floorId ? playerStateRef.current : null;
+      const spawn = (preview ? fv.roomSpawns[previewRoomId] : null) ?? fv.anchors.entrance ?? { x: 0, z: 0 };
+      const view = preview && first.roomMeta?.spawn
+        ? { rot: FACING_ROT[first.roomMeta.spawn.facing] ?? Math.PI, camYaw: (FACING_ROT[first.roomMeta.spawn.facing] ?? Math.PI) + Math.PI }
         : SPAWN_VIEW;
       const state = {
         x: saved?.x ?? spawn.x, z: saved?.z ?? spawn.z, rot: saved?.rot ?? view.rot,
         camYaw: saved?.camYaw ?? view.camYaw, camPitch: 0.5, camDist: 9,
         target: null, stuck: 0, walk: 0,
       };
+      // Đặt người chơi tức thì (camera nhảy theo, không lướt qua nửa tầng)
+      const placeAt = (x, z, rot) => {
+        Object.assign(state, { x, z, rot, camYaw: rot + Math.PI, target: null });
+        camera.position.set(x + Math.sin(state.camYaw) * 9, 6, z + Math.cos(state.camYaw) * 9);
+        camTarget.set(x, 1.4, z);
+      };
 
       const R = 0.42; // bán kính nhân vật
+      const pushOut = (segs) => {
+        for (const [ax, az, bx, bz] of segs) {
+          const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+          let t = ((state.x - ax) * dx + (state.z - az) * dz) / L2; t = Math.max(0, Math.min(1, t));
+          const px = ax + dx * t, pz = az + dz * t; const ex = state.x - px, ez = state.z - pz; const d = Math.hypot(ex, ez);
+          if (d < R + 0.18 && d > 1e-6) { const push = R + 0.18 - d; state.x += (ex / d) * push; state.z += (ez / d) * push; }
+        }
+      };
       const collide = () => {
         for (let it = 0; it < 3; it++) {
-          for (const [ax, az, bx, bz] of segments) {
-            const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
-            let t = ((state.x - ax) * dx + (state.z - az) * dz) / L2; t = Math.max(0, Math.min(1, t));
-            const px = ax + dx * t, pz = az + dz * t; const ex = state.x - px, ez = state.z - pz; const d = Math.hypot(ex, ez);
-            if (d < R + 0.18 && d > 1e-6) { const push = R + 0.18 - d; state.x += (ex / d) * push; state.z += (ez / d) * push; }
-          }
+          pushOut(fv.segments);
+          fv.cabins.forEach((c, i) => { if (fv.machines[i].doorT < 0.9) pushOut([c.doorSegment]); }); // cửa chưa mở hẳn thì chắn
         }
       };
 
       apiRef.current.teleport = (nodeId) => {
-        const s = spots.find((p) => p.node.id === nodeId);
+        const s = fv.spots.find((p) => p.node.id === nodeId);
         if (!s) return;
         // đứng lùi ra khỏi điểm một chút về phía giữa tầng, nhìn vào điểm
-        const hall = anchors.hall ?? { x: 0, z: 0 };
+        const hall = fv.anchors.hall ?? { x: 0, z: 0 };
         const dx = hall.x - s.x, dz = hall.z - s.z, d = Math.hypot(dx, dz) || 1;
         state.x = s.x + (dx / d) * 1.8; state.z = s.z + (dz / d) * 1.8; collide();
         state.rot = Math.atan2(s.x - state.x, s.z - state.z);
         state.camYaw = state.rot + Math.PI; state.target = null;
       };
+
+      /* --- Thang máy: chọn tầng → cửa đóng, tầng mới nạp song song, xong thì đổi tầng và mở cửa --- */
+      let trip = null; // { id, machine, result, token } – chuyến đang đi
+      let tripToken = 0;
+      const cabinIndexAt = () => fv.cabins.findIndex((c) => inRect(state.x, state.z, c.insideRect));
+      apiRef.current.goFloor = (id) => {
+        const fid = String(id);
+        if (preview || trip || fid === fv.floorId) return false;
+        const f = floorsRef.current.find((x) => x.id === fid);
+        if (!f || f.status !== 'open') return false; // tầng 'soon' không đi được
+        let machine;
+        if (fv.cabins.length) {
+          let i = cabinIndexAt();
+          if (i < 0) { i = 0; placeAt(fv.cabins[0].stand.x, fv.cabins[0].stand.z, fv.cabins[0].stand.rot); } // chọn từ bản đồ / menu
+          machine = fv.machines[i];
+        } else {
+          machine = fv.virtual ?? (fv.virtual = createElevatorMachine());
+        }
+        machine.update(0, { inside: true, near: true });
+        if (!machine.select(fid)) return false;
+        const token = ++tripToken;
+        trip = { id: fid, machine, result: null, token };
+        setTravel(f);
+        setFloorError(null);
+        loadFloor(fid, draft)
+          .then((res) => {
+            if (disposed || trip?.token !== token) return;
+            if (res.floorId !== fid) throw new Error(`Không có bố cục cho tầng ${fid}`);
+            trip.result = res;
+            machine.arrived();
+          })
+          .catch((err) => {
+            console.error(`Không tải được tầng ${fid}:`, err);
+            if (!disposed && trip?.token === token) machine.failed(); // cửa mở lại ở tầng cũ
+          });
+        return true;
+      };
+      const onElevatorEvent = (ev, machine) => {
+        if (ev === 'loadFailed') { setFloorError('Không tải được tầng, thử lại'); return; }
+        if (ev !== 'arrive' || trip?.machine !== machine || !trip.result) return;
+        const next = trip.result;
+        trip.result = null;
+        unmountFloor(fv);
+        fv = mountFloor(next, machine);
+        const c = fv.cabins[0];
+        if (c) placeAt(c.stand.x, c.stand.z, c.stand.rot); // đứng trong cabin, quay mặt ra cửa
+        else { const s = fv.anchors.entrance ?? { x: 0, z: 0 }; placeAt(s.x, s.z, SPAWN_VIEW.rot); }
+        if (!mutedRef.current) playTing();
+      };
+
       // Chỉ phục vụ kiểm tra tự động (scripts/smoke.mjs), chỉ có khi mở với ?debug=1
       if (new URLSearchParams(window.location.search).has('debug')) {
         window.__umtDebug = {
-          room: (id) => floorLayout.rooms.find((r) => r.id === id) ?? null,
-          draft: !!draftData,
+          room: (id) => fv.floorLayout.rooms.find((r) => r.id === id) ?? null,
+          draft: draftData,
           standBeforeFrame: (key, frameId) => {
-            const rec = assembly.frames.find((f) => f.key === key && f.frameId === frameId);
+            const rec = fv.assembly.frames.find((f) => f.key === key && f.frameId === frameId);
             if (!rec) return false;
             const n = new THREE.Vector3(0, 0, 1).applyQuaternion(rec.mesh.getWorldQuaternion(new THREE.Quaternion()));
             state.x = rec.world.x + n.x * 1.6; state.z = rec.world.z + n.z * 1.6;
             state.rot = Math.atan2(-n.x, -n.z); state.camYaw = state.rot + Math.PI; state.target = null;
             return true;
           },
+          // đứng trước cửa thang máy (anchors.elevator), nhìn vào cabin
+          standAtElevator: () => {
+            const c = fv.cabins[0];
+            if (!c) return false;
+            const a = fv.anchors.elevator ?? { x: c.frontRect.x, z: c.frontRect.z };
+            placeAt(a.x, a.z, Math.atan2(c.group.position.x - a.x, c.group.position.z - a.z));
+            return true;
+          },
+          player: () => ({ x: state.x, z: state.z, floorId: fv.floorId, inCabin: cabinIndexAt() >= 0, elevator: fv.machines[0]?.state ?? null }),
         };
       }
-      apiRef.current.getState = () => ({ x: state.x, z: state.z, rot: state.rot, camYaw: state.camYaw });
-
+      apiRef.current.getState = () => ({ floorId: fv.floorId, x: state.x, z: state.z, rot: state.rot, camYaw: state.camYaw });
       /* --- Bàn phím --- */
       const keys = {};
       const onKeyDown = (e) => {
@@ -632,15 +753,15 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       };
       // khung ảnh có trưng bày bị tia chuột trúng (chỉ khi không bị quả cầu điểm che)
       const pickFrame = () => {
-        const h = raycaster.intersectObjects(exhibitMgr.meshes, false)[0];
-        const rec = h && exhibitMgr.pick(h.object);
+        const h = raycaster.intersectObjects(fv.exhibitMgr.meshes, false)[0];
+        const rec = h && fv.exhibitMgr.pick(h.object);
         return rec ? `frame:${rec.key}:${rec.frameId}` : null;
       };
       const onPointerDown = (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId }; el.setPointerCapture(e.pointerId); };
       const onPointerMove = (e) => {
         if (!drag) {
           // đổi con trỏ khi rê lên điểm tham quan
-          setRay(e); el.style.cursor = raycaster.intersectObjects(hitTargets).length || pickFrame() ? 'pointer' : 'grab';
+          setRay(e); el.style.cursor = raycaster.intersectObjects(fv.hitTargets).length || pickFrame() ? 'pointer' : 'grab';
           return;
         }
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
@@ -650,11 +771,11 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       const onPointerUp = (e) => {
         if (drag && drag.moved < 6 && !pausedRef.current) {
           setRay(e);
-          const hit = raycaster.intersectObjects(hitTargets)[0];
+          const hit = raycaster.intersectObjects(fv.hitTargets)[0];
           const frameTarget = pickFrame();
           if (hit) apiRef.current.open?.(hit.object.userData.target);
           else if (frameTarget) apiRef.current.open?.(frameTarget);
-          else if (raycaster.ray.intersectPlane(groundPlane, groundHit) && pointInPoly(groundHit.x, groundHit.z, walkable)) {
+          else if (raycaster.ray.intersectPlane(groundPlane, groundHit) && pointInPoly(groundHit.x, groundHit.z, fv.walkable)) {
             state.target = [groundHit.x, groundHit.z]; state.stuck = 0;
           }
         }
@@ -668,16 +789,16 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
       /* --- Vòng lặp --- */
       const clock = new THREE.Clock();
-      const camTarget = new THREE.Vector3();
       let reqId;
-      const liveUpdaters = [...updaters];
+      let inCabinNow = false;
       const tick = () => {
         reqId = requestAnimationFrame(tick);
         const dt = Math.min(clock.getDelta(), 0.05); const t = clock.elapsedTime;
 
         // Di chuyển
         let mx = 0, mz = 0, speed = 0;
-        if (!pausedRef.current) {
+        if (trip) state.target = null; // cửa đang đóng / đang đi: đứng yên trong cabin
+        if (!pausedRef.current && !trip) {
           const ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joyRef.current.x;
           const iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joyRef.current.y;
           const fx = -Math.sin(state.camYaw), fz = -Math.cos(state.camYaw); // hướng camera nhìn tới
@@ -701,6 +822,20 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         } else {
           state.walk *= 0.85;
         }
+
+        // Thang máy: đứng trước cửa thì mở, vào trong thì hiện bảng chọn tầng
+        const cabinIdx = cabinIndexAt();
+        fv.cabins.forEach((c, i) => {
+          fv.machines[i].update(dt, { inside: i === cabinIdx, near: inRect(state.x, state.z, c.frontRect) });
+          c.setDoors(fv.machines[i].doorT);
+        });
+        fv.virtual?.update(dt, { inside: true, near: true });
+        for (const m of [...fv.machines, fv.virtual]) {
+          if (m) for (const ev of m.events.splice(0)) onElevatorEvent(ev, m);
+        }
+        if (trip && trip.machine.target == null) { trip = null; setTravel(null); } // tới nơi hoặc tải lỗi
+        const nowIn = cabinIndexAt() >= 0;
+        if (nowIn !== inCabinNow) { inCabinNow = nowIn; setInCabin(nowIn); }
 
         // Hoạt cảnh đi bộ
         const swing = speed > 0 ? Math.sin(state.walk) * 0.7 : 0;
@@ -735,7 +870,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         let k = 1;
         for (; k > 0.25; k -= 0.05) {
           const cx = state.x + Math.sin(camYaw) * flat * k, cz = state.z + Math.cos(camYaw) * flat * k;
-          if (pointInPoly(cx, cz, walkable)) break;
+          if (pointInPoly(cx, cz, fv.walkable)) break;
         }
         const want = new THREE.Vector3(state.x + Math.sin(camYaw) * flat * k, 1.4 + h, state.z + Math.cos(camYaw) * flat * k);
         camera.position.lerp(want, Math.min(1, dt * 8));
@@ -745,7 +880,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
         // Điểm tham quan và điểm thông tin: nhấp nháy + tìm điểm gần nhất
         let near = null, nearD = Infinity;
-        spots.forEach((s, i) => {
+        fv.spots.forEach((s, i) => {
           const p = (Math.sin(t * 2.4 + i) + 1) / 2;
           s.ring.scale.setScalar(1 + p * 0.35); s.ring.material.opacity = 0.9 - p * 0.5;
           s.halo.scale.setScalar(1.6 + p * 1.4); s.halo.material.opacity = 0.45 - p * 0.35;
@@ -753,7 +888,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           s.label.visible = fitLabel(s.label, camera, container.clientWidth, container.clientHeight);
           const d = Math.hypot(s.x - state.x, s.z - state.z); if (d < 4.2 && d < nearD) { nearD = d; near = s.target; }
         });
-        infoPoints.forEach((s, i) => {
+        fv.infoPoints.forEach((s, i) => {
           const p = (Math.sin(t * 2.2 + i) + 1) / 2;
           s.halo.scale.setScalar(0.9 + p * 0.7); s.halo.material.opacity = 0.4 - p * 0.3;
           const standD = Math.hypot(s.standX - state.x, s.standZ - state.z);
@@ -765,20 +900,21 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           }
           if (s.label) s.label.visible = showLabel && fitLabel(s.label, camera, container.clientWidth, container.clientHeight);
         });
-        const nf = exhibitMgr.nearest(state.x, state.z);
+        const nf = fv.exhibitMgr.nearest(state.x, state.z);
         if (nf && nf.distance < nearD) { nearD = nf.distance; near = `frame:${nf.rec.key}:${nf.rec.frameId}`; }
-        exhibitMgr.update(state.x, state.z);
+        fv.exhibitMgr.update(state.x, state.z);
         if (near !== nearbyRef.current) { nearbyRef.current = near; setNearby(near); }
 
-        env.clouds.forEach((c, i) => { c.position.x += dt * (0.4 + (i % 3) * 0.15); if (c.position.x > 130) c.position.x = -110; });
+        fv.env.clouds.forEach((c, i) => { c.position.x += dt * (0.4 + (i % 3) * 0.15); if (c.position.x > 130) c.position.x = -110; });
 
+        const liveUpdaters = fv.updaters;
         for (let i = liveUpdaters.length - 1; i >= 0; i--) {
           try { liveUpdaters[i](dt, t); } catch (err) { console.warn('Phòng bị lỗi hoạt cảnh:', err); liveUpdaters.splice(i, 1); }
         }
 
         // chấm vị trí người chơi trên sơ đồ
         if (playerDotRef.current) {
-          const pct = worldToPct(state.x, state.z);
+          const pct = fv.toPct(state.x, state.z);
           playerDotRef.current.style.left = `${pct.x}%`; playerDotRef.current.style.top = `${pct.y}%`;
           playerDotRef.current.style.transform = `translate(-50%, -50%) rotate(${180 - (state.rot * 180) / Math.PI}deg)`;
         }
@@ -803,7 +939,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         el.removeEventListener('pointerdown', onPointerDown); el.removeEventListener('pointermove', onPointerMove); el.removeEventListener('pointerup', onPointerUp); el.removeEventListener('wheel', onWheel);
         scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((mm) => { mm.map?.dispose?.(); mm.gradientMap?.dispose?.(); mm.dispose?.(); }); });
         scene.background?.dispose?.();
-        exhibitMgr.dispose();
+        fv.exhibitMgr.dispose();
+        trip = null;
+        delete apiRef.current.goFloor;
         delete window.__umtDebug;
         exhibitRef.current = null;
         glowTex = null;
@@ -847,6 +985,11 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   };
 
   const goTo = (nodeId) => { apiRef.current.teleport?.(nodeId); setShowMap(false); setShowMenu(false); openSpot(nodeId); };
+  // Đổi tầng từ bảng nút, bản đồ hay menu: luôn chạy hiệu ứng thang máy
+  const goFloor = (id) => {
+    setShowMap(false); setShowMenu(false); setSelected(null); setSelectedPoint(null); setSelectedExhibit(null);
+    apiRef.current.goFloor?.(id);
+  };
   const open360 = (nodeId) => { if (playerStateRef) playerStateRef.current = apiRef.current.getState?.(); onOpen360?.(nodeId); };
 
   /* ---------- Cần điều khiển ảo (điện thoại) ---------- */
@@ -870,7 +1013,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   const pointNode = selectedPoint ? TOUR_DATA.nodes.find((n) => n.roomId === selectedPoint.key) : null;
 
   return (
-    <div className={`relative ${preview ? 'w-full h-full' : 'w-screen h-screen'} overflow-hidden bg-sky select-none font-sans`}>
+    <div data-floor-id={currentFloor ?? ''} className={`relative ${preview ? 'w-full h-full' : 'w-screen h-screen'} overflow-hidden bg-sky select-none font-sans`}>
       <div ref={mountRef} className="absolute inset-0" />
 
       {/* Đang tải tầng */}
@@ -893,6 +1036,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
       {/* Nút tròn góc phải */}
       <div className="absolute top-4 right-4 md:top-6 md:right-6 z-20 flex gap-3">
+        {!preview && <button onClick={() => setMuted((v) => !v)} aria-pressed={muted} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label={muted ? 'Bật tiếng' : 'Tắt tiếng'} title={muted ? 'Bật tiếng' : 'Tắt tiếng'}>
+          {muted ? <VolumeX className="w-6 h-6 text-fg" /> : <Volume2 className="w-6 h-6 text-fg" />}
+        </button>}
         {!preview && CHARACTERS.length > 1 && <button onClick={() => { setShowMenu(false); if (showCharacters) finishCharacters(); else setShowCharacters(true); }} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label="Chọn nhân vật" title="Chọn nhân vật">
           <UserRound className="w-6 h-6 text-fg" />
         </button>}
@@ -904,6 +1050,23 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       {/* Menu danh sách điểm */}
       {showMenu && !preview && (
         <div className="absolute top-20 md:top-24 right-4 md:right-6 z-30 w-72 max-h-[70vh] overflow-y-auto bg-surface rounded-card shadow-2xl p-3">
+          {floors.length > 1 && (
+            <div className="pb-3 mb-2 border-b border-line">
+              <p className="px-2 pb-2 text-xs font-bold uppercase tracking-wider text-fg-muted">Chọn tầng</p>
+              <div className="flex flex-wrap gap-2 px-2">
+                {floors.map((f) => {
+                  const active = f.id === currentFloor;
+                  const soon = f.status !== 'open';
+                  return (
+                    <button key={f.id} data-menu-floor={f.id} onClick={() => goFloor(f.id)} disabled={soon || active || !!travel} aria-current={active ? 'true' : undefined} title={f.name}
+                      className={`px-3 py-2 rounded-control text-xs font-bold text-left ${active ? 'bg-primary text-white' : soon ? 'bg-surface-muted text-fg-subtle opacity-60 cursor-not-allowed' : 'bg-surface-muted text-fg hover:bg-surface-hover'}`}>
+                      {f.name}{soon && ' · Sắp mở'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <p className="px-2 pb-2 text-xs font-bold uppercase tracking-wider text-fg-muted">Điểm tham quan</p>
           {floorSpots.map(({ node: n }) => (
             <button key={n.id} onClick={() => goTo(n.id)} className="w-full flex items-center gap-3 p-2 rounded-panel hover:bg-surface-muted text-left">
@@ -1010,7 +1173,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       {/* Nút MAP VIEW giữa đáy */}
       {!preview && !panelOpen && (
         <button onClick={() => setShowMap(true)} className="group absolute bottom-0 left-1/2 -translate-x-1/2 z-20 w-56 h-28 rounded-t-full bg-surface shadow-2xl flex flex-col items-center justify-end pb-2 hover:-translate-y-1 transition-transform">
-          <img src={TOUR_DATA.floorplan.image} alt="" className="w-24 h-16 object-contain mb-1 group-hover:scale-110 transition-transform" />
+          {floorMap?.image && <img src={floorMap.image} alt="" className="w-24 h-16 object-contain mb-1 group-hover:scale-110 transition-transform" />}
           <span className="text-xs font-extrabold tracking-wider text-fg flex items-center gap-1"><MapIcon className="w-3.5 h-3.5" /> MAP VIEW</span>
         </button>
       )}
@@ -1022,42 +1185,22 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         </div>
       )}
 
-      {/* BẢN ĐỒ */}
-      {showMap && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center p-4 md:p-10" style={{ background: MAP_BACKDROP }} onClick={() => setShowMap(false)}>
-          {[['8%', '12%', 1], ['70%', '6%', 0.8], ['78%', '72%', 1.2], ['4%', '70%', 0.9]].map(([l, t, s], i) => (
-            <div key={i} className="absolute pointer-events-none" style={{ left: l, top: t, transform: `scale(${s})` }}>
-              <div className="relative w-56 h-24"><span className="absolute left-6 top-8 w-24 h-16 bg-surface rounded-full" /><span className="absolute left-16 top-0 w-28 h-24 bg-surface rounded-full" /><span className="absolute left-36 top-8 w-20 h-16 bg-surface rounded-full" /></div>
-            </div>
-          ))}
-          <button onClick={() => setShowMap(false)} className="absolute top-5 right-5 w-12 h-12 rounded-full bg-surface shadow-lg flex items-center justify-center z-10" aria-label="Đóng bản đồ"><X className="w-5 h-5" /></button>
-          <div className="relative w-full bg-surface rounded-card shadow-2xl p-3 md:p-5" style={{ maxWidth: `min(92vw, calc(86vh * ${TOUR_DATA.floorplan.aspect}))` }} onClick={(e) => e.stopPropagation()}>
-            <div className="relative w-full" style={{ aspectRatio: TOUR_DATA.floorplan.aspect }}>
-              <img src={TOUR_DATA.floorplan.image} alt="Sơ đồ tầng trệt" className="absolute inset-0 w-full h-full object-contain pointer-events-none" draggable={false} />
-              {floorSpots.map(({ node: n, pct }) => {
-                const labelPos = {
-                  top: 'left-1/2 -translate-x-1/2 bottom-3',
-                  bottom: 'left-1/2 -translate-x-1/2 top-3',
-                  left: 'right-3 top-1/2 -translate-y-1/2',
-                  right: 'left-3 top-1/2 -translate-y-1/2',
-                }[n.label3D ?? 'top'];
-                return (
-                  <button key={n.id} onClick={() => goTo(n.id)} style={{ left: `${pct.x}%`, top: `${pct.y}%` }} className="group absolute w-0 h-0">
-                    <span className="absolute -left-2 -top-2 w-4 h-4 rounded-full bg-surface border-[3px] border-brand shadow group-hover:border-primary group-hover:scale-125 transition-transform" />
-                    <span className={`absolute ${labelPos} whitespace-nowrap px-2 py-0.5 rounded-full bg-surface text-fg text-[10px] md:text-xs font-extrabold uppercase shadow-md ring-1 ring-brand/20 group-hover:bg-primary group-hover:text-white transition-colors`}>
-                      {n.name}
-                    </span>
-                  </button>
-                );
-              })}
-              <div ref={playerDotRef} className="absolute w-0 h-0 pointer-events-none" style={{ left: 0, top: 0 }}>
-                <div className="absolute -left-2.5 -top-2.5 w-5 h-5 rounded-full bg-primary border-2 border-white shadow-lg" />
-                <div className="absolute -left-1.5 -top-6 w-0 h-0 border-l-[6px] border-r-[6px] border-b-[10px] border-l-transparent border-r-transparent border-b-red-600" />
-              </div>
-            </div>
-            <p className="mt-2 text-center text-xs text-fg-muted">Bấm vào tên khu vực để đi tới đó · chấm đỏ là vị trí của bạn</p>
-          </div>
+      {/* Thang máy: bảng nút trong cabin, đang đi tới tầng nào, tải tầng lỗi */}
+      {!preview && inCabin && !panelOpen && !showMap && floors.length > 0 && (
+        <div className="absolute right-4 md:right-6 top-1/2 -translate-y-1/2 z-20">
+          <ElevatorPanel floors={floors} currentId={currentFloor} targetId={travel?.id ?? null} onSelect={goFloor} muted={muted} />
         </div>
+      )}
+      {travel && (
+        <p role="status" className="absolute top-20 md:top-24 left-1/2 -translate-x-1/2 z-20 bg-surface rounded-full shadow-xl px-5 py-2 text-sm font-bold text-fg">Đang đến {travel.name}…</p>
+      )}
+      {floorError && (
+        <p role="alert" data-testid="floor-error" className="absolute top-20 md:top-24 left-1/2 -translate-x-1/2 z-30 bg-surface rounded-full shadow-xl px-5 py-2 text-sm font-bold text-primary-strong">{floorError}</p>
+      )}
+
+      {/* BẢN ĐỒ */}
+      {showMap && floorMap && (
+        <FloorMap floors={floors} currentId={currentFloor} map={floorMap} spots={floorSpots} playerDotRef={playerDotRef} onSelectFloor={goFloor} onGoTo={goTo} onClose={() => setShowMap(false)} />
       )}
 
       {/* BẢNG ẢNH THẬT (kiểu SIT: cảnh 3D bên trái bị làm mờ, bảng trắng bên phải) */}

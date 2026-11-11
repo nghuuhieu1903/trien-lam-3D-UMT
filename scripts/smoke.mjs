@@ -1,6 +1,6 @@
 // Kiểm tra giao diện bằng Chrome thật (puppeteer-core). Dùng: node scripts/smoke.mjs <kịch bản>
 // Biến môi trường: BASE_URL (mặc định http://localhost:3011), CHROME_PATH.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
@@ -96,6 +96,129 @@ const scenarios = {
     await page.keyboard.press('Escape');
     await sleep(300);
     if (await page.$(picker)) errors.push('Esc không đóng bảng chọn nhân vật');
+  },
+
+  // Thang máy: tầng 1 → 2 → 3 → 9 bằng phím số trong cabin; shell tầng 2 lỗi 404 thì báo lỗi, vẫn ở tầng 1.
+  // Tầng chưa có public/floors/<id>/shell.js thật thì dùng khung thử tests/fixtures/floors/hall-elevator.js.
+  async elevator(page, shot, errors, logs) {
+    const fixture = readFileSync(path.resolve('tests/fixtures/floors/hall-elevator.js'), 'utf8');
+    const site = JSON.parse(readFileSync(path.resolve('storage-seed/data/site.json'), 'utf8'));
+    let fail2 = false;
+    await page.setRequestInterception(true);
+    page.on('request', (req) => {
+      const { pathname } = new URL(req.url());
+      // lượt 2: tầng 3 'Sắp mở' – không bấm được
+      if (fail2 && pathname === '/data/site.json') {
+        const body = { ...site, floors: site.floors.map((f) => (f.id === '3' ? { ...f, status: 'soon' } : f)) };
+        return req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+      }
+      const m = pathname.match(/^\/floors\/([^/]+)\/shell\.js$/);
+      if (m && m[1] === '2' && fail2) return req.respond({ status: 404, contentType: 'text/plain', body: 'Not found' });
+      if (m && ['2', '3', '9'].includes(m[1]) && !existsSync(path.resolve('public/floors', m[1], 'shell.js'))) {
+        return req.respond({ status: 200, contentType: 'text/javascript; charset=utf-8', body: fixture });
+      }
+      return req.continue();
+    });
+    const player = () => page.evaluate(() => window.__umtDebug?.player());
+    const floorNow = () => page.$eval('[data-floor-id]', (el) => el.dataset.floorId);
+    const enterCabin = async () => {
+      if (!(await page.evaluate(() => window.__umtDebug?.standAtElevator()))) { errors.push('Tầng không có thang máy'); return false; }
+      await sleep(1500); // cửa tự mở khi đứng trước cửa
+      if ((await player()).elevator !== 'open') errors.push(`Đứng trước cửa mà cửa chưa mở (${(await player()).elevator})`);
+      await page.keyboard.down('KeyW');
+      await sleep(1300);
+      await page.keyboard.up('KeyW');
+      await sleep(500);
+      const p = await player();
+      if (!p.inCabin) { errors.push(`Không bước vào được cabin: ${JSON.stringify(p)}`); return false; }
+      if (!(await page.$('[data-testid=elevator-panel]'))) { errors.push('Vào cabin mà không thấy bảng chọn tầng'); return false; }
+      return true;
+    };
+    const ride = async (key) => {
+      const from = await floorNow();
+      await page.keyboard.press(key);
+      try {
+        await page.waitForFunction((id) => document.querySelector('[data-floor-id]')?.dataset.floorId === id, { timeout: 30000, polling: 200 }, key);
+      } catch {
+        errors.push(`Nhấn ${key} ở tầng ${from} mà không tới tầng ${key}`);
+        return false;
+      }
+      await sleep(1800); // cửa mở ở tầng mới
+      const p = await player();
+      console.log(`tầng ${from} -> ${key}: ${JSON.stringify(p)}`);
+      if (p.floorId !== key) errors.push(`Đang ở tầng ${p.floorId}, cần ${key}`);
+      if (!p.inCabin) errors.push(`Tới tầng ${key} mà không đứng trong cabin`);
+      if (p.elevator !== 'open') errors.push(`Tới tầng ${key} mà cửa chưa mở (${p.elevator})`);
+      await shot(`floor-${key}`);
+      return true;
+    };
+
+    await page.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    if (await floorNow() !== '1') errors.push(`Bắt đầu ở tầng ${await floorNow()}, cần tầng 1`);
+    if (!(await enterCabin())) return;
+    await shot('cabin-1');
+    const lit = await page.$eval('[data-testid=elevator-panel] [aria-pressed=true]', (el) => el.dataset.floorButton).catch(() => null);
+    if (lit !== '1') errors.push(`Nút tầng hiện tại không sáng (đang sáng: ${lit})`);
+    if (!(await ride('2'))) return;
+    if (!(await ride('3'))) return;
+    if (!(await ride('9'))) return;
+
+    // MAP VIEW tầng 9 (không có sa bàn: tự vẽ walkable), bấm tab Tầng 1 → đi thang máy về tầng 1
+    await page.click('button ::-p-text(MAP VIEW)');
+    await sleep(800);
+    await shot('map-9');
+    const tabs = await page.$$eval('[data-floor-tab]', (els) => els.map((e) => `${e.dataset.floorTab}:${e.getAttribute('aria-selected')}`));
+    if (tabs.join(' ') !== '1:false 2:false 3:false 9:true') errors.push(`Tab tầng sai: ${tabs.join(' ')}`);
+    if (!(await page.$('svg polygon'))) errors.push('Bản đồ tầng không có sa bàn mà không vẽ walkable');
+    await page.click('[data-floor-tab="1"]');
+    try {
+      await page.waitForFunction(() => document.querySelector('[data-floor-id]')?.dataset.floorId === '1', { timeout: 30000, polling: 200 });
+      await sleep(1800);
+      const p = await player();
+      console.log(`tab Tầng 1: ${JSON.stringify(p)}`);
+      if (!p.inCabin || p.elevator !== 'open') errors.push(`Đi bằng tab bản đồ mà không đứng trong cabin mở cửa: ${JSON.stringify(p)}`);
+    } catch {
+      errors.push('Bấm tab Tầng 1 trên bản đồ mà không về tầng 1');
+    }
+    const fatal = logs.filter((l) => l.includes('Không tải được tầng'));
+    if (fatal.length) errors.push(`Lỗi tải tầng: ${fatal.join(' | ')}`);
+
+    // Review Focus 3: tầng mới tải lỗi trong lúc đang ở thang máy → cửa mở lại ở tầng cũ, không bị kẹt.
+    fail2 = true;
+    await page.reload({ waitUntil: 'load', timeout: 60000 }); // trình duyệt nhớ module đã import, tải lại trang để import lại
+    await waitForCanvas(page);
+    if (await floorNow() !== '1') { errors.push('Tải lại trang mà không về tầng 1'); return; }
+    if (!(await enterCabin())) return;
+    const soon = await page.$eval('[data-floor-button="3"]', (b) => ({ disabled: b.disabled, text: b.parentElement.innerText }));
+    if (!soon.disabled || !soon.text.includes('Sắp mở')) errors.push(`Tầng 3 'soon' vẫn bấm được: ${JSON.stringify(soon)}`);
+    await page.keyboard.press('3');
+    await sleep(1500);
+    if ((await player()).elevator !== 'open' || await floorNow() !== '1') errors.push('Nhấn 3 (Sắp mở) mà thang máy vẫn chạy');
+    await page.keyboard.press('2');
+    try {
+      await page.waitForFunction(() => document.querySelector('[data-testid=floor-error]')?.innerText.includes('Không tải được tầng, thử lại'), { timeout: 20000, polling: 200 });
+    } catch {
+      errors.push('Shell tầng 2 lỗi 404 mà không thấy "Không tải được tầng, thử lại"');
+    }
+    await sleep(1500);
+    await shot('load-failed');
+    const p = await player();
+    console.log(`sau lỗi: ${JSON.stringify(p)}`);
+    if (await floorNow() !== '1' || p.floorId !== '1') errors.push(`Tải lỗi mà không còn ở tầng 1 (${p.floorId})`);
+    if (p.elevator !== 'open') errors.push(`Tải lỗi mà cửa không mở lại (${p.elevator})`);
+    // không bị kẹt: bước ra khỏi cabin được
+    await page.keyboard.down('KeyS');
+    await sleep(1500);
+    await page.keyboard.up('KeyS');
+    await sleep(300);
+    if ((await player()).inCabin) errors.push('Tải lỗi xong mà không bước ra khỏi cabin được');
+    await shot('walked-out');
+
+    // Thử lại khi mạng đã ổn: vào lại cabin, nhấn 2 → tới tầng 2 (không dính lần import lỗi trước)
+    fail2 = false;
+    if (!(await enterCabin())) return;
+    await ride('2');
   },
 
   async floor1(page, shot, errors, logs) {
