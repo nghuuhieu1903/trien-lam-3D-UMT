@@ -727,6 +727,8 @@ const scenarios = {
       await page.type(sel, text);
     };
 
+    // Dòng "[error] ... 404" trong log là /favicon.ico (ứng dụng chưa có favicon), không phải lỗi của màn này; 404 khác thì báo lỗi.
+    page.on('response', (r) => { if (r.status() === 404 && !r.url().endsWith('/favicon.ico')) errors.push(`404 bất ngờ: ${r.url()}`); });
     await page.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
     await adminLogin(page);
     await page.waitForSelector('nav', { timeout: 30000 });
@@ -821,11 +823,16 @@ const scenarios = {
     await waitText('Đã khôi phục bản').catch(() => errors.push('Khôi phục không báo thành công'));
     if ((await siteStatus('2')) !== 'open') errors.push('Sau khi khôi phục, /data/site.json tầng 2 không về open');
 
-    // Bản nháp vẫn là "Sắp mở": trả về "Mở" và lưu để lần chạy sau sạch
+    // Khôi phục site cũng thay phần site của bản nháp: bản nháp (và màn Tầng sau khi tải lại) phải về "Mở"
+    const draftStatus = await page.evaluate(async () => {
+      const d = await (await fetch('/api/layout/draft', { cache: 'no-store' })).json();
+      return d.site.floors.find((f) => f.id === '2')?.status;
+    });
+    if (draftStatus !== 'open') errors.push(`Sau khi khôi phục, bản nháp tầng 2 là "${draftStatus}" (cần open)`);
+    await page.reload({ waitUntil: 'load', timeout: 60000 });
+    await page.waitForSelector('nav', { timeout: 30000 });
     await openFloors();
-    await setStatus('open');
-    await clickByText('button', 'Lưu nháp');
-    await waitText('Đã lưu nháp').catch(() => errors.push('Lưu nháp không báo thành công'));
+    if ((await page.$eval('#flr-status-2', (el) => el.value)) !== 'open') errors.push('Sau khi khôi phục và tải lại, màn Tầng vẫn hiện Sắp mở');
 
     // Đổi mật khẩu: màn hình có sẵn
     await clickByText('nav button', 'Đổi mật khẩu');

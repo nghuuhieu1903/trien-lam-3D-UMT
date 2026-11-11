@@ -97,6 +97,35 @@ describe('createStore', () => {
     expect(await store.listBackups('exhibits')).toHaveLength(list.length + 1);
   });
 
+  it('khôi phục site thay phần site của bản nháp và tăng revision bản nháp', async () => {
+    await store.writeJson('site', { floors: [{ id: 'a', status: 'open' }] });
+    await store.writeJson('site', { floors: [{ id: 'a', status: 'soon' }] });
+    const layout = await store.readJson('layout');
+    const { revision } = await store.writeJson('layout.draft', { site: { floors: [{ id: 'a', status: 'soon' }] }, layout });
+    const [latest] = await store.listBackups('site');
+    await store.restoreBackup(latest.file);
+    const draft = await store.readJson('layout.draft');
+    expect(draft.site.floors[0].status).toBe('open');
+    expect(draft.layout).toEqual(layout);
+    expect(draft.revision).toBe(revision + 1);
+    await expect(store.writeJson('layout.draft', draft, { expectedRevision: revision })).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it('khôi phục layout thay phần layout của bản nháp; không có bản nháp thì không tạo', async () => {
+    await store.writeJson('layout', { floors: { 1: { rooms: [] } } });
+    await store.writeJson('layout', { floors: { 1: { rooms: [{ id: 'r' }] } } });
+    const [latest] = await store.listBackups('layout');
+    await store.restoreBackup(latest.file);
+    expect(await store.readJson('layout.draft')).toBeNull();
+    const site = await store.readJson('site');
+    await store.writeJson('layout.draft', { site, layout: { floors: { 1: { rooms: [{ id: 'x' }] } } } });
+    const [again] = await store.listBackups('layout');
+    await store.restoreBackup(again.file);
+    const draft = await store.readJson('layout.draft');
+    expect(draft.site).toEqual(site);
+    expect(draft.layout.floors[1].rooms).toEqual([{ id: 'r' }]);
+  });
+
   it('listBackups xếp mới nhất trước và lọc theo tên', async () => {
     await store.writeJson('exhibits', { frames: {} });
     await store.writeJson('exhibits', { frames: {} });

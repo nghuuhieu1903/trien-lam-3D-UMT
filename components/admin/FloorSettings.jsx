@@ -111,18 +111,29 @@ export default function FloorSettings({ onDirtyChange }) {
       const { large, small, w, h } = await prepareImage(file);
       const res = await uploadImage({ large, small, meta: { title: `Sa bàn tầng ${id}`, w, h } });
       const pxPerMeter = round2(w / PLAN_SPAN_M);
-      patchLayoutFloor(id, {
-        plan: {
-          ...(doc.layout.floors[id]?.plan ?? emptyFloor().plan),
-          image: `/uploads/${res.imageId}-1600.webp`,
-          imageW: w,
-          imageH: h,
-          pxPerMeter,
-          offsetX: round2(-w / pxPerMeter / 2),
-          offsetZ: round2(-h / pxPerMeter / 2),
-          rotation: 0,
+      setNotice('');
+      setDoc((d) => ({
+        ...d,
+        layout: {
+          ...d.layout,
+          floors: {
+            ...d.layout.floors,
+            [id]: {
+              ...(d.layout.floors[id] ?? emptyFloor()),
+              plan: {
+                ...(d.layout.floors[id]?.plan ?? emptyFloor().plan),
+                image: `/uploads/${res.imageId}-1600.webp`,
+                imageW: w,
+                imageH: h,
+                pxPerMeter,
+                offsetX: round2(-w / pxPerMeter / 2),
+                offsetZ: round2(-h / pxPerMeter / 2),
+                rotation: 0,
+              },
+            },
+          },
         },
-      });
+      }));
     } catch (e) {
       setError({ message: e.message, conflict: false });
     } finally {

@@ -98,6 +98,9 @@ export default function BackupsPanel() {
       {pending && (
         <ConfirmDialog title="Khôi phục bản sao lưu?" confirmLabel="Khôi phục" cancelLabel="Giữ nguyên" busy={busy} busyLabel="Đang khôi phục…" onConfirm={confirmRestore} onCancel={cancel}>
           <p>Dữ liệu &quot;{KINDS.find((k) => k.id === pending.name)?.label}&quot; sẽ được thay bằng bản lúc {formatStamp(pending.time)}. Bản hiện tại vẫn được giữ lại trong danh sách sao lưu.</p>
+          {(pending.name === 'site' || pending.name === 'layout') && (
+            <p className="mt-2 font-semibold">Các chỉnh sửa chưa xuất bản trong bản nháp ở phần này sẽ bị bỏ.</p>
+          )}
         </ConfirmDialog>
       )}
     </section>
