@@ -197,3 +197,27 @@ Task 15: fix round 1/5 (6 addressed, 0 open; commits 429f804..277d786)
 Task 15: minor (deferred): a loadFloor that resolves after the timeout is discarded without disposeTree (JS-heap only); build-failure-on-arrive path has no integration test
 Task 15: complete (commits 52db4e0..277d786, review clean)
 PAUSED per user instruction after Task 15. Resume at Task 16 (Task 16 must also add the floor-3/9 room checks to the `elevator` smoke — see Task 15 pre-dispatch ruling).
+User instruction (11/11): do Task 16 from the new drawings public/panos/lau_2.jpg and lau_9.jpg; "bỏ hết bàn ghế ra, thêm các khung ảnh vào". Answers: Lầu 2 = remove partitions, one big hall; Lầu 9 = keep the hội trường, visitors can choose a seat and sit to watch the big screen like a cinema.
+Task 16: Ruling: user instructions recorded in task-16-amendments.md override the plan text for Task 16 (real drawing sizes at shellScale 1 replace 60×60 m; elevator on 2/3/9 at the drawn east core, coinciding across 2/3/9, instead of floor-1 position ×1.75; floor 3 reuses the floor-2 building with a 4 m corridor since no drawing; floor 9 keeps the reviewed auditorium.js placed in the Hội trường area; new seat-sitting feature via meta.seats; LED screen becomes frame `screen`) — user gave explicit direction — cost if wrong: floor-1 ↔ upper-floor elevator positions differ on the map.
+Task 16: Ruling: split into 16a (floors 2 + 3, shared building module, GEMINI_PROMPT_TANG_2, smoke floor2) and 16b (floor 9 + seats feature + elevator smoke room checks), each with its own review — too much for one context — cost: one extra review.
+Task 16: part a dispatched (BASE b6480dc, implementer opus)
+Task 16: part a implementer DONE 506a8a3 (345 pass; smoke floor2, elevator, floor1 OK; calibration 22.43 px/m; removed hall's east corridor wall; colliders keep rot in assembleFloor+LayoutEditor; live storage/ on 3011 still has old floor-3 positions — user must restore from seed); review dispatched (opus)
+Task 16: part a review → Approved, no Important
+Task 16: part a minor (deferred): smoke hall/eye-level shots framed on core wall; floor-3 dead slits libhall–core 0.24 m, studio–railing 0.71 m; negative frame/collider rot values (contract accepts)
+Task 16: Ruling: carry part-a minors 1 (floor-2 shell comment chamfer coords vs code — file is Gemini reference), 2 (textTexture/standee instancing duplication with building.js) and 3 (floors 2/3 elevator coincidence asserted twice — keep one place when adding 9) into part b, which touches the same building module — cheap, avoids duplicating the pattern a third time — cost: none.
+Task 16: part a complete (commits b6480dc..506a8a3, review clean)
+Task 16: part b dispatched (BASE 506a8a3, implementer opus)
+Task 16: part b implementer interrupted by API rate limit (uncommitted work in tree); resumed same agent after user said 'tiếp tục'.
+Task 16: part b implementer DONE 6f783b9 (369 pass; smokes elevator, floor2, floor1, exhibit, preview, floors, layout OK; seated camera 2.0° off screen centre)
+Task 16: Ruling: accept optional frame standX/standZ viewing spot in the contract (same pattern as points) so the `screen` frame's view spot is in the audience, not on the stage; and optional seat y/standX/standZ — needed for tiered seats and the screen frame — cost if wrong: a slightly larger contract.
+Task 16: note: layout and floors smokes had been failing since 506a8a3 (floor 2 now has a shell); fixed in 6f783b9 by simulating a missing shell. Auditorium main door moved S→W to face the Sảnh lớn after 90° rotation.
+Task 16: part b review dispatched (opus)
+Task 16: part b review → Needs fixes (Important: frame standX/standZ validated but unused at runtime → screen frame never offers E; character picker while seated broken (no character, Esc stands up instead of closing); `character` smoke not run after camera restructure)
+Task 16: Ruling: fold part-b minors 1 (stand-spot test collider margin 0.42 → 0.6 runtime value), 5 (floor-9 ceiling gap strip in front of auditorium door, visible), 6 (stale seated after failed reload) into the fix round, and have the implementer verify ⚠️ floor-9 outline vs lau_9 (reuses floor-2 outline) and the hard-coded north GATE against the drawing — visible defects/same code — cost: none.
+Task 16: part b minor (deferred): shell meta seats validated but silently dropped; floors smoke interceptor lacks try/catch; prompt button class string copied 4× in CampusWorld3D
+Task 16: note: part a's "D green" claim was false (layout/floors smokes red at 506a8a3), repaired in 6f783b9 without weakening them.
+Task 16: part b fix round 1/5 (7 addressed, 0 open; commits 6f783b9..7e603b8)
+Task 16: part b minor (deferred): Sảnh ceiling edge SANH_SOUTH_Z −7.8 hard-coded from seed auditorium placement (moving the room leaves a gap/overlap); screen vs aud-led prompt switches as you walk toward the stage
+Task 16: part b complete (commits 506a8a3..7e603b8, review clean)
+Task 16: complete (commits b6480dc..7e603b8)
+PAUSED after Task 16 (user asked only for Task 16). Next: Task 17 (needs user's hosting decision PHP/cPanel vs VPS/Node), then final whole-branch review. User must restore floors 2, 3, 9 from the seed in live storage/ (port 3011).

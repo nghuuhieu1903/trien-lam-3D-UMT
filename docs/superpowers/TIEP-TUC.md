@@ -8,11 +8,12 @@ Mở Claude Code trong thư mục `Trienlam test`, rồi dán câu sau:
 
 ## Đang dừng ở đâu
 
-**Đã xong và được duyệt:** Task 1, 2, 3, 3A, 4–15. **Làm tiếp từ Task 16** (tầng 2 Phòng Vinh Danh, khung tầng 3 và 9).
+**Đã xong và được duyệt:** Task 1, 2, 3, 3A, 4–16. **Làm tiếp từ Task 17** (bản tĩnh và API PHP cho cPanel), rồi review toàn bộ nhánh.
 
 **Việc phải nhớ khi làm tiếp** (chi tiết trong sổ theo dõi):
-- **Task 16:** smoke `elevator` hiện dùng khung tầng giả (trong `tests/fixtures/`) cho tầng 2, 3, 9 khi chưa có file thật. Task 16 phải thêm vào smoke này bước kiểm tra thấy `libhall`, `winlab`, `imac`, `studio` ở lầu 3 và `auditorium` ở lầu 9. Xem dòng `Task 15: Ruling (pre-dispatch)`.
-- Cabin thang máy thật nằm trong `lib/world/elevator.js`, cao 3 m, cửa 1,8 × 2,6 m. Hộp thang máy tạm của tầng 1 đã bỏ khỏi `shell.js`.
+- **Task 17:** cần người dùng chọn hosting (PHP/cPanel hay VPS/Node) trước khi làm.
+- **Task 16 làm theo sơ đồ thật** `public/panos/lau_2.jpg`, `lau_9.jpg` và ý người dùng; xem `.superpowers/sdd/…/task-16-amendments.md` (nếu mất thì xem các dòng `Task 16:` trong sổ). Lầu 2 là một sảnh lớn Vinh Danh; lầu 3 dùng cùng vỏ nhà; lầu 9 giữ phòng `auditorium`, khách ngồi ghế xem màn hình được.
+- **Dữ liệu thật ở cổng 3011** (`storage/`) vẫn còn vị trí phòng cũ của lầu 2, 3, 9: vào admin khôi phục các tầng này từ dữ liệu khởi tạo.
 
 ## Dành cho Claude: đọc theo thứ tự này
 
