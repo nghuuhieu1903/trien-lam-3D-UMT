@@ -455,6 +455,221 @@ const scenarios = {
     if (others.length) errors.push(`Phòng không nạp được: ${others.join(' | ')}`);
   },
 
+  // Góc nhìn thứ nhất: phím V / nút tròn góc phải đổi góc nhìn; camera ở tầm mắt 1,6 m, nhân vật ẩn, không cắt trần;
+  // kéo chuột để nhìn, W đi theo hướng nhìn, đi tới điểm thông tin thì có gợi ý E; V lần nữa về góc nhìn thứ ba;
+  // tải lại vẫn nhớ; chọn nhân vật tạm về khung góc ba; tầng 2, hội trường lầu 9 (ngồi / đứng vẫn về góc nhất).
+  async firstperson(page, shot, errors) {
+    const view = () => page.evaluate(() => window.__umtDebug.view());
+    const player = () => page.evaluate(() => window.__umtDebug.player());
+    const toggle = '[data-testid=view-toggle]';
+    const mode = () => page.$eval(toggle, (el) => el.dataset.view).catch(() => null);
+    const label = () => page.$eval(toggle, (el) => el.getAttribute('aria-label')).catch(() => null);
+    const checkFirst = async (where) => {
+      const v = await view();
+      const p = await player();
+      const cut = (await page.evaluate(() => window.__umtDebug.cuts())).filter((c) => c.constant < 1e5).map((c) => c.key);
+      console.log(`${where}: camera ${JSON.stringify(v.cam)} nhìn ${JSON.stringify(v.look)} near ${v.near}`);
+      if (v.mode !== 'first') errors.push(`${where}: chưa ở góc nhìn thứ nhất (${v.mode})`);
+      if (Math.abs(v.cam.y - 1.6) > 0.05) errors.push(`${where}: camera cao ${v.cam.y.toFixed(2)} m, cần 1,6 m`);
+      if (Math.hypot(v.cam.x - p.x, v.cam.z - p.z) > 0.05) errors.push(`${where}: camera không ở chỗ người chơi`);
+      if (v.playerVisible) errors.push(`${where}: góc nhìn thứ nhất mà nhân vật vẫn hiện`);
+      if (v.near > 0.1) errors.push(`${where}: near plane ${v.near} quá xa, sát tường sẽ bị cắt`);
+      if (cut.length) errors.push(`${where}: góc nhìn thứ nhất mà vẫn cắt trần ${cut.join(', ')}`);
+      return v;
+    };
+    const drag = async (dx, dy) => {
+      await page.mouse.move(700, 450);
+      await page.mouse.down();
+      await page.mouse.move(700 + dx, 450 + dy, { steps: 12 });
+      await page.mouse.up();
+      await sleep(300);
+    };
+
+    await page.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    if (await mode() !== 'third') errors.push(`Mặc định không phải góc nhìn thứ ba (${await mode()})`);
+    if (await label() !== 'Góc nhìn thứ nhất') errors.push(`Nút đổi góc nhìn có nhãn "${await label()}"`);
+    const third0 = await view();
+    const start = await player();
+    await page.keyboard.press('KeyV');
+    await sleep(600);
+    if (await mode() !== 'first') errors.push('Nhấn V mà không sang góc nhìn thứ nhất');
+    if (await label() !== 'Góc nhìn thứ ba') errors.push(`Ở góc nhìn thứ nhất nút có nhãn "${await label()}"`);
+    await checkFirst('Sảnh lầu 1');
+    await shot('floor1-hall');
+
+    // kéo ngang → quay; kéo dọc → ngước / cúi; kéo ngắn rồi thả vẫn là click (không quay)
+    const v0 = await view();
+    await drag(120, 0);
+    const v1 = await view();
+    console.log(`kéo ngang: yaw ${v0.look.yaw.toFixed(3)} → ${v1.look.yaw.toFixed(3)}`);
+    if (Math.abs(v1.look.yaw - v0.look.yaw) < 0.3) errors.push(`Kéo chuột ngang mà góc nhìn gần như không quay (${v0.look.yaw} → ${v1.look.yaw})`);
+    if (Math.abs(v1.look.pitch - v0.look.pitch) > 0.01) errors.push('Kéo ngang mà góc ngước đổi');
+    await drag(0, -80);
+    const v2 = await view();
+    if (!(v2.look.pitch > 0.2)) errors.push(`Kéo lên mà không ngước lên (pitch ${v2.look.pitch})`);
+    if (!(v2.dir.y > 0.2)) errors.push(`Kéo lên mà camera không nhìn lên (dir.y ${v2.dir.y})`);
+    await shot('look-up');
+    await drag(0, -2000);
+    const v3 = await view();
+    if (v3.look.pitch > (80 * Math.PI) / 180 + 1e-6) errors.push(`Ngước quá 80° (${v3.look.pitch})`);
+    await drag(0, 2000 + 80 + 400);
+    const v4 = await view();
+    if (v4.look.pitch < -(80 * Math.PI) / 180 - 1e-6) errors.push(`Cúi quá 80° (${v4.look.pitch})`);
+    await drag(0, Math.round(v4.look.pitch / 0.005)); // về lại nhìn ngang
+    const lvl = await view();
+    console.log(`pitch sau khi về ngang: ${lvl.look.pitch.toFixed(3)}`);
+
+    // W đi theo hướng nhìn
+    const yaw = lvl.look.yaw;
+    const p0 = await player();
+    await page.keyboard.down('KeyW');
+    await sleep(600);
+    await page.keyboard.up('KeyW');
+    await sleep(300);
+    const p1 = await player();
+    const mv = { x: p1.x - p0.x, z: p1.z - p0.z }, len = Math.hypot(mv.x, mv.z);
+    const dot = len ? (mv.x * -Math.sin(yaw) + mv.z * -Math.cos(yaw)) / len : 0;
+    console.log(`W: đi ${len.toFixed(2)} m, cùng hướng nhìn ${dot.toFixed(3)}`);
+    if (len < 0.5) errors.push(`Nhấn W mà chỉ đi ${len.toFixed(2)} m`);
+    else if (dot < 0.95) errors.push(`Nhấn W mà không đi theo hướng nhìn (cos ${dot.toFixed(3)})`);
+    await checkFirst('Sau khi đi');
+
+    // đi tới một điểm thông tin: đứng lùi 4 m khỏi chỗ đứng của điểm, nhìn về điểm, giữ W tới khi có gợi ý
+    const points = await page.evaluate(() => window.__umtDebug.points());
+    console.log(`điểm thông tin tầng 1: ${points.length}`);
+    let prompted = false;
+    for (const pt of points) {
+      const ux = pt.x - pt.standX, uz = pt.z - pt.standZ, ul = Math.hypot(ux, uz) || 1;
+      const sx = pt.standX - (ux / ul) * 4, sz = pt.standZ - (uz / ul) * 4;
+      await page.evaluate((a) => window.__umtDebug.place(a.x, a.z, a.rot), { x: sx, z: sz, rot: Math.atan2(ux, uz) });
+      await sleep(400);
+      const before = await page.evaluate((t) => [...document.querySelectorAll('button')].some((b) => b.innerText.includes(t)), pt.title);
+      if (before) continue; // đã ở trong tầm gợi ý: thử điểm khác
+      await page.keyboard.down('KeyW');
+      for (let i = 0; i < 30 && !prompted; i++) {
+        await sleep(100);
+        prompted = await page.evaluate((t) => [...document.querySelectorAll('button')].some((b) => b.innerText.includes(t)), pt.title);
+      }
+      await page.keyboard.up('KeyW');
+      if (!prompted) continue;
+      await sleep(300);
+      console.log(`đi tới điểm "${pt.title}" thì có gợi ý E`);
+      await shot('point-prompt');
+      await page.keyboard.press('KeyE');
+      await sleep(800);
+      const opened = await page.evaluate((t) => [...document.querySelectorAll('h2')].some((h) => h.innerText.includes(t)), pt.title);
+      if (!opened) errors.push(`Góc nhìn thứ nhất: nhấn E ở điểm "${pt.title}" mà không mở bảng`);
+      await page.keyboard.press('Escape');
+      await sleep(400);
+      break;
+    }
+    if (!prompted) errors.push('Góc nhìn thứ nhất: đi tới điểm thông tin mà không thấy gợi ý E');
+
+    // sát tường: đi thẳng vào tường sảnh, camera không xuyên tường
+    await page.evaluate(() => window.__umtDebug.standAtDoor('coffee1', 'main', 3));
+    await sleep(300);
+    await checkFirst('Trước cửa Coffee');
+    await shot('coffee-door');
+
+    // bảng chọn nhân vật: tạm về khung góc ba nhìn vào nhân vật, đóng bảng thì về góc nhất
+    await page.click('button[aria-label="Chọn nhân vật"]');
+    await sleep(1500);
+    const pick = await view();
+    if (!pick.playerVisible || pick.cam.y < 1.7) errors.push(`Mở bảng chọn nhân vật ở góc nhất mà không thấy nhân vật: ${JSON.stringify(pick)}`);
+    await shot('picker');
+    await page.keyboard.press('Escape');
+    await sleep(500);
+    await checkFirst('Đóng bảng chọn nhân vật');
+
+    // V lần nữa ở chỗ xuất phát, nhìn như lúc đầu: camera góc ba về đúng chỗ cũ (cần, góc cao, mặt cắt trần như cũ)
+    await page.evaluate((a) => window.__umtDebug.place(a.x, a.z, Math.PI / 2), start);
+    await sleep(300);
+    await page.keyboard.press('KeyV');
+    await sleep(1800);
+    const back = await view();
+    const pb = await player();
+    console.log(`về góc ba: ${JSON.stringify(back.cam)} (lúc đầu ${JSON.stringify(third0.cam)})`);
+    if (back.mode !== 'third') errors.push('Nhấn V lần nữa mà không về góc nhìn thứ ba');
+    if (!back.playerVisible) errors.push('Về góc nhìn thứ ba mà nhân vật vẫn ẩn');
+    if (back.cam.y < 2.5 || Math.hypot(back.cam.x - pb.x, back.cam.z - pb.z) < 1.5) errors.push(`Về góc nhìn thứ ba mà camera chưa ra sau lưng: ${JSON.stringify(back.cam)}`);
+    const off = Math.hypot(back.cam.x - third0.cam.x, back.cam.y - third0.cam.y, back.cam.z - third0.cam.z);
+    if (off > 0.3) errors.push(`Về góc nhìn thứ ba mà camera lệch ${off.toFixed(2)} m so với lúc đầu`);
+    const cutsBack = await page.evaluate(() => window.__umtDebug.cuts());
+    if (!cutsBack.some((c) => c.constant < 1e5)) errors.push('Về góc nhìn thứ ba mà không còn mặt cắt nào (camera cao hơn trần sảnh)');
+    await shot('third-again');
+    await page.keyboard.press('KeyV');
+    await sleep(400);
+
+    // tải lại: nhớ góc nhìn thứ nhất
+    await page.reload({ waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    if (await mode() !== 'first') errors.push('Tải lại trang mà quên góc nhìn thứ nhất');
+    await checkFirst('Sau khi tải lại');
+
+    // trong phòng: dịch chuyển vào Khu Coffee từ menu
+    await page.evaluate(() => document.querySelector('button[aria-label=Menu]').click());
+    await sleep(300);
+    const inCoffee = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('.z-30 button')].find((x) => /Khu Coffee/.test(x.innerText));
+      if (!b) return false;
+      b.click();
+      return true;
+    });
+    if (!inCoffee) errors.push('Menu không có Khu Coffee');
+    await sleep(1200);
+    await page.keyboard.press('Escape');
+    await sleep(1500);
+    await checkFirst('Khu Coffee');
+    await shot('coffee');
+
+    // tầng 2: sảnh
+    await page.goto(`${BASE_URL}/?debug=1&floor=2`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    await page.keyboard.press('ShiftLeft'); // tắt bảng hướng dẫn cho ảnh chụp
+    await checkFirst('Sảnh lầu 2');
+    await shot('floor2-hall');
+    const p2 = await player();
+    await page.evaluate((a) => window.__umtDebug.place(a.x, a.z, -Math.PI / 2), p2); // quay về phía Tây, nhìn vào sảnh
+    await sleep(800);
+    await checkFirst('Sảnh lầu 2 – nhìn về phía Tây');
+    await shot('floor2-hall-west');
+
+    // lầu 9: hội trường – đứng cạnh ghế, ngồi (camera ghế), đứng dậy về góc nhất
+    await page.goto(`${BASE_URL}/?debug=1&floor=9`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    await page.keyboard.press('ShiftLeft');
+    await checkFirst('Sảnh lầu 9');
+    await shot('floor9-hall');
+    await page.evaluate(() => window.__umtDebug.standBeforeFrame('auditorium', 'screen'));
+    await sleep(800);
+    await checkFirst('Hội trường – trước sân khấu');
+    await shot('auditorium-stage');
+    const id = 'h4-T-bien';
+    const seat = (await page.evaluate(() => window.__umtDebug.seats())).find((q) => q.id === id);
+    if (!seat) { errors.push(`Không có ghế ${id}`); return; }
+    await page.evaluate((i) => window.__umtDebug.standAtSeat(i), id);
+    await sleep(800);
+    await checkFirst('Hội trường – lối đi cạnh ghế');
+    await shot('auditorium');
+    const prompt = await page.$eval('[data-testid=seat-prompt]', (el) => el.innerText).catch(() => null);
+    if (!prompt?.includes('Ngồi xuống')) errors.push(`Góc nhìn thứ nhất: đứng cạnh ghế mà không thấy "Ngồi xuống" (${prompt})`);
+    await page.keyboard.press('KeyE');
+    await sleep(800);
+    const sv = await view();
+    if (sv.seated !== id) errors.push(`Góc nhìn thứ nhất: nhấn E cạnh ghế mà không ngồi (${sv.seated})`);
+    if (Math.abs(sv.cam.y - (seat.y + 1.15)) > 0.05) errors.push(`Ngồi ở góc nhất mà camera cao ${sv.cam.y.toFixed(2)} m, cần ${(seat.y + 1.15).toFixed(2)} m`);
+    if (sv.playerVisible) errors.push('Ngồi mà nhân vật hiện');
+    await shot('auditorium-seated');
+    await page.keyboard.press('KeyE');
+    await sleep(800);
+    const up = await checkFirst('Đứng dậy ở hội trường');
+    if (up.seated) errors.push('Nhấn E lần nữa mà vẫn ngồi');
+    const pu = await player();
+    if (Math.hypot(pu.x - seat.standX, pu.z - seat.standZ) > 0.3) errors.push(`Đứng dậy không ở lối đi cạnh ghế: ${JSON.stringify(pu)}`);
+    await shot('auditorium-stood');
+  },
+
   // Ảnh trưng bày: dữ liệu mẫu chỉ có trong trình duyệt kiểm tra (chặn request), không nằm trong storage-seed.
   async exhibit(page, shot, errors) {
     const title = 'Giải Nhất 🏆 <script>x</script>';

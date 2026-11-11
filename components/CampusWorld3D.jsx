@@ -11,6 +11,8 @@
  *   Bấm vào (hoặc đứng gần rồi nhấn E) → bảng thông tin.
  * - Ghế ngồi xem (assembly.seats, ví dụ hội trường lầu 9): đứng ở lối đi cạnh ghế nhấn E "Ngồi xuống" → camera
  *   ở tầm mắt người ngồi, nhìn màn hình lớn, nhân vật ẩn đi; E / Esc / phím di chuyển → đứng dậy ở lối đi.
+ * - Góc nhìn thứ nhất (nút tròn góc phải hoặc phím V, nhớ trong localStorage): camera ở tầm mắt 1,6 m, nhân vật ẩn,
+ *   kéo để nhìn quanh (lib/world/viewMode.js). Ngồi ghế thì camera ghế thắng; chọn nhân vật thì tạm về khung góc ba.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -31,13 +33,14 @@ import { createExhibitManager } from '@/lib/world/exhibits';
 import { buildElevatorCabin, createElevatorMachine, inRect, withTimeout } from '@/lib/world/elevator';
 import { nearestSeat, seatView } from '@/lib/world/seats';
 import { PLAYER_CLEARANCE } from '@/lib/world/player';
-import { applyCutaway, cameraFits, cutConstant, floorCuts } from '@/lib/world/cutaway';
+import { FIRST_PERSON, FIRST_PERSON_NEAR, THIRD_PERSON, THIRD_PERSON_NEAR, cameraMode, dragLook, firstPersonPose, isFirstPerson, markerFade, playerVisible, readViewMode, saveViewMode, toggleViewMode } from '@/lib/world/viewMode';
+import { NO_CUT, applyCutaway, cameraFits, cutConstant, floorCuts } from '@/lib/world/cutaway';
 import { doorLocal } from '@/lib/rooms/contract';
 import { toWorld } from '@/lib/geometry/rect';
 import ExhibitPanel from '@/components/world/ExhibitPanel';
 import ElevatorPanel, { playTing } from '@/components/world/ElevatorPanel';
 import FloorMap, { buildFloorMapData, clampedPct, makeMapProjection } from '@/components/world/FloorMap';
-import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound, Volume2, VolumeX, Armchair } from 'lucide-react';
+import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound, Volume2, VolumeX, Armchair, ScanEye, PersonStanding } from 'lucide-react';
 
 // Màu chính của cảnh 3D – đọc từ design token (design/tokens.json) lúc khởi tạo, giá trị dưới là dự phòng
 const COLORS = { navy: '#1E376C', red: '#ED1B30', grass: '#9fd36b' };
@@ -54,6 +57,8 @@ let soundMuted = false; // nút tắt tiếng, giữ trong lượt xem này
 const CHARACTERS = TOUR_DATA.characters ?? [];
 let chosenCharacterId = null; // lựa chọn trong lượt xem này, phòng khi trình duyệt chặn localStorage
 const rememberedCharacterId = () => chosenCharacterId ?? readSavedCharacterId(browserStorage());
+let chosenViewMode = null; // góc nhìn đã chọn trong lượt xem này, phòng khi trình duyệt chặn localStorage
+const rememberedViewMode = () => chosenViewMode ?? readViewMode(browserStorage());
 const SPAWN_VIEW = { rot: Math.PI / 2, camYaw: -Math.PI / 2 }; // đứng ở lối vào, nhìn về phía Đông
 const LABEL_RANGE = 14; // tên điểm thông tin chỉ hiện trong bán kính này
 const POINT_RANGE = 2.6; // đứng cách chỗ đứng của điểm trong bán kính này thì gợi ý mở điểm thông tin
@@ -431,6 +436,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   const [floorError, setFloorError] = useState(null);
   const [muted, setMuted] = useState(() => soundMuted);
   const mutedRef = useRef(muted);
+  const [viewMode, setViewMode] = useState(() => (preview ? THIRD_PERSON : rememberedViewMode()));
+  const viewModeRef = useRef(viewMode);
+  const firstPerson = isFirstPerson(viewMode);
   const panelOpen = !!selected || !!selectedPoint || !!selectedExhibit || showCharacters;
 
   const openSpot = useCallback((nodeId) => {
@@ -468,6 +476,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   }, [showCharacters]);
   useEffect(() => { if (ready && characterId) apiRef.current.setCharacter?.(characterId); }, [ready, characterId]);
   useEffect(() => { mutedRef.current = muted; soundMuted = muted; }, [muted]);
+  useEffect(() => { viewModeRef.current = viewMode; }, [viewMode]);
   useEffect(() => {
     if (!floorError) return undefined;
     const t = setTimeout(() => setFloorError(null), 6000);
@@ -662,11 +671,12 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       const state = {
         x: saved?.x ?? spawn.x, z: saved?.z ?? spawn.z, rot: saved?.rot ?? view.rot,
         camYaw: saved?.camYaw ?? view.camYaw, camPitch: 0.5, camDist: 9,
+        lookPitch: 0, // góc ngước / cúi của góc nhìn thứ nhất (hướng ngang dùng chung camYaw)
         target: null, stuck: 0, walk: 0,
       };
       // Đặt người chơi tức thì (camera nhảy theo, không lướt qua nửa tầng)
       const placeAt = (x, z, rot) => {
-        Object.assign(state, { x, z, rot, camYaw: rot + Math.PI, target: null });
+        Object.assign(state, { x, z, rot, camYaw: rot + Math.PI, lookPitch: 0, target: null });
         camera.position.set(x + Math.sin(state.camYaw) * 9, 6, z + Math.cos(state.camYaw) * 9);
         camTarget.set(x, 1.4, z);
       };
@@ -678,7 +688,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         if (!rec || seat || trip) return;
         seat = { rec, view: seatView(rec.world) };
         state.target = null;
-        player.group.visible = false; // nhìn từ chỗ ngồi: nhân vật không che màn hình
+        // nhân vật ẩn khi ngồi (không che màn hình): vòng lặp đặt player.group.visible theo cameraMode
         setSeated(true);
       };
       // đứng dậy ở lối đi cạnh ghế, quay mặt về phía màn hình
@@ -686,7 +696,6 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         if (!seat) return;
         const { rec, view } = seat;
         seat = null;
-        player.group.visible = true;
         placeAt(rec.world.standX, rec.world.standZ, view.yaw);
         setSeated(false);
       };
@@ -716,7 +725,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         const dx = hall.x - s.x, dz = hall.z - s.z, d = Math.hypot(dx, dz) || 1;
         state.x = s.x + (dx / d) * 1.8; state.z = s.z + (dz / d) * 1.8; collide();
         state.rot = Math.atan2(s.x - state.x, s.z - state.z);
-        state.camYaw = state.rot + Math.PI; state.target = null;
+        state.camYaw = state.rot + Math.PI; state.lookPitch = 0; state.target = null;
       };
 
       /* --- Thang máy: chọn tầng → cửa đóng, tầng mới nạp song song, xong thì đổi tầng và mở cửa --- */
@@ -811,6 +820,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           rooms: () => fv.floorLayout.rooms.map((r) => r.id).filter((id) => !fv.assembly.placeholderRooms.includes(id) && !fv.assembly.missingRooms.includes(id)),
           frameWorld: (key, frameId) => fv.assembly.frames.find((f) => f.key === key && f.frameId === frameId)?.world ?? null,
           seats: () => fv.seats.map((s) => ({ key: s.key, id: s.seatId, ...s.world })),
+          // điểm thông tin trong phòng: vị trí quả cầu và chỗ đứng gợi ý E
+          points: () => fv.infoPoints.map(({ target, x, z, standX, standZ, title }) => ({ target, x, z, standX, standZ, title })),
           // đứng ở lối đi cạnh ghế, nhìn về phía ghế
           standAtSeat: (id) => {
             const s = fv.seats.find((q) => q.seatId === id);
@@ -858,7 +869,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           },
           view: () => {
             const d = camera.getWorldDirection(new THREE.Vector3());
-            return { seated: seat?.rec.seatId ?? null, playerVisible: player.group.visible, markersVisible: [...fv.infoPoints, ...fv.spots].some((m) => m.group.visible), cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, dir: { x: d.x, y: d.y, z: d.z } };
+            return { mode: viewModeRef.current, look: { yaw: state.camYaw, pitch: state.lookPitch }, near: camera.near, seated: seat?.rec.seatId ?? null, playerVisible: player.group.visible, markersVisible: [...fv.infoPoints, ...fv.spots].some((m) => m.group.visible), cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, dir: { x: d.x, y: d.y, z: d.z } };
           },
         };
       }
@@ -879,6 +890,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         }
         if (!pausedRef.current && (e.code === 'KeyE' || e.code === 'Enter') && nearbyRef.current) apiRef.current.open?.(nearbyRef.current);
         if (e.code === 'KeyM') apiRef.current.toggleMap?.();
+        if (e.code === 'KeyV' && !e.repeat && !(e.target instanceof HTMLTextAreaElement || e.target?.isContentEditable)) apiRef.current.toggleView?.();
         if (e.code === 'Escape') apiRef.current.closeAll?.();
         setShowHint(false);
       };
@@ -910,7 +922,10 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           return;
         }
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
-        if (!seat) { state.camYaw -= dx * 0.006; state.camPitch = THREE.MathUtils.clamp(state.camPitch + dy * 0.004, 0.12, 1.25); }
+        if (seat) { /* đang ngồi: camera ghế cố định */ } else if (isFirstPerson(viewModeRef.current)) {
+          const look = dragLook({ yaw: state.camYaw, pitch: state.lookPitch }, dx, dy);
+          state.camYaw = look.yaw; state.lookPitch = look.pitch;
+        } else { state.camYaw -= dx * 0.006; state.camPitch = THREE.MathUtils.clamp(state.camPitch + dy * 0.004, 0.12, 1.25); }
         if (drag.moved > 6) setShowHint(false);
       };
       const onPointerUp = (e) => {
@@ -926,10 +941,13 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         }
         drag = null;
       };
-      const onWheel = (e) => { e.preventDefault(); state.camDist = THREE.MathUtils.clamp(state.camDist + e.deltaY * 0.01, 4.5, 22); };
+      const onPointerCancel = () => { drag = null; };
+      const onWheel = (e) => { e.preventDefault(); if (isFirstPerson(viewModeRef.current)) return; state.camDist = THREE.MathUtils.clamp(state.camDist + e.deltaY * 0.01, 4.5, 22); };
       el.addEventListener('pointerdown', onPointerDown);
       el.addEventListener('pointermove', onPointerMove);
       el.addEventListener('pointerup', onPointerUp);
+      el.addEventListener('pointercancel', onPointerCancel);
+      el.style.touchAction = 'none'; // vuốt trên cảnh để xoay / nhìn, không để trình duyệt cuộn hay huỷ thao tác
       el.addEventListener('wheel', onWheel, { passive: false });
 
       /* --- Vòng lặp --- */
@@ -1007,13 +1025,25 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
             }
           }
         }
+        // Camera: đang ngồi thì ở tầm mắt người ngồi nhìn theo hướng ghế; chọn nhân vật thì nhìn vào mặt nhân vật;
+        // còn lại góc nhìn thứ nhất (tầm mắt, nhân vật ẩn) hoặc thứ ba theo lựa chọn của người xem
+        const camMode = cameraMode({ mode: viewModeRef.current, seated: !!seat, picking: pickingRef.current });
+        if (camMode === FIRST_PERSON) state.rot = state.camYaw + Math.PI; // nhân vật (ẩn) và chấm bản đồ quay theo hướng nhìn
         player.group.position.set(state.x, bob, state.z); player.group.rotation.y = state.rot;
+        player.group.visible = playerVisible(camMode);
+        const camNear = camMode === FIRST_PERSON ? FIRST_PERSON_NEAR : THIRD_PERSON_NEAR;
+        if (camera.near !== camNear) { camera.near = camNear; camera.updateProjectionMatrix(); }
 
-        // Camera: đang ngồi thì ở tầm mắt người ngồi nhìn theo hướng ghế; còn lại góc nhìn thứ ba
         if (seat) {
           const { eye, dir } = seat.view;
           camera.position.set(eye.x, eye.y, eye.z);
           camTarget.set(eye.x + dir.x * 10, eye.y, eye.z + dir.z * 10);
+          camera.lookAt(camTarget);
+        } else if (camMode === FIRST_PERSON) {
+          // mắt ngay giữa vòng va chạm của người chơi (cách tường ≥ PLAYER_CLEARANCE) nên không cần đẩy camera ra khỏi tường
+          const { eye, target } = firstPersonPose(state, state.camYaw, state.lookPitch);
+          camera.position.set(eye.x, eye.y, eye.z);
+          camTarget.set(target.x, target.y, target.z);
           camera.lookAt(camTarget);
         } else {
           const picking = pickingRef.current; // đang chọn nhân vật: nhìn gần, từ phía trước mặt
@@ -1031,24 +1061,31 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           camTarget.lerp(new THREE.Vector3(state.x, 1.4, state.z), Math.min(1, dt * 10));
           camera.lookAt(camTarget);
         }
-        for (const c of fv.cuts) c.plane.constant = cutConstant(c.height, camera.position.y);
+        // góc nhìn thứ nhất: mắt luôn ở dưới trần nơi đang đứng – không cắt nhà búp bê
+        for (const c of fv.cuts) c.plane.constant = camMode === FIRST_PERSON ? NO_CUT : cutConstant(c.height, camera.position.y);
 
         // Điểm tham quan và điểm thông tin: nhấp nháy + tìm điểm gần nhất
         let near = null, nearD = Infinity;
         // đang ngồi xem: ẩn quả cầu, vòng sáng và tên điểm để không che màn hình
+        // góc nhìn thứ nhất: quả cầu sát mắt mờ dần, không che cả khung hình
+        const glowFade = (x, y, z) => (camMode === FIRST_PERSON ? markerFade(camera.position.distanceTo(_lp.set(x, y, z))) : 1);
         fv.spots.forEach((s, i) => {
           s.group.visible = !seat;
           const p = (Math.sin(t * 2.4 + i) + 1) / 2;
           s.ring.scale.setScalar(1 + p * 0.35); s.ring.material.opacity = 0.9 - p * 0.5;
-          s.halo.scale.setScalar(1.6 + p * 1.4); s.halo.material.opacity = 0.45 - p * 0.35;
           s.glow.position.y = 1.9 + Math.sin(t * 1.6 + i) * 0.08;
+          const fade = glowFade(s.x, s.glow.position.y, s.z);
+          s.halo.scale.setScalar(1.6 + p * 1.4); s.halo.material.opacity = (0.45 - p * 0.35) * fade;
+          s.glow.material.opacity = fade;
           s.label.visible = fitLabel(s.label, camera, container.clientWidth, container.clientHeight);
           const d = Math.hypot(s.x - state.x, s.z - state.z); if (d < 4.2 && d < nearD) { nearD = d; near = s.target; }
         });
         fv.infoPoints.forEach((s, i) => {
           s.group.visible = !seat;
           const p = (Math.sin(t * 2.2 + i) + 1) / 2;
-          s.halo.scale.setScalar(0.9 + p * 0.7); s.halo.material.opacity = 0.4 - p * 0.3;
+          const fade = glowFade(s.x, s.y, s.z);
+          s.halo.scale.setScalar(0.9 + p * 0.7); s.halo.material.opacity = (0.4 - p * 0.3) * fade;
+          s.glow.material.opacity = fade;
           const standD = Math.hypot(s.standX - state.x, s.standZ - state.z);
           if (standD < POINT_RANGE && standD < nearD) { nearD = standD; near = s.target; }
           const showLabel = Math.hypot(s.x - state.x, s.z - state.z) < LABEL_RANGE;
@@ -1097,7 +1134,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         delete apiRef.current.setCharacter;
         cancelAnimationFrame(reqId);
         window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('resize', onResize);
-        el.removeEventListener('pointerdown', onPointerDown); el.removeEventListener('pointermove', onPointerMove); el.removeEventListener('pointerup', onPointerUp); el.removeEventListener('wheel', onWheel);
+        el.removeEventListener('pointerdown', onPointerDown); el.removeEventListener('pointermove', onPointerMove); el.removeEventListener('pointerup', onPointerUp); el.removeEventListener('pointercancel', onPointerCancel); el.removeEventListener('wheel', onWheel);
         scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((mm) => { mm.map?.dispose?.(); mm.gradientMap?.dispose?.(); mm.dispose?.(); }); });
         scene.background?.dispose?.();
         fv.exhibitMgr.dispose();
@@ -1136,6 +1173,16 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   // Hàm cho vòng lặp 3D gọi ngược ra giao diện
   apiRef.current.open = openTarget;
   apiRef.current.toggleMap = () => { if (!preview && !showCharacters) setShowMap((v) => !v); };
+  const toggleView = () => {
+    if (preview) return;
+    const next = toggleViewMode(viewModeRef.current);
+    viewModeRef.current = next; // vòng lặp 3D đổi camera ngay khung hình sau
+    chosenViewMode = next;
+    saveViewMode(browserStorage(), next);
+    setViewMode(next);
+    setShowHint(false);
+  };
+  apiRef.current.toggleView = toggleView;
   const finishCharacters = () => {
     chosenCharacterId = characterId;
     saveCharacterId(browserStorage(), characterId);
@@ -1203,6 +1250,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         {!preview && <button onClick={() => setMuted((v) => !v)} aria-pressed={muted} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label={muted ? 'Bật tiếng' : 'Tắt tiếng'} title={muted ? 'Bật tiếng' : 'Tắt tiếng'}>
           {muted ? <VolumeX className="w-6 h-6 text-fg" /> : <Volume2 className="w-6 h-6 text-fg" />}
         </button>}
+        {!preview && <button onClick={toggleView} data-testid="view-toggle" data-view={viewMode} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label={firstPerson ? 'Góc nhìn thứ ba' : 'Góc nhìn thứ nhất'} title={firstPerson ? 'Góc nhìn thứ ba (V)' : 'Góc nhìn thứ nhất (V)'}>
+          {firstPerson ? <PersonStanding className="w-6 h-6 text-fg" /> : <ScanEye className="w-6 h-6 text-fg" />}
+        </button>}
         {!preview && CHARACTERS.length > 1 && <button onClick={() => { setShowMenu(false); if (showCharacters) finishCharacters(); else { apiRef.current.standUp?.(); setShowCharacters(true); } }} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label="Chọn nhân vật" title="Chọn nhân vật">
           <UserRound className="w-6 h-6 text-fg" />
         </button>}
@@ -1245,6 +1295,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
             <p><b>W A S D</b> / <b>phím mũi tên</b>: di chuyển · <b>Shift</b>: chạy</p>
             <p><b>Kéo chuột</b>: xoay camera · <b>Cuộn</b>: phóng to/thu nhỏ</p>
             <p><b>Click sàn</b>: đi tới · <b>E</b>: xem điểm gần nhất · <b>M</b>: bản đồ</p>
+            <p><b>V</b>: đổi góc nhìn thứ nhất / thứ ba</p>
           </div>
         </div>
       )}
