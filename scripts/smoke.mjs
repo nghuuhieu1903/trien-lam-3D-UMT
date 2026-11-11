@@ -1,6 +1,7 @@
 // Kiểm tra giao diện bằng Chrome thật (puppeteer-core). Dùng: node scripts/smoke.mjs <kịch bản>
 // Biến môi trường: BASE_URL (mặc định http://localhost:3011), CHROME_PATH.
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { crc32, deflateSync } from 'node:zlib';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 
@@ -23,6 +24,25 @@ async function adminLogin(page, password = ADMIN_PASSWORD) {
   await page.waitForSelector('#admin-password', { timeout: 30000 });
   await page.type('#admin-password', password);
   await page.click('button[type=submit]');
+}
+
+// PNG đơn sắc cỡ w x h, đủ để thử tải ảnh lên.
+function makePng(w, h) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 200)]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(Array(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
 }
 
 const scenarios = {
@@ -680,6 +700,137 @@ const scenarios = {
     await page.waitForSelector('#admin-password', { timeout: 10000 }).catch(() => errors.push('Đăng xuất không quay về form đăng nhập'));
     const unexpected = bad.filter((b) => !b.startsWith('401 ') && !b.startsWith('404 '));
     if (unexpected.length) errors.push(`Phản hồi lỗi bất ngờ: ${unexpected.join(' | ')}`);
+  },
+
+  // Tầng & thang máy, Sao lưu: đổi trạng thái tầng 2, xuất bản, khôi phục bản sao lưu. Cần ADMIN_PASSWORD.
+  // Kết thúc trả bản nháp và bản đã xuất bản về "Mở" nên chạy lại được.
+  async floors(page, shot, errors) {
+    if (!ADMIN_PASSWORD) { errors.push('Thiếu ADMIN_PASSWORD'); return; }
+    const clickByText = async (selector, label) => {
+      const h = await page.evaluateHandle((sel, l) => [...document.querySelectorAll(sel)].find((b) => b.innerText.trim() === l), selector, label);
+      const el = h.asElement();
+      if (!el) throw new Error(`Không thấy nút "${label}"`);
+      await el.click();
+    };
+    const waitText = (needle, timeout = 20000) => page.waitForFunction((n) => document.body.innerText.includes(n), { timeout }, needle);
+    const siteStatus = (id) => page.evaluate(async (fid) => {
+      const site = await (await fetch('/data/site.json', { cache: 'no-store' })).json();
+      return site.floors.find((f) => f.id === fid)?.status;
+    }, id);
+    const openFloors = async () => {
+      await clickByText('nav button', 'Tầng & thang máy');
+      await page.waitForSelector('[data-floor-id="2"]', { timeout: 30000 });
+    };
+    const setStatus = async (v) => { await page.select('#flr-status-2', v); await sleep(100); };
+    const retype = async (sel, text) => {
+      await page.$eval(sel, (el) => { el.focus(); el.select(); });
+      await page.type(sel, text);
+    };
+
+    await page.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
+    await adminLogin(page);
+    await page.waitForSelector('nav', { timeout: 30000 });
+    await openFloors();
+    await shot('list');
+
+    const rooms1 = await page.$eval('[data-floor-id="1"] [data-testid=floor-rooms]', (el) => el.innerText);
+    if (!/\d+ phòng/.test(rooms1)) errors.push(`Tóm tắt số phòng tầng 1 sai: ${rooms1}`);
+    const shellText = await page.$eval('#flr-shell-2', (el) => el.selectedOptions[0].innerText);
+    if (!shellText.includes('thiếu file khung')) errors.push(`Khung chưa có file không được đánh dấu: ${shellText}`);
+
+    // Tỉ lệ khung ngoài 0,5–3 bị chặn
+    await retype('#flr-scale-2', '5');
+    await clickByText('button', 'Xuất bản');
+    await page.waitForSelector('[role=alert]', { timeout: 5000 }).catch(() => errors.push('Tỉ lệ khung 5 không bị chặn'));
+    if (!(await page.$eval('[data-floor-id="2"]', (el) => el.innerText.includes('từ 0.5 đến 3')))) errors.push('Không hiện lỗi tỉ lệ khung');
+    await retype('#flr-scale-2', '1');
+
+    // Thêm tầng: trùng mã bị chặn, mã mới dùng khung 3
+    await retype('#flr-new-id', '1');
+    await clickByText('button', 'Thêm tầng');
+    await waitText('Mã tầng này đã có').catch(() => errors.push('Mã tầng trùng không bị chặn'));
+    await retype('#flr-new-id', 'tmp x');
+    await clickByText('button', 'Thêm tầng');
+    await waitText('Mã tầng chỉ gồm').catch(() => errors.push('Mã tầng sai ký tự không bị chặn'));
+    await retype('#flr-new-id', 'tmp');
+    await clickByText('button', 'Thêm tầng');
+    await page.waitForSelector('[data-floor-id="tmp"]', { timeout: 5000 }).catch(() => errors.push('Thêm tầng mới không hiện thẻ'));
+    const newShell = await page.$eval('#flr-shell-tmp', (el) => el.value).catch(() => '');
+    if (newShell !== '3') errors.push(`Tầng mới phải dùng khung 3, đang là "${newShell}"`);
+    await shot('added');
+
+    // Tải ảnh sa bàn: lưu địa chỉ ảnh -1600, không phải mã trơn
+    const png = path.join(OUT_DIR, 'floors-plan.png');
+    writeFileSync(png, makePng(64, 48));
+    const input = await page.$('#flr-plan-tmp');
+    await input.uploadFile(png);
+    await page.waitForSelector('[data-floor-id="tmp"] [data-testid=plan-preview]', { timeout: 30000 }).catch(() => errors.push('Tải ảnh sa bàn xong mà không thấy ảnh'));
+    const src = await page.$eval('[data-floor-id="tmp"] [data-testid=plan-preview]', (el) => el.getAttribute('src')).catch(() => '');
+    const m = /^\/uploads\/([^/]+)-1600\.webp$/.exec(src);
+    if (!m) errors.push(`plan.image phải là /uploads/<id>-1600.webp, đang là "${src}"`);
+    else {
+      const del = await page.evaluate(async (id) => {
+        const got = (await fetch(`/uploads/${id}-1600.webp`, { cache: 'no-store' })).status;
+        const res = await fetch(`/api/images/${id}`, { method: 'DELETE' });
+        return { got, del: res.status };
+      }, m[1]);
+      if (del.got !== 200) errors.push(`Ảnh sa bàn trả ${del.got} (cần 200)`);
+      if (del.del !== 200) console.log(`Dọn ảnh thử trả ${del.del}`);
+    }
+
+    // Có thay đổi chưa lưu thì rời màn hình phải hỏi; tải lại để bỏ các thay đổi thử
+    await clickByText('nav button', 'Sao lưu');
+    await page.waitForSelector('[role=dialog]', { timeout: 5000 }).catch(() => errors.push('Sửa dở rồi rời màn hình mà không hỏi'));
+    await page.keyboard.press('Escape');
+    await page.reload({ waitUntil: 'load', timeout: 60000 });
+    await page.waitForSelector('nav', { timeout: 30000 });
+    await openFloors();
+    if (await page.$('[data-floor-id="tmp"]')) errors.push('Tầng thử vẫn còn sau khi tải lại mà chưa lưu');
+
+    // Đưa về trạng thái chuẩn "Mở", đã xuất bản
+    if ((await page.$eval('#flr-status-2', (el) => el.value)) !== 'open' || (await siteStatus('2')) !== 'open') {
+      await setStatus('open');
+      await clickByText('button', 'Xuất bản');
+      await waitText('Đã xuất bản');
+      await page.reload({ waitUntil: 'load', timeout: 60000 });
+      await page.waitForSelector('nav', { timeout: 30000 });
+      await openFloors();
+    }
+
+    // Đổi tầng 2 sang "Sắp mở" rồi xuất bản
+    await setStatus('soon');
+    await clickByText('button', 'Xuất bản');
+    await waitText('Đã xuất bản').catch(() => errors.push('Xuất bản không báo thành công'));
+    if ((await siteStatus('2')) !== 'soon') errors.push('Sau khi xuất bản, /data/site.json tầng 2 không phải soon');
+    await shot('published-soon');
+
+    // Khôi phục bản sao lưu site mới nhất (bản trước khi xuất bản)
+    await clickByText('nav button', 'Sao lưu');
+    await page.waitForSelector('[data-kind=site] [data-backup-file]', { timeout: 20000 });
+    await shot('backups');
+    await (await page.$('[data-kind=site] [data-backup-file] button')).click();
+    await page.waitForSelector('[role=dialog]', { timeout: 5000 });
+    await shot('restore-dialog');
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    if (await page.$('[role=dialog]')) errors.push('Esc không đóng hộp thoại khôi phục');
+    if ((await siteStatus('2')) !== 'soon') errors.push('Huỷ khôi phục mà dữ liệu vẫn bị đổi');
+    await (await page.$('[data-kind=site] [data-backup-file] button')).click();
+    await page.waitForSelector('[role=dialog]', { timeout: 5000 });
+    await clickByText('[role=dialog] button', 'Khôi phục');
+    await waitText('Đã khôi phục bản').catch(() => errors.push('Khôi phục không báo thành công'));
+    if ((await siteStatus('2')) !== 'open') errors.push('Sau khi khôi phục, /data/site.json tầng 2 không về open');
+
+    // Bản nháp vẫn là "Sắp mở": trả về "Mở" và lưu để lần chạy sau sạch
+    await openFloors();
+    await setStatus('open');
+    await clickByText('button', 'Lưu nháp');
+    await waitText('Đã lưu nháp').catch(() => errors.push('Lưu nháp không báo thành công'));
+
+    // Đổi mật khẩu: màn hình có sẵn
+    await clickByText('nav button', 'Đổi mật khẩu');
+    await page.waitForSelector('input[type=password]', { timeout: 5000 }).catch(() => errors.push('Không mở được màn Đổi mật khẩu'));
+    await shot('password');
   },
 };
 

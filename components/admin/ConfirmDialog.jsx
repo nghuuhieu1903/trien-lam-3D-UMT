@@ -3,7 +3,7 @@
 import React, { useEffect, useRef } from 'react';
 import { btnDanger, btnSecondary } from './ui';
 
-export default function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Huỷ', busy, onConfirm, onCancel }) {
+export default function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Huỷ', busy, busyLabel = 'Đang xoá…', onConfirm, onCancel }) {
   const cancelRef = useRef(null);
   useEffect(() => {
     cancelRef.current?.focus();
@@ -20,7 +20,7 @@ export default function ConfirmDialog({ title, children, confirmLabel, cancelLab
         <div className="text-fg-secondary">{children}</div>
         <div className="flex justify-end gap-3">
           <button ref={cancelRef} type="button" onClick={onCancel} className={btnSecondary}>{cancelLabel}</button>
-          <button type="button" onClick={onConfirm} disabled={busy} className={btnDanger}>{busy ? 'Đang xoá…' : confirmLabel}</button>
+          <button type="button" onClick={onConfirm} disabled={busy} className={btnDanger}>{busy ? busyLabel : confirmLabel}</button>
         </div>
       </div>
     </div>

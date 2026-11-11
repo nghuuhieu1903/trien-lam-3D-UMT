@@ -2,7 +2,9 @@
 
 import React, { useCallback, useRef, useState } from 'react';
 import AdminGate from './AdminGate';
+import BackupsPanel from './BackupsPanel';
 import ConfirmDialog from './ConfirmDialog';
+import FloorSettings from './FloorSettings';
 import FrameAssigner from './FrameAssigner';
 import ImageLibrary from './ImageLibrary';
 import LayoutEditor from './LayoutEditor';
@@ -50,20 +52,11 @@ function ExhibitsScreen({ onDirtyChange }) {
   );
 }
 
-function Placeholder({ title }) {
-  return (
-    <section>
-      <h1 className="text-2xl font-extrabold text-fg">{title}</h1>
-      <p className="mt-3 text-fg-muted">Sẽ có ở bước sau.</p>
-    </section>
-  );
-}
-
 const SCREENS = [
   { id: 'exhibits', label: 'Ảnh trưng bày', render: ({ onDirtyChange }) => <ExhibitsScreen onDirtyChange={onDirtyChange} /> },
   { id: 'layout', label: 'Bố cục tầng', render: ({ onDirtyChange }) => <LayoutEditor onDirtyChange={onDirtyChange} /> },
-  { id: 'floors', label: 'Tầng & thang máy', render: () => <Placeholder title="Tầng & thang máy" /> },
-  { id: 'backups', label: 'Sao lưu', render: () => <Placeholder title="Sao lưu" /> },
+  { id: 'floors', label: 'Tầng & thang máy', render: ({ onDirtyChange }) => <FloorSettings onDirtyChange={onDirtyChange} /> },
+  { id: 'backups', label: 'Sao lưu', render: () => <BackupsPanel /> },
   { id: 'password', label: 'Đổi mật khẩu', render: () => <PasswordForm /> },
 ];
 
