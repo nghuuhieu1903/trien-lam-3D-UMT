@@ -172,3 +172,28 @@ Task 13: minor (deferred): ?floor=constructor reaches layout.floors inherited na
 Task 13: carry to Task 14: plan.image is used directly as href, so upload must store a URL (or resolve the id) and write imageW/imageH plus a sensible starting pxPerMeter (default 1 makes the image exceed the 400 m max view)
 Task 13: complete (commits 0d93558..ee1e2ee, review clean)
 PAUSED per user instruction after Task 13. Resume at Task 14.
+User said (11/11): continue, do the next 2 tasks (14, 15) then STOP.
+Ruling: uncommitted hand-made character-picker feature (CampusWorld3D.jsx, tourData characters[], lib/world/characters.js, smoke `character`, 2 FBX) committed as its own commit d2c5752 before Task 14; model/ source assets left untracked — Task 15 rewrites CampusWorld3D.jsx and would otherwise mix or clobber it; npm test 304 pass before commit — cost if wrong: one local commit to reset/amend.
+Task 14: dispatched (BASE d2c5752, implementer sonnet)
+Task 14: Ruling: plan.image stores the usable URL of the uploaded sa bàn (the -1600 variant served under /uploads), not the bare id, plus imageW/imageH from the uploaded image and a starting pxPerMeter = imageW / 80 (image spans ~80 m), offsetX/offsetZ centring it on the origin — plan says "lưu id ảnh", Task 13 renders plan.image as href (carry line) — cost if wrong: a later migration from URL to id.
+Task 14: Ruling: only floor-1 shell exists before Task 16; a new floor defaults to shell '3' (the rectangular-lobby shell Task 16 creates) and FloorSettings marks a chosen shell missing from listPieces().shells as "thiếu file khung" instead of hiding it — plan wording "kiểu tầng 3" — cost if wrong: one default value.
+Task 14: note: "Đổi mật khẩu" (PasswordForm in AdminApp) already exists from Task 11 — only verify, do not rebuild.
+Task 15: Ruling (pre-dispatch): plan order defect — T15 smoke `elevator` needs shells for floors 2/3/9 that T16 creates (T16 consumes T15). T15 smoke serves a test-only rectangular hall shell fixture (tests/fixtures/, elevator at floor-1 plan position ×1.75) for /floors/{2,3,9}/shell.js via Puppeteer request interception ONLY when the real file 404s on disk; it checks floor change, standing in cabin, and the 404 failure path (Review Focus 3). The "see libhall/winlab/imac/studio on 3, auditorium on 9" checks move to T16, which adds them to the `elevator` smoke once real shells exist — cost if wrong: room visibility on 3/9 checked one task later.
+Task 14: implementer DONE_WITH_CONCERNS b3e0686 (304 pass, smoke floors OK; concern: restoring a site/layout backup leaves the draft stale so next publish overwrites it); review dispatched (sonnet)
+Task 14: review → Needs fixes (Important: restoring site/layout backup leaves draft stale → next publish silently overwrites the restore)
+Task 14: Ruling: restore of site or layout also replaces the matching part of the draft (server-side in the restore route, keeping the draft revision protocol), so screens reload restored values — recovery feature must not be undone by the next publish — cost if wrong: unpublished draft edits are dropped on restore (dialog says so).
+Task 14: Ruling: fold minors stale-closure in uploadPlan (functional setDoc) and trace/explain the smoke 404 into the fix round; resolve the 2 ⚠️ items (upload w/h match the stored -1600 variant; store backs up current file before restore) — same code, cheap — cost: none.
+Task 14: minor (deferred): orphaned sa bàn uploads when change discarded; scale error prints "0.5" vs label "0,5"; restore confirm styled btnDanger; no unit tests for scaleError/plan geometry; FloorSettings 286 lines
+Task 14: fix round 1/5 (5 addressed, 0 open; commits b3e0686..52db4e0)
+Task 14: minor (deferred): restore succeeds but draft write fails → throws with draft stale (retry redoes both); restored content carries old `revision` field into draft.site/draft.layout
+Task 14: complete (commits d2c5752..52db4e0, review clean)
+Task 15: dispatched (BASE 52db4e0, implementer opus)
+Task 15: carries Task 7 minor (floor change must not reuse saved coords: apply saved state only when floorId matches) and Task 13 minor (Object.hasOwn for floor-id lookups); 'soon' floors not selectable.
+Task 15: implementer DONE 429f804 (323 pass; smoke elevator, floor1, character, exhibit, preview, layout OK; added mute button; removed floor-1 placeholder elevator box from shell.js); review dispatched (opus)
+Task 15: review → Needs fixes (Important: cabin door 2.1 m high < 2.6 m constraint; stalled floor load leaves player frozen in cabin forever)
+Task 15: Ruling: fold minors 1 (mount new floor before unmounting old, in try/catch → failed()), 2 (pin open at exactly 0.8 s), 5 (log err.message) into the fix round, and resolve ⚠️ cabin fits inside floor-1 walls at ELEVATOR_PX ×1.75 — minor 1 is the same strand-the-player path as Important 2 — cost: none.
+Task 15: minor (deferred): arrival always uses cabins[0]; smoke flag fail2 drives two scenarios; text-white instead of text-primary-foreground on new active buttons; CampusWorld3D 1279 lines (floor lifecycle could move to lib/world); data refetch per trip; smoke order affects results (layout smoke publishes overlap into shared temp storage)
+Task 15: fix round 1/5 (6 addressed, 0 open; commits 429f804..277d786)
+Task 15: minor (deferred): a loadFloor that resolves after the timeout is discarded without disposeTree (JS-heap only); build-failure-on-arrive path has no integration test
+Task 15: complete (commits 52db4e0..277d786, review clean)
+PAUSED per user instruction after Task 15. Resume at Task 16 (Task 16 must also add the floor-3/9 room checks to the `elevator` smoke — see Task 15 pre-dispatch ruling).

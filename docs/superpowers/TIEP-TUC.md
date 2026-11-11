@@ -8,11 +8,11 @@ Mở Claude Code trong thư mục `Trienlam test`, rồi dán câu sau:
 
 ## Đang dừng ở đâu
 
-**Đã xong và được duyệt:** Task 1, 2, 3, 3A, 4–13. **Làm tiếp từ Task 14** (màn hình Tầng & thang máy, Sao lưu).
+**Đã xong và được duyệt:** Task 1, 2, 3, 3A, 4–15. **Làm tiếp từ Task 16** (tầng 2 Phòng Vinh Danh, khung tầng 3 và 9).
 
 **Việc phải nhớ khi làm tiếp** (chi tiết trong sổ theo dõi):
-- **Task 14:** tải sa bàn phải ghi `plan.image` là URL dùng được cho `href`, kèm `imageW`, `imageH` và `pxPerMeter` khởi đầu hợp lý. Xem dòng `Task 13: carry to Task 14`.
-- **Task 15:** đổi tầng đang dùng lại toạ độ đã lưu của tầng cũ (phần `Task 7: minor`). Sửa `?floor=constructor` bằng `Object.hasOwn` (phần `Task 13: minor`).
+- **Task 16:** smoke `elevator` hiện dùng khung tầng giả (trong `tests/fixtures/`) cho tầng 2, 3, 9 khi chưa có file thật. Task 16 phải thêm vào smoke này bước kiểm tra thấy `libhall`, `winlab`, `imac`, `studio` ở lầu 3 và `auditorium` ở lầu 9. Xem dòng `Task 15: Ruling (pre-dispatch)`.
+- Cabin thang máy thật nằm trong `lib/world/elevator.js`, cao 3 m, cửa 1,8 × 2,6 m. Hộp thang máy tạm của tầng 1 đã bỏ khỏi `shell.js`.
 
 ## Dành cho Claude: đọc theo thứ tự này
 
