@@ -66,12 +66,12 @@
     "2": {
       "shellScale": 1,
       "plan": {
-        "image": null,
-        "imageW": 0,
-        "imageH": 0,
-        "pxPerMeter": 1,
-        "offsetX": 0,
-        "offsetZ": 0,
+        "image": "/panos/lau_2.jpg",
+        "imageW": 1045,
+        "imageH": 957,
+        "pxPerMeter": 22.43,
+        "offsetX": -21.5247,
+        "offsetZ": -21.3821,
         "rotation": 0
       },
       "rooms": [],
@@ -91,27 +91,27 @@
       "rooms": [
         {
           "id": "libhall",
-          "x": -11,
-          "z": -12,
+          "x": 8.4,
+          "z": -8.8,
           "rot": 0
         },
         {
           "id": "winlab",
-          "x": 11,
-          "z": -12,
-          "rot": 0
+          "x": -8.1,
+          "z": -8,
+          "rot": 180
         },
         {
           "id": "imac",
-          "x": -11,
-          "z": 12,
+          "x": -8.4,
+          "z": 10.6,
           "rot": 0
         },
         {
           "id": "studio",
-          "x": 11,
-          "z": 12,
-          "rot": 0
+          "x": 5.8,
+          "z": 11,
+          "rot": 180
         }
       ],
       "connections": []

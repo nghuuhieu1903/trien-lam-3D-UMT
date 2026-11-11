@@ -112,4 +112,27 @@ describe('assembleFloor', () => {
     expect(p.world.y).toBeCloseTo(loc.y, 6);
     expect(r.updaters).toEqual([upd, upd]);
   });
+
+  it('keeps the rot of shell colliders (diagonal walls, turned standees)', () => {
+    const ctx = { ...createRoomCtx(THREE), shellScale: 1 };
+    const shell = {
+      meta: { id: 'diag', name: 'Chéo', walkable: [[-10, -10], [10, -10], [10, 10], [-10, 10]], elevators: [] },
+      group: new THREE.Group(),
+      colliders: [{ x: 0, z: 0, w: 4, d: 0.2, rot: 45 }],
+    };
+    const r = assembleFloor(THREE, ctx, { floorId: 'd', shell, rooms: {}, floorLayout: layout([]) });
+    const edges = r.segments.slice(4); // 4 cạnh walkable, rồi tới 4 cạnh collider
+    expect(edges.length).toBe(4);
+    const xs = edges.map((s) => s[0]);
+    const zs = edges.map((s) => s[1]);
+    // xoay 45°: các góc nằm gần đường chéo x = z, không còn là hình chữ nhật 4 × 0,2 thẳng trục
+    expect(Math.max(...xs)).toBeCloseTo(Math.SQRT1_2 * 2.1, 5);
+    expect(Math.max(...zs)).toBeCloseTo(Math.SQRT1_2 * 2.1, 5);
+    // collider xoay 45°: phòng đặt ở góc (1,5; -1,5) không chạm, ở (1,5; 1,5) chồng lên
+    const sample = { meta: { id: 's', name: 'S', size: { w: 1, d: 1, h: 3 }, doors: [] }, group: new THREE.Group(), colliders: [] };
+    const at = (x, z) => assembleFloor(THREE, ctx, { floorId: 'd', shell, rooms: { s: sample }, floorLayout: layout([{ id: 's', x, z, rot: 0 }]) })
+      .issues.filter((i) => i.code === 'OVERLAP');
+    expect(at(1.5, -1.5)).toEqual([]);
+    expect(at(1.5, 1.5).length).toBe(1);
+  });
 });

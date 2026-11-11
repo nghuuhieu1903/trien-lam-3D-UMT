@@ -1,0 +1,37 @@
+// Khung tầng 3 – Thư viện & Phòng Lab. Không có bản vẽ riêng: cùng khối nhà với lầu 2 (đường bao, lõi
+// thang bộ, lõi kỹ thuật, thang máy – dùng chung ../_lib/building.js), bên trong là sàn trống để đặt 4 phòng
+// libhall, winlab, imac, studio thành hai dãy hai bên hành lang giữa rộng 4 m (z -0,6 → 3,4, chạy Đông–Tây,
+// thông ra sảnh thang máy ở đầu Đông). Vị trí phòng nằm trong storage-seed/data/layout.json.
+import { walkable, COLUMNS, ELEVATOR, ELEVATOR_WAIT, buildBuilding } from '../_lib/building.js';
+
+const HEIGHT = 4.5;
+
+// Chỉ giữ hàng cột z = 0 (nằm trong hành lang giữa, còn ≥ 2,9 m lối đi phía Nam). Các cột khác của lưới
+// rơi vào bên trong 4 phòng theo bố cục khởi tạo nên bỏ ở tầng này (phòng tự có tường, không cần cột lộ ra).
+const CORRIDOR_COLUMNS = COLUMNS.filter(([, z]) => z === 0);
+
+const CORRIDOR = { x: 2.5, z: 1.4 };
+
+export const meta = {
+  id: 'floor3',
+  name: 'Lầu 3 – Thư viện & Phòng Lab',
+  walkable: walkable(),
+  elevators: [{ ...ELEVATOR }],
+  anchors: {
+    center: CORRIDOR,
+    hall: CORRIDOR,
+    elevator: { ...ELEVATOR_WAIT },
+    entrance: { ...ELEVATOR_WAIT },
+  },
+  frames: [],
+};
+
+export function build(THREE, ctx) {
+  const { group, colliders } = buildBuilding(THREE, ctx, {
+    height: HEIGHT,
+    columns: CORRIDOR_COLUMNS,
+    floor: { base: ctx.palette.floor, line: '#ddd3c4' },
+  });
+  // Thang máy: chỉ khai báo trong meta.elevators; cabin do tour dựng (lib/world/elevator.js).
+  return { group, colliders };
+}

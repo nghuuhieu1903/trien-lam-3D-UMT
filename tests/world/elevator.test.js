@@ -292,6 +292,62 @@ describe('floor 1: the cabin fits the shell and the seed layout', () => {
   });
 });
 
+describe.each(['2', '3'])('floor %s: the cabin fits the shell and the seed layout', (floorId) => {
+  const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
+  const seed = JSON.parse(readFileSync(new URL('../../storage-seed/data/layout.json', import.meta.url), 'utf8')).floors[floorId];
+
+  it('cabin + 2.2 m in front of the door lie inside walkable and clear of colliders and rooms', async () => {
+    const ctx = { ...createRoomCtx(THREE), shellScale: seed.shellScale };
+    const shellP = await loadPiece(url('public', 'floors', floorId, 'shell.js'), { isShell: true });
+    expect(shellP.errors).toEqual([]);
+    const shell = instantiatePiece(THREE, ctx, shellP);
+    expect(shell.isPlaceholder).toBe(false);
+    const rooms = {};
+    for (const pl of seed.rooms) {
+      const p = await loadPiece(url('public', 'rooms', `${pl.id}.js`), { expectedId: pl.id });
+      rooms[pl.id] = instantiatePiece(THREE, ctx, p, { id: pl.id });
+    }
+    const a = assembleFloor(THREE, ctx, { floorId, shell, rooms, floorLayout: seed });
+    expect(a.elevators.length).toBe(1);
+    const e = a.elevators[0];
+    const cabin = buildElevatorCabin(THREE, ctx, e);
+    const body = { x: e.x, z: e.z, w: CABIN.w, d: CABIN.d, rot: e.rot };
+    expect(polygonContainsRect(a.walkable, { ...body, w: body.w + 0.3, d: body.d + 0.3 })).toBe(true);
+    expect(polygonContainsRect(a.walkable, cabin.frontRect)).toBe(true);
+    for (const c of shell.colliders) {
+      const r = { x: c.x, z: c.z, w: c.w, d: c.d, rot: c.rot || 0 };
+      expect(rectsOverlap(r, body)).toBe(false);
+      expect(rectsOverlap(r, cabin.frontRect)).toBe(false);
+    }
+    for (const pl of seed.rooms) {
+      const { w, d } = rooms[pl.id].meta.size;
+      const r = { x: pl.x, z: pl.z, w, d, rot: pl.rot || 0 };
+      expect(rectsOverlap(r, body), pl.id).toBe(false);
+      expect(rectsOverlap(r, cabin.frontRect), pl.id).toBe(false);
+    }
+    const hit = a.segments.filter(([x1, z1, x2, z2]) => [body, cabin.frontRect].some((r) => inRect((x1 + x2) / 2, (z1 + z2) / 2, r)));
+    expect(hit).toEqual([]);
+    // chỗ đứng chờ (anchors.elevator) ở ngay trước cửa
+    expect(inRect(a.anchors.elevator.x, a.anchors.elevator.z, cabin.frontRect)).toBe(true);
+  });
+});
+
+describe('floors 2 and 3 share one elevator shaft', () => {
+  const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
+  it('their elevators coincide within 0.01 m', async () => {
+    const shells = [];
+    for (const id of ['2', '3']) {
+      const p = await loadPiece(url('public', 'floors', id, 'shell.js'), { isShell: true });
+      expect(p.errors).toEqual([]);
+      shells.push(p.meta.elevators[0]);
+    }
+    const [a, b] = shells;
+    expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(a.z - b.z)).toBeLessThanOrEqual(0.01);
+    expect(a.rot).toBe(b.rot);
+  });
+});
+
 describe('withTimeout', () => {
   it('passes the result through when in time', async () => {
     await expect(withTimeout(Promise.resolve(7), 50)).resolves.toBe(7);

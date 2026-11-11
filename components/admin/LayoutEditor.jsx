@@ -71,7 +71,7 @@ async function loadShell(floor, shellScale) {
       ok: true,
       walkable: (inst.meta.walkable || []).map(([x, z]) => [x * shellScale, z * shellScale]),
       elevators: (inst.meta.elevators || []).map((e) => ({ x: e.x * shellScale, z: e.z * shellScale, rot: e.rot || 0 })),
-      obstacles: (inst.colliders || []).map((c) => ({ x: c.x, z: c.z, w: c.w, d: c.d, rot: 0 })),
+      obstacles: (inst.colliders || []).map((c) => ({ x: c.x, z: c.z, w: c.w, d: c.d, rot: c.rot || 0 })),
     };
   } catch (e) {
     return { ok: false, errors: [e.message] };
@@ -504,7 +504,7 @@ function FloorWorkspace({ floor, shell, pieces, metas, listing, placedElsewhere,
             />
           )}
           <polygon points={shell.walkable.map((p) => p.join(',')).join(' ')} {...NS} strokeWidth={2} fillOpacity={0.35} className="fill-surface stroke-fg-muted" />
-          {shell.obstacles.map((o, i) => <rect key={i} x={o.x - o.w / 2} y={o.z - o.d / 2} width={o.w} height={o.d} className="fill-fg-subtle" />)}
+          {shell.obstacles.map((o, i) => <rect key={i} x={o.x - o.w / 2} y={o.z - o.d / 2} width={o.w} height={o.d} transform={o.rot ? `rotate(${o.rot} ${o.x} ${o.z})` : undefined} className="fill-fg-subtle" />)}
           {shell.elevators.map((el, i) => (
             <g key={i} transform={`translate(${el.x} ${el.z}) rotate(${el.rot})`}>
               <rect x={-1.6} y={-1.2} width={3.2} height={2.4} {...NS} strokeWidth={1.5} fillOpacity={0.3} className="fill-brand stroke-brand" />

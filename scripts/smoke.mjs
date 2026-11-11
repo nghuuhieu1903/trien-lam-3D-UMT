@@ -339,6 +339,66 @@ const scenarios = {
     if (await page.$('[data-testid=exhibit-panel]')) errors.push('Esc không đóng bảng');
   },
 
+  // Tầng 2 – Phòng Vinh Danh: đi thang máy (tab Tầng 2 trên bản đồ) lên tầng 2, ảnh mẫu gán vào standee t1
+  // (chặn request, không ghi vào storage), đứng trước t1, nhấn E → bảng ảnh có mục Thành tích.
+  async floor2(page, shot, errors) {
+    const thumb = readFileSync(path.resolve('public/panos/coffee/thumb.jpg'));
+    await page.setRequestInterception(true);
+    page.on('request', (req) => {
+      const { pathname } = new URL(req.url());
+      const json = (body) => req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+      if (pathname === '/data/exhibits.json') return json({ revision: 1, frames: { 'shell-2': { t1: { imageId: 'vd1', focusX: 0.5, focusY: 0.5 } } } });
+      if (pathname === '/data/images.json') {
+        return json({ revision: 1, items: { vd1: { title: 'Sinh viên tiêu biểu', caption: 'Khoa Công nghệ', credit: '', achievement: 'Thủ khoa đầu ra 2025', w: 900, h: 1600, createdAt: '2026-01-01T00:00:00Z' } } });
+      }
+      if (pathname.startsWith('/uploads/')) return req.respond({ status: 200, contentType: 'image/jpeg', body: thumb });
+      return req.continue();
+    });
+    await page.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    await page.click('button ::-p-text(MAP VIEW)');
+    await sleep(800);
+    await page.click('[data-floor-tab="2"]');
+    try {
+      await page.waitForFunction(() => document.querySelector('[data-floor-id]')?.dataset.floorId === '2', { timeout: 30000, polling: 200 });
+    } catch {
+      errors.push('Bấm tab Tầng 2 trên bản đồ mà không lên tầng 2');
+      return;
+    }
+    await sleep(2500);
+    await page.keyboard.press('Escape');
+    // bước ra khỏi cabin vào sảnh để chụp toàn cảnh
+    await page.keyboard.down('KeyW');
+    await sleep(1800);
+    await page.keyboard.up('KeyW');
+    await sleep(1500);
+    await shot('hall');
+    // tầm mắt: hạ camera thấp nhất, kéo gần nhất
+    const box = await (await page.$('canvas')).boundingBox();
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx, cy - 300, { steps: 10 });
+    await page.mouse.up();
+    for (let i = 0; i < 6; i++) await page.mouse.wheel({ deltaY: -400 });
+    await sleep(1500);
+    await shot('eye-level');
+
+    const placed = await page.evaluate(() => window.__umtDebug?.standBeforeFrame('shell-2', 't1'));
+    if (!placed) { errors.push('Không có standee t1 trên tầng 2'); return; }
+    await sleep(2500);
+    await shot('near-t1');
+    await page.keyboard.press('KeyE');
+    await sleep(800);
+    await shot('panel');
+    const text = await page.evaluate(() => document.querySelector('[data-testid=exhibit-panel]')?.innerText ?? null);
+    if (text === null) { errors.push('Nhấn E trước standee t1 không mở bảng ảnh'); return; }
+    console.log(`panel: ${JSON.stringify(text)}`);
+    if (!/thành tích/i.test(text)) errors.push('Bảng ảnh standee t1 thiếu mục Thành tích');
+    if (!text.includes('Thủ khoa đầu ra 2025')) errors.push('Bảng ảnh standee t1 thiếu nội dung thành tích');
+  },
+
   // Trang xem thử phòng: báo cáo hợp đồng + tour đi thử, cho từng phòng đã trích xuất.
   async preview(page, shot, errors, logs) {
     const ROOMS = ['atrium', 'lobby1', 'onehub', 'admissions', 'coffee1', 'library', 'libhall', 'winlab', 'imac', 'studio', 'auditorium'];
