@@ -12,6 +12,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createRoomCtx } from '@/lib/rooms/ctx';
 import { applyOverride, instantiatePiece } from '@/lib/rooms/loader';
 import { disposeGroup } from '@/lib/admin/pieceLoad';
+import { LOOK, applyRenderLook } from '@/lib/world/renderLook';
 
 export default function RoomView3D({ id, piece, override, isShell = false, shellScale = 1 }) {
   const mountRef = useRef(null);
@@ -31,8 +32,9 @@ export default function RoomView3D({ id, piece, override, isShell = false, shell
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     el.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xffffff, 1.5));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    const disposeLook = applyRenderLook(THREE, renderer, scene); // cùng tone mapping / phản chiếu với tour
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xffffff, LOOK.previewHemi));
+    const sun = new THREE.DirectionalLight(0xffffff, LOOK.previewSun);
     sun.position.set(-8, 20, -6);
     scene.add(sun);
     const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
@@ -61,6 +63,7 @@ export default function RoomView3D({ id, piece, override, isShell = false, shell
       ro?.disconnect();
       controls.dispose();
       if (viewRef.current?.group) disposeGroup(viewRef.current.group);
+      disposeLook();
       renderer.dispose();
       renderer.domElement.remove();
       viewRef.current = null;

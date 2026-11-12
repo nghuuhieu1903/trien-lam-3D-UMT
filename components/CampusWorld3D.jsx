@@ -24,6 +24,7 @@ import { TOUR_DATA, getNode, getPhotos } from '@/data/tourData';
 import { browserStorage, clipRole, findCharacter, hasCharacter, isFbxUrl, readSavedCharacterId, removeRootDrift, saveCharacterId } from '@/lib/world/characters';
 import { tokenHex } from '@/lib/tokens';
 import { createRoomCtx } from '@/lib/rooms/ctx';
+import { LOOK, applyRenderLook } from '@/lib/world/renderLook';
 import { loadPiece, instantiatePiece, applyOverride, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import { assembleFloor } from '@/lib/world/assembleFloor';
 import { fetchPublicData } from '@/lib/data/client';
@@ -104,7 +105,7 @@ const makeLabel = (text, { bg = '#ffffff', fg = COLORS.navy, size = 1, border = 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false })); // nhãn giữ trắng / xanh UMT đúng màu
   const hWorld = 0.55 * size;
   s.scale.set((hWorld * w) / h, hWorld, 1);
   s.userData.hBase = hWorld; s.userData.aspect = w / h;
@@ -162,8 +163,8 @@ function buildEnvironment(root, toon, outline) {
   const fog = new THREE.Fog('#d6f0fb', 70, 170);
 
   // Ánh sáng
-  root.add(new THREE.HemisphereLight('#e8f6ff', '#9fd36b', 1.6));
-  const sun = new THREE.DirectionalLight('#fff4de', 2.4);
+  root.add(new THREE.HemisphereLight('#e8f6ff', LOOK.hemiGround, LOOK.hemi));
+  const sun = new THREE.DirectionalLight(LOOK.sunColor, LOOK.sun);
   sun.position.set(cx - 30, 55, cz - 25);
   sun.target.position.set(cx, 0, cz);
   root.add(sun.target);
@@ -270,7 +271,7 @@ function disposeModel(root) {
     o.geometry?.dispose?.();
     o.skeleton?.dispose?.();
     (Array.isArray(o.material) ? o.material : o.material ? [o.material] : []).forEach((m) => {
-      Object.values(m).forEach((v) => { if (v?.isTexture) v.dispose(); });
+      Object.values(m).forEach((v) => { if (v?.isTexture && !v.userData?.shared) v.dispose(); }); // texture bề mặt dùng chung giữa các tầng: giữ
       m.dispose();
     });
   });
@@ -519,6 +520,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.localClippingEnabled = true;
+      const disposeLook = applyRenderLook(THREE, renderer, scene); // tone mapping + phản chiếu môi trường (vật liệu PBR)
       container.appendChild(renderer.domElement);
       perfInfoRef.current = renderer.info;
       const camTarget = new THREE.Vector3();
@@ -1165,7 +1167,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         cancelAnimationFrame(reqId);
         window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('resize', onResize);
         el.removeEventListener('pointerdown', onPointerDown); el.removeEventListener('pointermove', onPointerMove); el.removeEventListener('pointerup', onPointerUp); el.removeEventListener('pointercancel', onPointerCancel); el.removeEventListener('wheel', onWheel);
-        scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((mm) => { mm.map?.dispose?.(); mm.gradientMap?.dispose?.(); mm.dispose?.(); }); });
+        scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((mm) => { if (!mm.map?.userData?.shared) mm.map?.dispose?.(); mm.dispose?.(); }); });
         scene.background?.dispose?.();
         fv.exhibitMgr.dispose();
         trip = null;
@@ -1178,6 +1180,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         glowTex = null;
         pointsRef.current = [];
         perfInfoRef.current = null;
+        disposeLook();
         renderer.dispose();
         if (container.contains(el)) container.removeChild(el);
       };
