@@ -13,6 +13,8 @@ Mở Claude Code trong thư mục `Trienlam test`, rồi dán câu sau:
 **Việc phải nhớ khi làm tiếp** (chi tiết trong sổ theo dõi):
 - **Task 17:** cần người dùng chọn hosting (PHP/cPanel hay VPS/Node) trước khi làm.
 - **Task 16 làm theo sơ đồ thật** `public/panos/lau_2.jpg`, `lau_9.jpg` và ý người dùng; xem `.superpowers/sdd/…/task-16-amendments.md` (nếu mất thì xem các dòng `Task 16:` trong sổ). Lầu 2 là một sảnh lớn Vinh Danh; lầu 3 dùng cùng vỏ nhà; lầu 9 giữ phòng `auditorium`, khách ngồi ghế xem màn hình được.
+- **Làm thêm ngoài kế hoạch (11–12/11):** cắt trần theo chiều cao từng phòng, camera không bị tường che, góc nhìn thứ nhất (nút cạnh nút loa, phím V), trần tự động tầng 1, trần lầu 3, bịt khe sảnh thang máy lầu 2/3/9. Xem các dòng `Fix cutaway`, `First-person` trong sổ.
+- **Chạy server:** `npm start` (tự build, cổng 3011), `npm run dev` (thư mục `.next-dev`). Agent chạy thử chỉ dùng `npm run dev:test` (cổng 3130, `.next-test`), không được ghi vào `.next`. Mật khẩu admin khi dev nằm trong `.env.local`.
 - **Dữ liệu thật ở cổng 3011** (`storage/`) vẫn còn vị trí phòng cũ của lầu 2, 3, 9: vào admin khôi phục các tầng này từ dữ liệu khởi tạo.
 
 ## Dành cho Claude: đọc theo thứ tự này
