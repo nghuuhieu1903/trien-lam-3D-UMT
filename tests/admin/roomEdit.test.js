@@ -189,3 +189,71 @@ describe('validateEdit', () => {
     expect(v2.warnings.some((m) => m.includes('chồng lên'))).toBe(true);
   });
 });
+
+describe('vòng sửa 1: kiểm tra trên dữ liệu máy chủ sẽ lưu, sảnh tầng kiểm tra bố cục', async () => {
+  const { shellColliders } = await import('../../lib/admin/pieceLoad.js');
+  const { doorLocal } = await import('../../lib/rooms/contract.js');
+  const { toWorld } = await import('../../lib/geometry/rect.js');
+  const { cabinFrontRect } = await import('../../lib/world/elevator.js');
+  const { validateFloor } = await import('../../lib/layout/validate.js');
+
+  it('hội trường: dời khung màn LED (có cả wall và x, z) không sinh lỗi; chỉnh sửa máy chủ sẽ từ chối thì báo lỗi', async () => {
+    const piece = await loadPiece(url('public', 'rooms', 'auditorium.js'), { expectedId: 'auditorium' });
+    const { colliders } = instantiatePiece(THREE, createRoomCtx(THREE), piece, { id: 'auditorium' });
+    const e = moveItem(piece.meta, editFromMeta(piece.meta), 'frame', 'f1', { y: 2.5 });
+    const stored = overrideFromEdit(piece.meta, e);
+    expect(stored.frames.find((f) => f.id === 'screen').wall).toBe('E');
+    expect(validateEdit({ base: piece.meta, edit: e, colliders }).errors).toEqual([]);
+    const huge = { ...e, frames: [...e.frames, { id: 'x', wall: 'N', offset: 0, y: 2, w: 500, h: 1 }] };
+    expect(validateEdit({ base: piece.meta, edit: huge, colliders }).errors.some((m) => m.includes('không hợp lệ'))).toBe(true);
+  });
+
+  // Sảnh tầng 2 (không có phòng trong bố cục mẫu): đặt thử phòng mẫu _sample để có cửa phòng trên tầng.
+  async function hall2() {
+    const piece = await loadPiece(url('public', 'floors', '2', 'shell.js'), { isShell: true });
+    const sample = await loadPiece(url('public', 'rooms', '_sample.js'), { expectedId: '_sample' });
+    const baseObstacles = shellColliders(THREE, piece, undefined, 1).obstacles;
+    // chỗ đặt đầu tiên (lưới 0,5 m) mà phòng mẫu không có vấn đề bố cục nào khi chưa sửa sảnh
+    let placement = null;
+    for (let x = -8; x <= 14 && !placement; x += 0.5) {
+      for (let z = -15; z <= 15 && !placement; z += 0.5) {
+        const p = { id: '_sample', x, z, rot: 0 };
+        const issues = validateFloor({ walkable: piece.meta.walkable, shellObstacles: baseObstacles, rooms: [{ ...p, meta: sample.meta }] });
+        if (!issues.length) placement = p;
+      }
+    }
+    expect(placement).toBeTruthy();
+    const floorFor = (edit) => ({
+      walkable: piece.meta.walkable,
+      elevators: piece.meta.elevators,
+      rooms: [{ ...placement, meta: sample.meta }],
+      connections: [],
+      baseObstacles,
+      obstacles: shellColliders(THREE, piece, overrideFromEdit(piece.meta, edit, { shell: true }), 1).obstacles,
+    });
+    return { piece, sample, placement, floorFor };
+  }
+
+  it('sảnh tầng 2: chưa sửa không có lỗi', async () => {
+    const { piece, floorFor } = await hall2();
+    const e = editFromMeta(piece.meta);
+    expect(validateEdit({ base: piece.meta, edit: e, isShell: true, floor: floorFor(e) }).errors).toEqual([]);
+  });
+
+  it('sảnh tầng 2: kéo standee ra trước cửa phòng → lỗi', async () => {
+    const { piece, sample, placement, floorFor } = await hall2();
+    const dl = doorLocal(sample.meta, sample.meta.doors[0]);
+    const [x, z] = toWorld([dl.x + dl.nx * 0.7, dl.z + dl.nz * 0.7], placement);
+    const e = moveExplicit(piece.meta, editFromMeta(piece.meta), 't1', { x, z }, { free: true });
+    const v = validateEdit({ base: piece.meta, edit: e, isShell: true, floor: floorFor(e) });
+    expect(v.errors.some((m) => m.includes(`Cửa ${sample.meta.doors[0].id}`) && m.includes('bị chắn'))).toBe(true);
+  });
+
+  it('sảnh tầng 2: kéo standee ra trước cửa thang máy → lỗi', async () => {
+    const { piece, floorFor } = await hall2();
+    const front = cabinFrontRect(piece.meta.elevators[0]);
+    const e = moveExplicit(piece.meta, editFromMeta(piece.meta), 't1', { x: front.x, z: front.z }, { free: true });
+    const v = validateEdit({ base: piece.meta, edit: e, isShell: true, floor: floorFor(e) });
+    expect(v.errors).toContain('Lối trước cửa thang máy bị chắn');
+  });
+});

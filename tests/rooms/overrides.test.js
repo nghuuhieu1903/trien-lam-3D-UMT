@@ -107,3 +107,40 @@ describe('instantiatePiece với meta hiệu lực', () => {
     }
   });
 });
+
+// Chỉnh sửa lưu qua máy chủ phải giữ nguyên được danh sách cửa / khung của chính file phòng: chuẩn hoá xong không mất
+// trường nào và meta hiệu lực vẫn hợp luật (nếu không, tour bỏ cả chỉnh sửa của phòng đó).
+describe('mọi phòng / khung tầng: danh sách của file đi qua normalizeLayout không mất gì', async () => {
+  const fs = await import('node:fs');
+  const { normalizeLayout } = await import('../../lib/data/schema.js');
+  const { validateMeta } = await import('../../lib/rooms/contract.js');
+  const { effectiveMeta } = await import('../../lib/rooms/loader.js');
+  const rooms = fs.readdirSync(path.resolve('public', 'rooms')).filter((f) => f.endsWith('.js') && !f.startsWith('_')).map((f) => f.slice(0, -3));
+  const shells = fs.readdirSync(path.resolve('public', 'floors')).filter((d) => fs.existsSync(path.resolve('public', 'floors', d, 'shell.js')));
+  const cases = [
+    ...rooms.map((id) => ({ label: `phòng ${id}`, id, u: url('public', 'rooms', `${id}.js`), opts: { expectedId: id } })),
+    ...shells.map((id) => ({ label: `khung tầng ${id}`, id, u: url('public', 'floors', id, 'shell.js'), opts: { isShell: true }, shell: true })),
+  ];
+  const sameItems = (orig, norm) => {
+    expect(norm.map((x) => x.id)).toEqual(orig.map((x) => x.id));
+    orig.forEach((o, i) => {
+      for (const [k, v] of Object.entries(o)) {
+        if (typeof v === 'number') expect(norm[i][k], `${o.id}.${k}`).toBeCloseTo(v, 3);
+        else expect(norm[i][k], `${o.id}.${k}`).toEqual(v);
+      }
+    });
+  };
+  it.each(cases)('$label', async ({ id, u, opts, shell }) => {
+    const piece = await loadPiece(u, opts);
+    expect(piece.ok).toBe(true);
+    const raw = shell
+      ? { floors: { [id]: { rooms: [] } }, shellOverrides: { [id]: { frames: piece.meta.frames } } }
+      : { floors: {}, roomOverrides: { [id]: { doors: piece.meta.doors, frames: piece.meta.frames } } };
+    const l = normalizeLayout(raw);
+    const o = shell ? l.shellOverrides[id] : l.roomOverrides[id];
+    sameItems(piece.meta.frames, o.frames);
+    if (!shell) sameItems(piece.meta.doors, o.doors);
+    expect(validateMeta(effectiveMeta(piece.meta, o), opts).errors).toEqual([]);
+    expect(applyOverride(piece, o, opts).overrideErrors).toBeUndefined();
+  });
+});

@@ -8,7 +8,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getDraft, getPublic, listPieces, publish, saveDraft } from '@/lib/admin/api';
-import { loadShell, disposeGroup } from '@/lib/admin/pieceLoad';
+import { loadShell, disposeGroup, shellColliders } from '@/lib/admin/pieceLoad';
 import {
   addDoor, addExplicitFrame, addFrame, BIG_STEP, editFromMeta, editMeta, isWallFrame, moveExplicit, moveItem, overrideFromEdit,
   removeItem, rotateExplicit, setWall, STEP, validateEdit, WALL_PALETTE,
@@ -46,6 +46,14 @@ function withOverride(layout, sel, override) {
   return out;
 }
 
+// Phòng trên một tầng (trừ `exceptId`) với meta hiệu lực theo chỉnh sửa trong bản nháp.
+function floorRooms(fl, doc, exceptId) {
+  return Promise.all(fl.rooms.filter((r) => r.id !== exceptId).map(async (r) => {
+    const p = applyOverride(await loadPiece(roomUrl(r.id), { expectedId: r.id }), doc.layout.roomOverrides?.[r.id], { expectedId: r.id });
+    return { ...r, meta: p.ok ? p.meta : placeholderMeta(r.id) };
+  }));
+}
+
 // Phòng: mảnh gốc + collider (không đổi theo chỉnh sửa) + kiểu tường mặc định do code phòng + ngữ cảnh tầng để kiểm tra.
 async function loadRoomData(id, doc) {
   const piece = await loadPiece(roomUrl(id), { expectedId: id });
@@ -68,12 +76,9 @@ async function loadRoomData(id, doc) {
     if (!placement) continue;
     floorId = fid;
     const siteFloor = doc.site.floors.find((f) => f.id === fid) ?? { id: fid };
-    const shell = await loadShell(siteFloor, fl.shellScale ?? 1);
+    const shell = await loadShell(siteFloor, fl.shellScale ?? 1, doc.layout.shellOverrides?.[fid]);
     if (!shell.ok) break;
-    const rooms = await Promise.all(fl.rooms.filter((r) => r.id !== id).map(async (r) => {
-      const p = applyOverride(await loadPiece(roomUrl(r.id), { expectedId: r.id }), doc.layout.roomOverrides?.[r.id], { expectedId: r.id });
-      return { ...r, meta: p.ok ? p.meta : placeholderMeta(r.id) };
-    }));
+    const rooms = await floorRooms(fl, doc, id);
     floor = { walkable: shell.walkable, obstacles: shell.obstacles, rooms, placement, connections: fl.connections };
     break;
   }
@@ -84,7 +89,19 @@ async function loadShellData(floorId, doc) {
   const f = doc.site.floors.find((x) => x.id === floorId);
   const piece = await loadPiece(shellUrl(f?.shell || floorId), { isShell: true });
   if (!piece.ok) return { status: 'error', errors: piece.errors };
-  return { status: 'ok', piece, base: piece.meta, colliders: [], defaultKinds: {}, floor: null, floorId, isShell: true, shellScale: doc.layout.floors[floorId]?.shellScale ?? 1 };
+  const THREE = await import('three');
+  const fl = doc.layout.floors[floorId] ?? { rooms: [], connections: [], shellScale: 1 };
+  const shellScale = fl.shellScale ?? 1;
+  const built = shellColliders(THREE, piece, undefined, shellScale);
+  // ngữ cảnh tầng để kiểm tra standee / khung kéo trên sơ đồ: cửa các phòng, lối trước thang máy (toạ độ thế giới)
+  const floor = built.ok ? {
+    walkable: (piece.meta.walkable || []).map(([x, z]) => [x * shellScale, z * shellScale]),
+    elevators: (piece.meta.elevators || []).map((e) => ({ x: e.x * shellScale, z: e.z * shellScale, rot: e.rot || 0 })),
+    rooms: await floorRooms(fl, doc),
+    connections: fl.connections ?? [],
+    baseObstacles: built.obstacles,
+  } : null;
+  return { status: 'ok', piece, base: piece.meta, colliders: [], defaultKinds: {}, floor, floorId, isShell: true, shellScale, THREE };
 }
 
 // ------------------------------------------------------------------ toạ độ SVG
@@ -351,9 +368,15 @@ export default function RoomEditor({ onDirtyChange }) {
   const edit = useMemo(() => (base ? editFromMeta(effectiveMeta(base, override)) : null), [base, override]);
   const shown = live ?? edit;
   const meta = useMemo(() => (base && shown ? editMeta(base, shown) : null), [base, shown]);
+  // sảnh: vật cản của khung tầng dựng theo chỉnh sửa đã lưu trong bản nháp (standee có chân đế)
+  const floorCtx = useMemo(() => {
+    if (!base || !data.floor || !data.isShell) return data?.floor ?? null;
+    const built = shellColliders(data.THREE, data.piece, override ?? undefined, data.shellScale);
+    return { ...data.floor, obstacles: built.ok ? built.obstacles : data.floor.baseObstacles };
+  }, [base, data, override]);
   const check = useMemo(
-    () => (base && edit ? validateEdit({ base, edit, isShell: data.isShell, colliders: data.colliders, floor: data.floor }) : null),
-    [base, edit, data],
+    () => (base && edit ? validateEdit({ base, edit, isShell: data.isShell, colliders: data.colliders, floor: floorCtx }) : null),
+    [base, edit, data, floorCtx],
   );
   useEffect(() => {
     if (check) setPieceErrors((m) => (JSON.stringify(m[sel]) === JSON.stringify(check.errors) ? m : { ...m, [sel]: check.errors }));
@@ -368,7 +391,7 @@ export default function RoomEditor({ onDirtyChange }) {
   const commit = (next) => {
     setNotice('');
     setLive(null);
-    setDoc((d) => ({ ...d, layout: withOverride(d.layout, sel, overrideFromEdit(base, next)) }));
+    setDoc((d) => ({ ...d, layout: withOverride(d.layout, sel, overrideFromEdit(base, next, { shell: data.isShell })) }));
   };
   const flash = (msg) => { setError({ message: msg }); setNotice(''); };
 
@@ -620,7 +643,7 @@ export default function RoomEditor({ onDirtyChange }) {
 
           <aside className="min-w-0 space-y-4" aria-label="Chi tiết và kiểm tra">
             <div className="h-72">
-              <RoomView3D id={data.isShell ? `shell-${data.floorId}` : keyOf(sel)[1]} piece={data.piece} override={overrideFromEdit(base, shown)} isShell={data.isShell} shellScale={data.shellScale ?? 1} />
+              <RoomView3D id={data.isShell ? `shell-${data.floorId}` : keyOf(sel)[1]} piece={data.piece} override={overrideFromEdit(base, shown, { shell: data.isShell })} isShell={data.isShell} shellScale={data.shellScale ?? 1} />
             </div>
             {selItem && (
               <section className="space-y-1 rounded-panel border border-line p-3" data-testid="item-detail">

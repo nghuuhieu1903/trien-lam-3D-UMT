@@ -596,7 +596,7 @@ export default function LayoutEditor({ onDirtyChange }) {
       const ids = [...new Set([...onServer, ...Object.values(layout.floors).flatMap((f) => f.rooms.map((r) => r.id))])];
       const [pieceEntries, shellEntries] = await Promise.all([
         Promise.all(ids.map(async (id) => [id, await loadRoom(id, layout.roomOverrides?.[id])])),
-        Promise.all(site.floors.map(async (f) => [f.id, await loadShell(f, layout.floors[f.id]?.shellScale ?? 1)])),
+        Promise.all(site.floors.map(async (f) => [f.id, await loadShell(f, layout.floors[f.id]?.shellScale ?? 1, layout.shellOverrides?.[f.id])])),
       ]);
       const initial = { site, layout };
       histRef.current = createHistory(initial);

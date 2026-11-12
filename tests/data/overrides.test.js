@@ -109,3 +109,30 @@ describe('findInvalidOverrides (dữ liệu thô)', () => {
     expect(findInvalidOverrides(bad[2])).toBe('Chỉnh sửa phòng studio: Cửa a bị trùng id');
   });
 });
+
+describe('giới hạn số (vòng sửa 1)', () => {
+  it('toạ độ |v| ≤ 1000, kích thước 0 < v ≤ 100, |rot| ≤ 360: vượt thì bỏ mục và findInvalidOverrides báo lỗi', () => {
+    const bad = [
+      { doors: [door('d', { offset: 1001 })] },
+      { doors: [door('d', { width: 101 })] },
+      { doors: [door('d', { height: 0 })] },
+      { frames: [frame('f', { y: -5000 })] },
+      { frames: [frame('f', { w: 150 })] },
+      { frames: [{ id: 's', kind: 'standee', x: 2000, z: 0, w: 1, h: 2 }] },
+      { frames: [{ id: 's', kind: 'standee', x: 0, z: 0, rot: 720, w: 1, h: 2 }] },
+      { frames: [{ id: 's', kind: 'standee', x: 0, z: 0, w: 1, h: 2, standX: 1e6, standZ: 0 }] },
+      { frames: [{ id: 's', x: 0, w: 1, h: 2 }] }, // x mà thiếu z
+    ];
+    for (const o of bad) {
+      expect(findInvalidOverrides({ roomOverrides: { studio: o } }), JSON.stringify(o)).toMatch(/không hợp lệ/);
+      expect(normalizeLayout(base({ roomOverrides: { studio: o } })).roomOverrides?.studio?.doors ?? []).toEqual([]);
+    }
+    const edge = { doors: [door('d', { offset: -1000, width: 100, height: 100 })], frames: [{ id: 's', kind: 'standee', x: 1000, z: -1000, rot: -360, w: 100, h: 100 }] };
+    expect(findInvalidOverrides({ roomOverrides: { studio: edge } })).toBeNull();
+  });
+
+  it('khung đặt bằng x, z giữ cả wall / offset (màn LED hội trường)', () => {
+    const screen = { id: 'screen', wall: 'E', offset: 0, x: 11.5, z: 0, rot: 90, y: 3, w: 8, h: 4, standX: 1.2, standZ: 0 };
+    expect(normalizeLayout(base({ roomOverrides: { studio: { frames: [screen] } } })).roomOverrides.studio.frames).toEqual([screen]);
+  });
+});

@@ -79,6 +79,24 @@ const scenarios = {
     const hallFrames = await page.$$eval('[data-testid=room-plan] [data-item]', (els) => els.length);
     if (hallFrames < 60) errors.push('Sảnh tầng 2 hiện ' + hallFrames + ' khung trên sơ đồ (cần ≥ 60)');
     await shot('hall');
+    // kéo standee t1 ra trước cửa thang máy: báo lỗi, không cho lưu; khôi phục mặc định thì hết
+    const wait = await page.evaluate(() => import('/floors/_lib/building.js').then((m) => m.ELEVATOR_WAIT));
+    const t1 = await page.$eval('[data-item="frame:t1"]', (el) => ({ x: Number(el.dataset.x), z: Number(el.dataset.z) }));
+    const planClient = (x, z) => page.$eval('[data-testid=room-plan]', (svg, a, b) => { const m = svg.getScreenCTM(); return { x: m.a * a + m.e, y: m.d * b + m.f }; }, x, z);
+    const pa = await planClient(t1.x, t1.z);
+    const pb = await planClient(wait.x, wait.z);
+    await page.mouse.move(pa.x, pa.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) { await page.mouse.move(pa.x + ((pb.x - pa.x) * i) / 8, pa.y + ((pb.y - pa.y) * i) / 8); await sleep(40); }
+    await page.mouse.up();
+    await sleep(600);
+    const hallErr = await errorsList();
+    console.log('standee trước thang máy:', JSON.stringify(hallErr));
+    if (!hallErr.includes('Lối trước cửa thang máy bị chắn')) errors.push(`Kéo standee ra trước thang máy mà không báo lỗi: ${JSON.stringify(hallErr)}`);
+    await shot('hall-blocked');
+    await clickByText('button', 'Khôi phục mặc định');
+    await sleep(400);
+    if ((await errorsList()).length) errors.push('Khôi phục mặc định sảnh tầng 2 mà vẫn còn lỗi');
     await page.select('#re-piece', 'room:studio');
     await page.waitForSelector('[data-testid=wall-elevation]', { timeout: 60000 });
     await sleep(800);

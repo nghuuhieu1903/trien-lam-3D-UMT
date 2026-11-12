@@ -93,7 +93,9 @@ export default function RoomView3D({ id, piece, override, isShell = false, shell
         v.camera.position.set(c.x + r * 0.15, r * 0.95, c.z + r * 0.75);
         v.fitted = id;
       }
-      setProblem(inst.isPlaceholder ? inst.errors.join('; ') : '');
+      if (inst.isPlaceholder) setProblem(inst.errors.join('; '));
+      // chỉnh sửa sai luật: tour sẽ bỏ qua và dựng bản gốc – xem trước cũng vậy, nói rõ để không tưởng là đã áp
+      else setProblem(eff.overrideErrors ? 'Xem trước đang hiện bản gốc vì còn lỗi.' : '');
     }, 250);
     return () => clearTimeout(t);
   }, [id, piece, overrideKey, isShell, shellScale]);
@@ -101,7 +103,7 @@ export default function RoomView3D({ id, piece, override, isShell = false, shell
   return (
     <div className="relative h-full min-h-[260px] w-full overflow-hidden rounded-card border border-line bg-surface-muted" data-testid="room-3d">
       <div ref={mountRef} className="absolute inset-0" aria-label="Xem thử 3D: kéo để xoay, cuộn để phóng to" role="img" />
-      {problem && <p role="status" className="absolute inset-x-2 bottom-2 rounded-control bg-surface p-2 text-sm text-warning-foreground">{problem}</p>}
+      {problem && <p role="status" data-testid="room-3d-note" className="absolute inset-x-2 bottom-2 rounded-control bg-surface p-2 text-sm text-warning-foreground">{problem}</p>}
     </div>
   );
 }
