@@ -1,0 +1,107 @@
+'use client';
+
+/*
+ * XEM THỬ 3D MỘT PHÒNG / SẢNH TẦNG TRONG MÀN "SỬA PHÒNG"
+ * Dựng mảnh bằng đúng đường của tour (applyOverride + instantiatePiece) với chỉnh sửa chưa lưu, xoay / phóng bằng chuột.
+ * Đổi chỉnh sửa thì dựng lại (gom 250 ms), mảnh cũ được giải phóng. Mặt cắt ngang ngay dưới trần để nhìn vào trong.
+ */
+
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createRoomCtx } from '@/lib/rooms/ctx';
+import { applyOverride, instantiatePiece } from '@/lib/rooms/loader';
+import { disposeGroup } from '@/lib/admin/pieceLoad';
+
+export default function RoomView3D({ id, piece, override, isShell = false, shellScale = 1 }) {
+  const mountRef = useRef(null);
+  const viewRef = useRef(null);
+  const [problem, setProblem] = useState('');
+
+  useEffect(() => {
+    const el = mountRef.current;
+    if (!el) return undefined;
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); // nền trong suốt: thấy nền token của khung
+    } catch {
+      setProblem('Trình duyệt không hỗ trợ WebGL, không xem thử 3D được.');
+      return undefined;
+    }
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    el.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xffffff, 1.5));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    sun.position.set(-8, 20, -6);
+    scene.add(sun);
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    const resize = () => {
+      const w = el.clientWidth || 1;
+      const h = el.clientHeight || 1;
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    ro?.observe(el);
+    let raf = 0;
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    loop();
+    viewRef.current = { renderer, scene, camera, controls, group: null, fitted: null };
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      controls.dispose();
+      if (viewRef.current?.group) disposeGroup(viewRef.current.group);
+      renderer.dispose();
+      renderer.domElement.remove();
+      viewRef.current = null;
+    };
+  }, []);
+
+  const overrideKey = JSON.stringify(override ?? null);
+  useEffect(() => {
+    if (!piece) return undefined;
+    const t = setTimeout(() => {
+      const v = viewRef.current;
+      if (!v) return;
+      const opts = isShell ? { isShell: true } : { expectedId: id };
+      const eff = applyOverride(piece, JSON.parse(overrideKey), opts);
+      const inst = instantiatePiece(THREE, { ...createRoomCtx(THREE), shellScale }, eff, { id });
+      if (v.group) {
+        v.scene.remove(v.group);
+        disposeGroup(v.group);
+      }
+      v.group = inst.group;
+      v.scene.add(inst.group);
+      // cắt ngang ngay dưới trần (phòng) / dưới mặt cắt khung tầng (sảnh) để nhìn từ trên xuống thấy bên trong
+      const top = isShell ? (piece.meta.height ?? 4.5) - 0.3 : piece.meta.size.h - 0.08;
+      v.renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), top)];
+      if (v.fitted !== id) {
+        const box = new THREE.Box3().setFromObject(inst.group);
+        const c = box.getCenter(new THREE.Vector3());
+        const r = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+        v.controls.target.set(c.x, 0.8, c.z);
+        v.camera.position.set(c.x + r * 0.15, r * 0.95, c.z + r * 0.75);
+        v.fitted = id;
+      }
+      setProblem(inst.isPlaceholder ? inst.errors.join('; ') : '');
+    }, 250);
+    return () => clearTimeout(t);
+  }, [id, piece, overrideKey, isShell, shellScale]);
+
+  return (
+    <div className="relative h-full min-h-[260px] w-full overflow-hidden rounded-card border border-line bg-surface-muted" data-testid="room-3d">
+      <div ref={mountRef} className="absolute inset-0" aria-label="Xem thử 3D: kéo để xoay, cuộn để phóng to" role="img" />
+      {problem && <p role="status" className="absolute inset-x-2 bottom-2 rounded-control bg-surface p-2 text-sm text-warning-foreground">{problem}</p>}
+    </div>
+  );
+}

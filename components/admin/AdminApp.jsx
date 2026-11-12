@@ -9,6 +9,7 @@ import FrameAssigner from './FrameAssigner';
 import ImageLibrary from './ImageLibrary';
 import LayoutEditor from './LayoutEditor';
 import PasswordForm from './PasswordForm';
+import RoomEditor from './RoomEditor';
 import { focusRing } from './ui';
 
 // Màn "Ảnh trưng bày": thẻ Kho ảnh / Treo ảnh. Chỉ thẻ đang mở được gắn vào, nên chỉ có một nguồn "chưa lưu" tại một lúc.
@@ -55,6 +56,7 @@ function ExhibitsScreen({ onDirtyChange }) {
 const SCREENS = [
   { id: 'exhibits', label: 'Ảnh trưng bày', render: ({ onDirtyChange }) => <ExhibitsScreen onDirtyChange={onDirtyChange} /> },
   { id: 'layout', label: 'Bố cục tầng', render: ({ onDirtyChange }) => <LayoutEditor onDirtyChange={onDirtyChange} /> },
+  { id: 'rooms', label: 'Sửa phòng', render: ({ onDirtyChange }) => <RoomEditor onDirtyChange={onDirtyChange} /> },
   { id: 'floors', label: 'Tầng & thang máy', render: ({ onDirtyChange }) => <FloorSettings onDirtyChange={onDirtyChange} /> },
   { id: 'backups', label: 'Sao lưu', render: () => <BackupsPanel /> },
   { id: 'password', label: 'Đổi mật khẩu', render: () => <PasswordForm /> },
