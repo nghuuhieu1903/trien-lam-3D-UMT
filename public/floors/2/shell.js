@@ -137,8 +137,10 @@ export function build(THREE, ctx) {
   onWall(new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.7, 0.12), toon(palette.red)), SCREEN_Z, 2.85, 0.06);
   onWall(new THREE.Mesh(new THREE.PlaneGeometry(6.4, 0.62), toon('#ffffff', { map: titleTex })), SCREEN_Z, 2.85, 0.125);
 
-  // Khung ảnh tường
-  buildWallFrames(THREE, ctx, group, WALL_FRAMES);
+  // Khung ảnh tường + standee lấy từ meta.frames (không phải WALL_FRAMES / STANDEES): trang quản trị có thể thay
+  // danh sách khung (layout.shellOverrides)
+  const standees = meta.frames.filter((f) => f.kind === 'standee');
+  buildWallFrames(THREE, ctx, group, meta.frames.filter((f) => f.kind !== 'standee'));
 
   // Standee: chân đế, tấm lưng, dải đỏ trên đầu (gộp InstancedMesh), tấm ảnh 'frame:tN' riêng
   const { w, h, footW, footD } = STANDEE;
@@ -148,9 +150,9 @@ export function build(THREE, ctx) {
     [new THREE.BoxGeometry(w + 0.1, h + 0.1, 0.04), toon(palette.navy), y, -0.03],
     [new THREE.BoxGeometry(w + 0.1, 0.12, 0.06), toon(palette.red), 0.3 + h + 0.1, -0.03],
     [new THREE.BoxGeometry(0.06, 0.3, 0.06), toon('#3b4252'), 0.15, -0.03],
-  ].map(([geo, mat, py, pz]) => ({ mesh: new THREE.InstancedMesh(geo, mat, STANDEES.length), py, pz }));
+  ].map(([geo, mat, py, pz]) => ({ mesh: new THREE.InstancedMesh(geo, mat, standees.length), py, pz }));
   const plateMat = toon('#ffffff');
-  STANDEES.forEach((f, i) => {
+  standees.forEach((f, i) => {
     const [px, pz] = kit.at(f.x, f.z);
     for (const p of parts) p.mesh.setMatrixAt(i, poseMatrix(THREE, px, pz, f.rot, { out: p.pz, y: p.py }));
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(w, h), plateMat);
@@ -159,7 +161,7 @@ export function build(THREE, ctx) {
     group.add(plate);
     colliders.push({ x: px, z: pz, w: footW, d: footD, rot: f.rot });
   });
-  for (const p of parts) kit.add(p.mesh);
+  for (const p of parts) if (standees.length) kit.add(p.mesh);
 
   // Thảm tròn dưới mỗi cụm standee
   const rugs = new THREE.InstancedMesh(new THREE.CircleGeometry(RING_R + 0.9, 40), toon('#dbe4f0'), CLUSTERS.length);

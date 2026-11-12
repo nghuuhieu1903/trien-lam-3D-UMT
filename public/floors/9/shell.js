@@ -84,7 +84,8 @@ export function build(THREE, ctx) {
   colliders.push(...buildHallWalls(THREE, ctx, kit, HALL_WALLS, { height: HEIGHT, thick: WALL_T }));
   // Trần Sảnh lớn, tới mặt Bắc hội trường
   buildCeiling(THREE, ctx, kit, [NW[1], NW[2], [CORE_X, NORTH_Z], [CORE_X, SANH_SOUTH_Z], [WEST[1][0], SANH_SOUTH_Z], WEST[1], WEST[0], NW[0]], HEIGHT);
-  buildWallFrames(THREE, ctx, group, FRAMES);
+  // meta.frames (không phải FRAMES): trang quản trị có thể thay danh sách khung (layout.shellOverrides)
+  buildWallFrames(THREE, ctx, group, meta.frames);
   // Thang máy: chỉ khai báo trong meta.elevators; cabin do tour dựng (lib/world/elevator.js).
   return { group, colliders };
 }

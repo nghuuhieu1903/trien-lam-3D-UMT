@@ -1,5 +1,6 @@
-import { findInvalidId, normalizeLayout, normalizeSite } from '@/lib/data/schema.js';
+import { findInvalidId, findInvalidOverrides, normalizeLayout, normalizeSite } from '@/lib/data/schema.js';
 import { getStore, isPlainObject, json, readObjectBody, requireAdmin, requireRevision, route } from '@/lib/server/http.js';
+import { listPieces } from '@/lib/server/pieces.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,10 +27,12 @@ export const PUT = route(async (request) => {
   }
 
   // Kiểm tra trên dữ liệu thô: normalize sẽ âm thầm bỏ mục xấu và admin không biết.
-  const invalid = findInvalidId(body.site, body.layout);
+  const invalid = findInvalidId(body.site, body.layout) ?? findInvalidOverrides(body.layout);
   if (invalid) return json({ error: invalid }, 400);
 
-  const draft = { site: normalizeSite(body.site), layout: normalizeLayout(body.layout) };
+  // Chỉnh sửa của phòng không còn file trong public/rooms bị bỏ âm thầm.
+  const rooms = (await listPieces()).rooms.map((r) => r.id);
+  const draft = { site: normalizeSite(body.site), layout: normalizeLayout(body.layout, { rooms }) };
   const { revision } = await getStore().writeJson('layout.draft', draft, { expectedRevision });
   return json({ revision });
 });
