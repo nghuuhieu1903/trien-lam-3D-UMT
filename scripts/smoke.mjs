@@ -485,6 +485,14 @@ const scenarios = {
       await sleep(300);
     };
 
+    // ngước lên ~55° để xem trần, chụp, rồi nhìn ngang lại
+    const lookUpShot = async (label) => {
+      await drag(0, -190);
+      await sleep(400);
+      await shot(label);
+      await drag(0, 190);
+    };
+
     await page.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'load', timeout: 60000 });
     await waitForCanvas(page);
     if (await mode() !== 'third') errors.push(`Mặc định không phải góc nhìn thứ ba (${await mode()})`);
@@ -498,6 +506,7 @@ const scenarios = {
     if (await label() !== 'Góc nhìn thứ ba') errors.push(`Ở góc nhìn thứ nhất nút có nhãn "${await label()}"`);
     await checkFirst('Sảnh lầu 1');
     await shot('floor1-hall');
+    await lookUpShot('floor1-hall-look-up');
 
     // kéo ngang → quay; kéo dọc → ngước / cúi; kéo ngắn rồi thả vẫn là click (không quay)
     const v0 = await view();
@@ -623,6 +632,7 @@ const scenarios = {
     await sleep(1500);
     await checkFirst('Khu Coffee');
     await shot('coffee');
+    await lookUpShot('coffee-look-up');
 
     // tầng 2: sảnh
     await page.goto(`${BASE_URL}/?debug=1&floor=2`, { waitUntil: 'load', timeout: 60000 });
@@ -642,6 +652,12 @@ const scenarios = {
     await page.keyboard.press('ShiftLeft');
     await checkFirst('Sảnh thang máy lầu 3');
     await shot('floor3-lobby');
+    await lookUpShot('floor3-lobby-look-up');
+    await page.evaluate(() => window.__umtDebug.place(2.5, 1.4, -Math.PI / 2)); // hành lang giữa, nhìn về phía Tây
+    await sleep(800);
+    await checkFirst('Hành lang giữa lầu 3');
+    await shot('floor3-corridor');
+    await lookUpShot('floor3-corridor-look-up');
 
     // lầu 9: hội trường – đứng cạnh ghế, ngồi (camera ghế), đứng dậy về góc nhất
     await page.goto(`${BASE_URL}/?debug=1&floor=9`, { waitUntil: 'load', timeout: 60000 });
