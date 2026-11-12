@@ -323,6 +323,21 @@ describe.skipIf(!BASE)('API admin', () => {
       await expectError(await call('/api/layout/publish', { method: 'POST', body: { revision: 'x' } }), 400);
     });
 
+    it('PUT nháp có chỉnh sửa phòng: chỉnh sửa xấu 400, phòng không có file bị bỏ, hợp lệ thì giữ', async () => {
+      const draft = await getJson('/api/layout/draft');
+      const door = { id: 'main', wall: 'S', offset: 4.4, width: 2, height: 2.6 };
+      const bad = JSON.parse(JSON.stringify(draft));
+      bad.layout.roomOverrides = { studio: { doors: [door, door] } };
+      await expectError(await call('/api/layout/draft', { method: 'PUT', body: bad }), 400);
+      const good = JSON.parse(JSON.stringify(draft));
+      good.layout.roomOverrides = { studio: { walls: { S: { kind: 'glass' } } }, khong_co_phong: { doors: [door] } };
+      expect((await call('/api/layout/draft', { method: 'PUT', body: good })).status).toBe(200);
+      const after = await getJson('/api/layout/draft');
+      expect(after.layout.roomOverrides).toEqual({ studio: { walls: { S: { kind: 'glass' } } } });
+      delete after.layout.roomOverrides; // trả bản nháp về như cũ
+      expect((await call('/api/layout/draft', { method: 'PUT', body: after })).status).toBe(200);
+    });
+
     it('PUT nháp thiếu site hoặc layout: 400', async () => {
       const draft = await getJson('/api/layout/draft');
       await expectError(await call('/api/layout/draft', { method: 'PUT', body: { revision: draft.revision, site: draft.site } }), 400);

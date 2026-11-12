@@ -46,6 +46,166 @@ function makePng(w, h) {
 }
 
 const scenarios = {
+  // Màn "Sửa phòng": studio – thêm cửa tường Tây (ra sảnh Đông), dời khung f4 sang phải + lên, thêm khung, tường Nam
+  // thành kính → lưu, xuất bản → tour lầu 3 thấy đúng (đi qua cửa mới, vị trí khung, tường kính). Rồi khôi phục mặc
+  // định + xuất bản → như cũ (dữ liệu để lại như lúc bắt đầu).
+  async 'room-editor'(page, shot, errors) {
+    if (!ADMIN_PASSWORD) { errors.push('Thiếu ADMIN_PASSWORD'); return; }
+    const waitText = (needle, timeout = 30000) => page.waitForFunction((n) => document.body.innerText.includes(n), { timeout }, needle);
+    const clickByText = async (selector, label) => {
+      const h = await page.evaluateHandle((sel, l) => [...document.querySelectorAll(sel)].find((b) => b.innerText.trim() === l), selector, label);
+      const el = h.asElement();
+      if (!el) throw new Error(`Không thấy nút "${label}"`);
+      await el.click();
+      await sleep(250);
+    };
+    const tab = async (w) => { await page.click(`[role=tab][data-wall="${w}"]`); await page.waitForSelector(`[data-testid=wall-elevation][data-wall="${w}"]`); await sleep(150); };
+    const itemOf = (key) => page.$eval(`[data-item="${key}"]`, (el) => Object.fromEntries(Object.entries(el.dataset).map(([k, v]) => [k, k === 'item' ? v : Number(v)]))).catch(() => null);
+    const errorsList = () => page.$$eval('[data-testid=room-errors] li', (els) => els.map((e) => e.innerText));
+    const fetchJson = (u) => page.evaluate((x) => fetch(x, { cache: 'no-store' }).then((r) => r.json()), u);
+    const near = (a, b, tol = 0.03) => Math.abs(a - b) <= tol;
+
+    await page.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
+    await adminLogin(page);
+    await page.waitForSelector('nav', { timeout: 30000 });
+    const startLayout = await fetchJson('/data/layout.json');
+    if (startLayout.roomOverrides) errors.push('Dữ liệu ban đầu đã có roomOverrides – smoke cần dữ liệu sạch');
+    await clickByText('nav button', 'Sửa phòng');
+    await page.waitForSelector('#re-piece', { timeout: 60000 });
+    // sảnh tầng 2: chỉ khung ảnh, sơ đồ nhìn từ trên (70 khung tường + standee)
+    await page.select('#re-piece', 'shell:2');
+    await page.waitForSelector('[data-testid=room-plan]', { timeout: 60000 });
+    await sleep(1500);
+    const hallFrames = await page.$$eval('[data-testid=room-plan] [data-item]', (els) => els.length);
+    if (hallFrames < 60) errors.push('Sảnh tầng 2 hiện ' + hallFrames + ' khung trên sơ đồ (cần ≥ 60)');
+    await shot('hall');
+    await page.select('#re-piece', 'room:studio');
+    await page.waitForSelector('[data-testid=wall-elevation]', { timeout: 60000 });
+    await sleep(800);
+    const err0 = await errorsList();
+    if (err0.length) errors.push(`Studio chưa sửa mà đã có lỗi: ${err0.join('; ')}`);
+
+    // 1. cửa mới ở tường Tây (tường Tây studio xoay 180° nhìn ra sảnh Đông lầu 3)
+    await tab('W');
+    await clickByText('button', 'Thêm cửa');
+    const door = await itemOf('door:cua1');
+    console.log('cửa mới:', JSON.stringify(door));
+    if (!door) errors.push('Bấm Thêm cửa mà không có cửa cua1');
+
+    // 2. kéo khung f4 (tường Đông) sang phải 0,5 m và lên 0,3 m
+    await tab('E');
+    const f4a = await itemOf('frame:f4');
+    const H = 4.2;
+    const client = (s, y) => page.$eval('[data-testid=wall-elevation]', (svg, a, b) => { const m = svg.getScreenCTM(); return { x: m.a * a + m.e, y: m.d * b + m.f }; }, s, H - y);
+    const from = await client(f4a.offset, f4a.y);
+    const to = await client(f4a.offset + 0.5, f4a.y + 0.3);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) { await page.mouse.move(from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8); await sleep(40); }
+    await page.mouse.up();
+    await sleep(300);
+    const f4b = await itemOf('frame:f4');
+    console.log('khung f4:', JSON.stringify(f4a), '→', JSON.stringify(f4b));
+    if (!f4b || !near(f4b.offset, f4a.offset + 0.5, 0.051) || !near(f4b.y, f4a.y + 0.3, 0.051)) errors.push(`Kéo khung f4 không dời đúng: ${JSON.stringify(f4b)}`);
+    // phím mũi tên: dời thêm 0,05 m sang phải
+    await page.keyboard.press('ArrowRight');
+    await sleep(200);
+    const f4 = await itemOf('frame:f4');
+    if (!near(f4.offset, f4b.offset + 0.05, 0.001)) errors.push(`Mũi tên phải không dời khung 0,05 m: ${JSON.stringify(f4)}`);
+
+    // 3. thêm khung ở tường Bắc
+    await tab('N');
+    await clickByText('button', 'Thêm khung ảnh');
+    const k1 = await itemOf('frame:khung1');
+    if (!k1) errors.push('Bấm Thêm khung ảnh mà không có khung khung1');
+
+    // 4. tường Nam (ra hành lang) thành kính
+    await tab('S');
+    await clickByText('button', 'Tường kính');
+    // cửa sau tấm rèm đen ở tường Nam: báo lỗi, không cho lưu; xoá đi thì hết lỗi
+    await clickByText('button', 'Thêm cửa');
+    await sleep(400);
+    const errBehind = await errorsList();
+    const saveDisabled = await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Lưu nháp')?.disabled);
+    console.log('cửa sau rèm:', JSON.stringify(errBehind), 'Lưu nháp tắt:', saveDisabled);
+    if (!errBehind.some((m) => m.includes('bị chắn'))) errors.push(`Cửa mở sau tấm rèm không bị báo lỗi: ${JSON.stringify(errBehind)}`);
+    if (!saveDisabled) errors.push('Còn lỗi mà nút Lưu nháp vẫn bấm được');
+    await shot('blocked');
+    await page.keyboard.press('Delete');
+    await sleep(400);
+    const err1 = await errorsList();
+    if (err1.length) errors.push(`Sau khi sửa vẫn còn lỗi: ${err1.join('; ')}`);
+    await sleep(1200); // xem thử 3D dựng lại
+    await shot('editor');
+    await tab('W');
+    await shot('editor-west');
+
+    // 5. lưu nháp + xuất bản
+    await clickByText('button', 'Lưu nháp');
+    await waitText('Đã lưu nháp.');
+    await clickByText('button', 'Xuất bản');
+    await waitText('Đã xuất bản');
+    const pub = await fetchJson('/data/layout.json');
+    console.log('roomOverrides.studio đã xuất bản:', JSON.stringify(pub.roomOverrides?.studio));
+    if (!pub.roomOverrides?.studio?.doors?.some((d) => d.id === 'cua1')) errors.push('layout.json đã xuất bản thiếu cửa cua1');
+
+    // 6. tour lầu 3 (bản xuất bản)
+    const browser = page.browser();
+    const tour = async (label) => {
+      const t = await browser.newPage();
+      await t.setCacheEnabled(false);
+      t.on('pageerror', (e) => errors.push(`tour pageerror: ${e.message}`));
+      await t.setViewport({ width: 1400, height: 900 });
+      await t.goto(`${BASE_URL}/?floor=3&debug=1`, { waitUntil: 'load', timeout: 60000 });
+      await waitForCanvas(t);
+      const dbg = (fn, ...a) => t.evaluate((f, args) => window.__umtDebug[f](...args), fn, a);
+      const info = {
+        rooms: await dbg('rooms'),
+        f4: await dbg('frameWorld', 'studio', 'f4'),
+        khung1: await dbg('frameWorld', 'studio', 'khung1'),
+        walls: await dbg('wallKinds', 'studio'),
+        walked: null,
+      };
+      await dbg('setCamera', { dist: 9, pitch: 0.5 });
+      if (await dbg('standAtDoor', 'studio', 'cua1', 2.5)) {
+        await sleep(800);
+        const outside = await dbg('inRoom', 'studio');
+        await t.keyboard.down('KeyW');
+        await sleep(1800);
+        await t.keyboard.up('KeyW');
+        await sleep(800);
+        info.walked = { outside, inside: await dbg('inRoom', 'studio'), player: await dbg('player') };
+      }
+      await t.screenshot({ path: path.join(OUT_DIR, `room-editor-tour-${label}.png`) });
+      await t.close();
+      console.log(`tour ${label}:`, JSON.stringify(info));
+      return info;
+    };
+    const after = await tour('published');
+    // studio (xoay 180°, tâm 5.8, 11): khung tường Đông, offset o → z thế giới = 11 − o
+    if (!after.rooms.includes('studio')) errors.push('Tour lầu 3 không dựng được studio');
+    if (!after.f4 || !near(after.f4.z, 11 - f4.offset) || !near(after.f4.y, f4.y)) errors.push(`Khung f4 trong tour không ở vị trí mới: ${JSON.stringify(after.f4)} (cần z ${11 - f4.offset}, y ${f4.y})`);
+    if (!after.khung1) errors.push('Tour không có khung khung1');
+    if (after.walls.S !== 'glass') errors.push(`Tường Nam studio trong tour không phải kính: ${JSON.stringify(after.walls)}`);
+    if (!after.walked) errors.push('Tour không có cửa cua1 của studio');
+    else if (after.walked.outside || !after.walked.inside) errors.push(`Không đi qua được cửa mới vào studio: ${JSON.stringify(after.walked)}`);
+
+    // 7. khôi phục mặc định + xuất bản → như cũ
+    await page.bringToFront();
+    await clickByText('button', 'Khôi phục mặc định');
+    await sleep(400);
+    await clickByText('button', 'Lưu nháp');
+    await waitText('Đã lưu nháp.');
+    await clickByText('button', 'Xuất bản');
+    await waitText('Đã xuất bản');
+    const back = await tour('restored');
+    if (back.walked) errors.push('Sau khi khôi phục, tour vẫn còn cửa cua1');
+    if (back.khung1) errors.push('Sau khi khôi phục, tour vẫn còn khung khung1');
+    if (!back.f4 || !near(back.f4.z, 11 - f4a.offset) || !near(back.f4.y, f4a.y)) errors.push(`Sau khi khôi phục, khung f4 không về chỗ cũ: ${JSON.stringify(back.f4)}`);
+    if (back.walls.S !== 'solid') errors.push('Sau khi khôi phục, tường Nam studio vẫn là kính');
+    const endLayout = await fetchJson('/data/layout.json');
+    if (endLayout.roomOverrides || JSON.stringify(endLayout.floors) !== JSON.stringify(startLayout.floors)) errors.push('Dữ liệu sau smoke khác lúc bắt đầu');
+  },
   // Bảng thông số khung hình: ?fps=1 bật, phím F bật/tắt, nhớ lần sau, mục trong menu.
   async perf(page, shot, errors) {
     const overlay = '[data-testid=perf-overlay]';
