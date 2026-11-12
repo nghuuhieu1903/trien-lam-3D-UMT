@@ -176,7 +176,7 @@ export function build(THREE, ctx) {
   const m4 = new THREE.Matrix4();
 
   // 1. Sàn thảm xám + 4 đảo thảm tròn xanh dương + hộp ổ điện âm sàn
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon('#ffffff', { map: createCarpetTexture(THREE, ctx) }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { map: createCarpetTexture(THREE, ctx), repeat: [W / 1.2, L / 1.2] }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   const rugs = kit.parts(THREE);
@@ -275,7 +275,7 @@ export function build(THREE, ctx) {
     addShelfIsland(wood, islandBooks, s.x, s.z, s.rotY);
     colliders.push(kit.rotCollider(s.x, s.z, 4.08, 0.68, s.rotY));
   });
-  group.add(wood.mesh(ctx, { outlineColor: 0x78350f, outlineOpacity: 0.32 }));
+  group.add(wood.mesh(ctx, { outlineColor: 0x78350f, outlineOpacity: 0.32, material: ctx.mat('wood', { color: '#ffffff', vertexColors: true }) }));
   group.add(islandBooks.mesh(ctx, { map: kit.createBookshelfRowTexture(THREE, ctx, 3), outline: false }));
 
   const sailboat = new THREE.Group();

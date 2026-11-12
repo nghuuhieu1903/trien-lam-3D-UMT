@@ -149,7 +149,7 @@ export function build(THREE, ctx) {
   const glass = (w, h, d) => kit.box(THREE, ctx, w, h, d, 0xe0f2fe, { transparent: true, opacity: 0.28, outlineOpacity: 0.3 });
 
   // Sàn đá terrazzo xám sáng & trần sơn cam đất
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0xd6d3d1));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorTile', { color: 0xd6d3d1 }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0xb45309));

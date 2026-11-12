@@ -219,7 +219,7 @@ export function build(THREE, ctx) {
   const m4 = new THREE.Matrix4();
 
   // 1. Sàn gạch kem lát chéo + mảng terrazzo xám bo cong phía phải
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon('#ffffff', { map: createDiagonalCreamTileTexture(THREE, ctx) }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorPolished', { map: createDiagonalCreamTileTexture(THREE, ctx) }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   const terrazzo = new THREE.Mesh(new THREE.CircleGeometry(4.6, 36), ctx.toon(0xbec3c9));

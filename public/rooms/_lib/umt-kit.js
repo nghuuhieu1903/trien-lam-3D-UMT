@@ -1,6 +1,6 @@
 // Bộ hàm dùng chung cho các phòng tách từ bản HTML của Gemini (umt_3d_virtual_campus_tour…html).
 // Không import gì và không dùng biến toàn cục: three.js đến qua tham số THREE, tiện ích phòng qua ctx
-// (ctx.toon, ctx.palette, ctx.createCanvas). Tên `g` luôn là CanvasRenderingContext2D.
+// (ctx.toon, ctx.mat, ctx.palette, ctx.createCanvas). Tên `g` luôn là CanvasRenderingContext2D.
 //
 // Quy ước toạ độ giống lib/rooms/contract.js: gốc ở giữa sàn, +X Đông, -Z Bắc; tường dày 0.2 m,
 // tâm tường nằm trên đường biên; offset dọc tường dương = sang phải khi đứng trong phòng nhìn vào tường.
@@ -90,7 +90,8 @@ export function buildWalls(THREE, ctx, meta, opts = {}) {
     const glass = glassOf(wall);
     const c = over[wall]?.color ?? (glass ? glassColor : color);
     const key = `${glass}:${c}`;
-    mats[key] ??= glass ? ctx.toon(c, { transparent: true, opacity: glassOpacity, depthWrite: false }) : ctx.toon(c);
+    // tường đặc: sơn nước (vân vữa nhẹ, uv theo mét); kính: trong, phản chiếu môi trường
+    mats[key] ??= glass ? ctx.mat('glass', { color: c, opacity: glassOpacity }) : ctx.mat('wallPaint', { color: c });
     return mats[key];
   };
   const pieces = wallPieces(meta);
@@ -138,7 +139,7 @@ export function buildWalls(THREE, ctx, meta, opts = {}) {
       }
     }
   }
-  if (!trim.empty) group.add(trim.mesh(ctx, { outline: false }));
+  if (!trim.empty) group.add(trim.mesh(ctx, { outline: false, material: ctx.mat('metal', { color: '#ffffff', vertexColors: true }) }));
   return { group, pieces };
 }
 
@@ -202,9 +203,11 @@ function lineMaterial(THREE, ctx, color, opacity) {
 }
 
 // Viền hoạt hình (thay addCartoonEdge của bản gốc, không còn mảng cartoonOutlines toàn cục).
+// Từ khi chuyển sang vật liệu PBR, viền chỉ còn mờ (OUTLINE_FADE × độ đục) để giữ nét khối mà không ra kiểu hoạt hình.
+export const OUTLINE_FADE = 0.45;
 export function addOutline(THREE, ctx, mesh, color = 0x1e293b, opacity = 0.42) {
   if (!mesh || !mesh.geometry) return mesh;
-  const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 25), lineMaterial(THREE, ctx, color, opacity));
+  const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 25), lineMaterial(THREE, ctx, color, opacity * OUTLINE_FADE));
   line.userData.outline = true;
   mesh.add(line);
   return mesh;
@@ -288,9 +291,10 @@ export function parts(THREE) {
     geometry() {
       return mergeColored(THREE, list);
     },
-    // opts: outline (mặc định true), outlineColor, outlineOpacity, map (texture dùng chung uv của từng hình)
+    // opts: outline (mặc định true), outlineColor, outlineOpacity, map (texture dùng chung uv của từng hình),
+    // material (vật liệu riêng có vertexColors, vd. ctx.mat('fabric', { color: '#fff', vertexColors: true }))
     mesh(ctx, opts = {}) {
-      const mat = opts.map ? ctx.toon('#ffffff', { map: opts.map, vertexColors: true }) : vertexColorMaterial(THREE, ctx);
+      const mat = opts.material ?? (opts.map ? ctx.toon('#ffffff', { map: opts.map, vertexColors: true }) : vertexColorMaterial(THREE, ctx));
       const mesh = new THREE.Mesh(api.geometry(), mat);
       if (opts.outline !== false) addOutline(THREE, ctx, mesh, opts.outlineColor ?? 0x1e293b, opts.outlineOpacity ?? 0.38);
       return mesh;
@@ -593,7 +597,7 @@ export function addBookshelfBay(set, { x = 0, w = 1.65, h = 3.45, d = 0.42, wood
 export function createCeiling(THREE, ctx, W, L, H, { color = 0xf1f5f9, leds = [], ledColor = 0xffffff } = {}) {
   const group = new THREE.Group();
   group.name = 'ceiling';
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(color));
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('ceiling', { color }));
   plane.rotation.x = Math.PI / 2;
   plane.position.y = H;
   group.add(plane);

@@ -168,7 +168,7 @@ export function build(THREE, ctx) {
   const BACK_Z = L / 2 - 0.1 - 0.24; // tâm khoang kệ sau áp tường S
 
   // 1. Sàn gạch kem 600×600 + nẹp điện chữ L trắng trên sàn, trần kem
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon('#ffffff', { map: kit.createCreamTileTexture(THREE, ctx) }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorTile', { map: kit.createCreamTileTexture(THREE, ctx) }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0xede5d6));
@@ -256,7 +256,7 @@ export function build(THREE, ctx) {
   // nhãn "MAKE" đỏ-trắng trên khoang trước phải, bảng hướng dẫn tra cứu treo giữa kệ trái
   wood.box(0.46, 0.15, 0.04, 0xffffff, { pos: [-0.35, 1.38, -5.12] });
   wood.box(0.02, 0.42, 0.3, 0xffffff, { pos: [-5.1, 2.15, -0.75] });
-  group.add(wood.mesh(ctx));
+  group.add(wood.mesh(ctx, { material: ctx.mat('wood', { color: '#ffffff', vertexColors: true }) })); // kệ gỗ: vân gỗ thật
   group.add(new THREE.Mesh(glassBacks.geometry(), ctx.toon('#e0f2fe', { transparent: true, opacity: 0.42, depthWrite: false })));
   for (const { books, seed } of bookSets) {
     group.add(books.mesh(ctx, { map: kit.createBookshelfRowTexture(THREE, ctx, seed), outline: false }));

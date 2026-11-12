@@ -133,7 +133,8 @@ export function build(THREE, ctx) {
   const outline = OUTLINE.map(([x, y]) => at(x, y));
   const floor = new THREE.Mesh(
     new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)))),
-    toon('#ffffff', { map: tileTexture(THREE, ctx) }),
+    // màu / ron từ canvas (một viên 2,4 m mỗi lần lặp); vân + độ bóng từ texture gạch thật (4×4 viên mỗi lần lặp)
+    ctx.mat('floorTile', { map: tileTexture(THREE, ctx), repeat: [1 / 9.6, 1 / 9.6] }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = 0.01;
@@ -141,10 +142,10 @@ export function build(THREE, ctx) {
   floor.name = 'shell-floor';
   group.add(floor);
 
-  const wallMat = toon(palette.wall);
+  const wallMat = ctx.mat('wallPaint', { color: palette.wall });
   const trimMat = toon(palette.navy);
-  const frameMat = toon('#3b4252');
-  const glassMat = toon('#a9def5', { transparent: true, opacity: 0.35, depthWrite: false });
+  const frameMat = ctx.mat('metal', { color: '#3b4252' });
+  const glassMat = ctx.mat('glass', { color: '#a9def5', opacity: 0.35 });
 
   // Tường bao + vách kính (va chạm lấy từ cạnh walkable trong assembleFloor)
   outline.forEach((a, i) => {
@@ -171,7 +172,7 @@ export function build(THREE, ctx) {
   // Cột
   for (const [px, py] of COLUMNS) {
     const [x, z] = at(px, py);
-    box(x, z, 0.75, 0.75, WALL_H + 0.4, toon('#d5d8dc'));
+    box(x, z, 0.75, 0.75, WALL_H + 0.4, ctx.mat('wallPaint', { color: '#d5d8dc' }));
     colliders.push({ x, z, w: 0.75, d: 0.75 });
   }
 

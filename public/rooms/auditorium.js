@@ -180,7 +180,8 @@ export function build(THREE, ctx) {
     return obj;
   };
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon('#ffffff', { map: createCarpetTexture(THREE, ctx) }));
+  // thảm: màu sọc từ canvas, sợi thảm (normal + độ nhám) lặp mỗi 1,2 m
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { map: createCarpetTexture(THREE, ctx), repeat: [W / 1.2, L / 1.2] }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   const downlights = [];
@@ -192,14 +193,17 @@ export function build(THREE, ctx) {
 
   // 1. Sân khấu gỗ cao 0.82 m (đứng dưới sàn nên là vật cản), rèm nhung đỏ, khối U-M-T, bục phát biểu, giàn truss
   const stage = kit.parts(THREE);
+  const curtains = kit.parts(THREE);
   stage.box(7.2, 0.82, 18.0, 0xd4a373, { pos: [8.2, 0.41, 0] });
-  [-8.2, 8.2].forEach((z) => stage.box(4.8, H - 0.4, 0.35, 0xb91c1c, { pos: [7.5, H / 2, z] }));
+  [-8.2, 8.2].forEach((z) => curtains.box(4.8, H - 0.4, 0.35, 0xb91c1c, { pos: [7.5, H / 2, z] }));
   stage.box(1.1, 1.35, 1.1, 0x1d4ed8, { pos: [6.2, 1.5, -4.4] });
   stage.box(0.75, 1.25, 0.75, 0x991b1b, { pos: [6.2, 1.45, 4.4] });
   stage.box(0.35, 0.35, 16.5, 0x0f172a, { pos: [3.5, H - 0.45, 0] });
-  const stageMesh = stage.mesh(ctx);
+  const stageMesh = stage.mesh(ctx, { material: ctx.mat('wood', { color: '#ffffff', vertexColors: true }) });
   stageMesh.name = 'stage';
   group.add(stageMesh);
+  // rèm nhung: vải, không viền hoạt hình
+  group.add(curtains.mesh(ctx, { outline: false, material: ctx.mat('fabric', { color: '#ffffff', vertexColors: true }) }));
   colliders.push({ x: 8.2, z: 0, w: 7.2, d: 18.0 });
 
   // 2. Màn hình LED lớn giữa sân khấu: khung + mặt phát sáng quay về phía khán đài (-X)
@@ -235,7 +239,8 @@ export function build(THREE, ctx) {
     }
     colliders.push({ x: -4.925, z: zSide, w: 7.4, d: 6.4 }); // cả khối khán đài một bên
   });
-  group.add(seating.mesh(ctx));
+  // ghế nệm + bậc trải thảm: vải (màu theo đỉnh giữ xanh / kem / gỗ của từng khối)
+  group.add(seating.mesh(ctx, { outline: false, material: ctx.mat('fabric', { color: '#ffffff', vertexColors: true }) }));
 
   // Chuyển động tự chạy: chùm đèn sân khấu lắc nhẹ, nhấp nháy độ sáng (chế độ show mặc định bật)
   const update = (dt, t) => {

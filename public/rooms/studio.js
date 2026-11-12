@@ -102,7 +102,7 @@ export function build(THREE, ctx) {
   };
   const npc = (opts) => kit.createCartoonPersonNPC(THREE, ctx, opts);
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0x64748b));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { color: 0x64748b }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   group.add(

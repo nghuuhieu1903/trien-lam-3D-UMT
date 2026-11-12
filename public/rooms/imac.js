@@ -132,7 +132,7 @@ export function build(THREE, ctx) {
   const colliders = [];
   const { w: W, d: L, h: H } = meta.size;
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0x94a3b8));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { color: 0x94a3b8 }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   group.add(

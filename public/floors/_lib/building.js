@@ -87,6 +87,12 @@ function tileTexture(THREE, ctx, { base, line, size = 2.4 }) {
   return tiled(THREE, tex, size);
 }
 
+// Sàn gạch bóng: màu / ron gạch từ canvas `map` (mỗi lần lặp một viên), vân + độ nhám từ texture gạch thật
+// (ctx.mat('floorTile'), 4×4 viên mỗi lần lặp → lặp chậm hơn 4 lần cho khớp viên).
+function tiledFloorMaterial(ctx, map) {
+  return ctx.mat('floorTile', { map, repeat: [map.repeat.x / 4, map.repeat.y / 4] });
+}
+
 // Bộ dựng hình nhỏ: mọi vị trí truyền vào là mét CHƯA nhân shellScale; at() nhân giùm.
 function makeKit(THREE, ctx, group) {
   const scale = ctx.shellScale ?? 1;
@@ -144,7 +150,7 @@ export function buildBuilding(THREE, ctx, { height, columns = COLUMNS, floor = {
 
   const floorMesh = new THREE.Mesh(
     new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(...kit.at(x, -z))))),
-    toon('#ffffff', { map: tileTexture(THREE, ctx, floor) }),
+    tiledFloorMaterial(ctx, tileTexture(THREE, ctx, floor)),
   );
   floorMesh.rotation.x = -Math.PI / 2;
   floorMesh.position.y = 0.01;
@@ -153,9 +159,9 @@ export function buildBuilding(THREE, ctx, { height, columns = COLUMNS, floor = {
   group.add(floorMesh);
 
   // Lan can ngoài nhà: tường thấp + kính + tay vịn (va chạm lấy từ cạnh walkable trong assembleFloor)
-  const parapetMat = toon(palette.wall);
-  const railMat = toon('#3b4252');
-  const glassMat = toon('#a9def5', { transparent: true, opacity: 0.35, depthWrite: false });
+  const parapetMat = ctx.mat('wallPaint', { color: palette.wall });
+  const railMat = ctx.mat('metal', { color: '#3b4252' });
+  const glassMat = ctx.mat('glass', { color: '#a9def5', opacity: 0.35 });
   outline.forEach((a, i) => {
     if (OUTLINE_PX[i][2] !== 'g') return;
     const b = outline[(i + 1) % outline.length];
@@ -166,7 +172,7 @@ export function buildBuilding(THREE, ctx, { height, columns = COLUMNS, floor = {
 
   // Lõi đặc: khối tường cao hết tầng. Camera trên cao thì tour cắt khung tầng ngay dưới meta.height (= height,
   // lib/world/cutaway.js): tấm nắp xám dưới mặt cắt cho lõi trông đặc (không nhìn xuyên xuống cỏ).
-  const coreMat = toon('#e6e1d8');
+  const coreMat = ctx.mat('wallPaint', { color: '#e6e1d8' });
   const capMat = toon('#9aa3ad');
   for (const poly of corePolygons()) {
     kit.prism(poly, height, coreMat);
@@ -195,7 +201,7 @@ export function buildBuilding(THREE, ctx, { height, columns = COLUMNS, floor = {
   kit.wall(la, lb, 0.06, 0.08, railMat, (LOBBY_SILL + LOBBY_HEAD) / 2).name = 'lobby-east-transom';
 
   // Cột: một InstancedMesh cho tất cả
-  const colMat = toon('#d5d8dc');
+  const colMat = ctx.mat('wallPaint', { color: '#d5d8dc' });
   const cols = new THREE.InstancedMesh(new THREE.BoxGeometry(COLUMN, height, COLUMN), colMat, columns.length);
   const m4 = new THREE.Matrix4();
   columns.forEach(([x, z], i) => {
@@ -242,9 +248,9 @@ export function buildWallFrames(THREE, ctx, group, frames) {
 // -> colliders của các đoạn tường
 export function buildHallWalls(THREE, ctx, kit, walls, { height, thick = 0.25, sill = 2.8, top = 4.2 }) {
   const { palette, toon } = ctx;
-  const wallMat = toon('#f8fafc');
+  const wallMat = ctx.mat('wallPaint', { color: '#f8fafc' });
   const baseMat = toon(palette.navy);
-  const glassMat = toon('#bfe6f7', { transparent: true, opacity: 0.4, depthWrite: false });
+  const glassMat = ctx.mat('glass', { color: '#bfe6f7', opacity: 0.4 });
   return walls.map(([a, b, windows]) => {
     if (windows) {
       kit.wall(a, b, sill, thick, wallMat);

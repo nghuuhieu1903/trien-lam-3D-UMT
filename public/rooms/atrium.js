@@ -334,7 +334,7 @@ export function build(THREE, ctx) {
   const glow = (color) => new THREE.MeshBasicMaterial({ color }); // đèn / hộp đèn tự phát sáng
 
   // 1. Sàn gạch kem, thảm terrazzo bán nguyệt trước cầu thang, thảm xám chân cầu thang phải
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon('#ffffff', { map: kit.createCreamTileTexture(THREE, ctx) }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorTile', { map: kit.createCreamTileTexture(THREE, ctx) }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   const flat = kit.parts(THREE);
@@ -462,7 +462,7 @@ export function build(THREE, ctx) {
   for (let bx = -1.2; bx <= 2.2; bx += 1.65) {
     kit.addBookshelfBay({ wood, backs, books }, { x: bx, w: bayW, h: bayH, d: bayD, backColor: 0xe0f2fe });
   }
-  bookstore.add(wood.mesh(ctx));
+  bookstore.add(wood.mesh(ctx, { material: ctx.mat('wood', { color: '#ffffff', vertexColors: true }) })); // kệ gỗ: vân gỗ thật
   bookstore.add(new THREE.Mesh(backs.geometry(), ctx.toon('#e0f2fe', { transparent: true, opacity: 0.42, depthWrite: false })));
   bookstore.add(books.mesh(ctx, { map: kit.createBookshelfRowTexture(THREE, ctx, 0), outline: false }));
   // vật cản: dãy kệ từ x cục bộ -2.0 đến 2.9 (tâm 0.45)

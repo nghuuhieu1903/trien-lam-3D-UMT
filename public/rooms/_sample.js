@@ -22,7 +22,7 @@ export const meta = {
 };
 
 export function build(THREE, ctx) {
-  // ctx.palette: bảng màu UMT · ctx.toon(color): vật liệu hoạt hình · ctx.createCanvas(w, h): canvas vẽ texture
+  // ctx.palette: bảng màu UMT · ctx.toon(color): vật liệu sơn mờ (PBR) · ctx.mat(kind, opts): vật liệu PBR theo loại bề mặt (floorTile, wallPaint, wood, fabric, metal, glass…) · ctx.createCanvas(w, h): canvas vẽ texture
   const group = new THREE.Group();
   const colliders = [];
   const { w, d, h } = meta.size;

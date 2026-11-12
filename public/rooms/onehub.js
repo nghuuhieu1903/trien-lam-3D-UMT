@@ -211,7 +211,7 @@ export function build(THREE, ctx) {
   const glow = (color) => new THREE.MeshBasicMaterial({ color }); // bóng đèn tự phát sáng
 
   // 1. Sàn thảm xám be, trần kem
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon('#ffffff', { map: kit.createOneHubCarpetTexture(THREE, ctx) }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { map: kit.createOneHubCarpetTexture(THREE, ctx), repeat: [W / 1.2, L / 1.2] }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0xeae3d5));
