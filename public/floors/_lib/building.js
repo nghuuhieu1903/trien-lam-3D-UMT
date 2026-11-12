@@ -173,6 +173,27 @@ export function buildBuilding(THREE, ctx, { height, columns = COLUMNS, floor = {
     kit.prism(poly, 0.04, capMat, height - 0.4);
   }
 
+  // Đầu phía Đông của sảnh thang máy (x 1005 px, giữa hai khối lõi): tường ngoài có cửa sổ theo bản vẽ – tường
+  // thấp, kính, dầm trên. Mặt trong trùng cạnh walkable (va chạm có sẵn từ cạnh walkable trong assembleFloor).
+  const LOBBY_T = 0.25;
+  const [lx] = P(1005, 0);
+  const [, lzN] = P(0, 482);
+  const [, lzS] = P(0, 588);
+  const la = [lx + LOBBY_T / 2, lzN], lb = [lx + LOBBY_T / 2, lzS];
+  const LOBBY_SILL = 1.0, LOBBY_HEAD = height - 0.5;
+  kit.wall(la, lb, LOBBY_SILL, LOBBY_T, coreMat).name = 'lobby-east-sill';
+  const lobbyGlass = kit.wall(la, lb, LOBBY_HEAD - LOBBY_SILL, 0.06, glassMat, LOBBY_SILL);
+  lobbyGlass.castShadow = false;
+  lobbyGlass.name = 'lobby-east-glass';
+  kit.wall(la, lb, height - LOBBY_HEAD, LOBBY_T, coreMat, LOBBY_HEAD).name = 'lobby-east-head';
+  // khung cửa sổ: đố dọc chia 4 ô + thanh ngang giữa, để kính đọc ra là cửa sổ chứ không phải ô trống
+  const PANES = 4;
+  for (let i = 0; i <= PANES; i++) {
+    const z = lzN + ((lzS - lzN) * i) / PANES;
+    kit.box(la[0], z, 0.08, 0.08, LOBBY_HEAD - LOBBY_SILL, railMat, LOBBY_SILL).name = 'lobby-east-mullion';
+  }
+  kit.wall(la, lb, 0.06, 0.08, railMat, (LOBBY_SILL + LOBBY_HEAD) / 2).name = 'lobby-east-transom';
+
   // Cột: một InstancedMesh cho tất cả
   const colMat = toon('#d5d8dc');
   const cols = new THREE.InstancedMesh(new THREE.BoxGeometry(COLUMN, height, COLUMN), colMat, columns.length);

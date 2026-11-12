@@ -489,6 +489,7 @@ const scenarios = {
     await waitForCanvas(page);
     if (await mode() !== 'third') errors.push(`Mặc định không phải góc nhìn thứ ba (${await mode()})`);
     if (await label() !== 'Góc nhìn thứ nhất') errors.push(`Nút đổi góc nhìn có nhãn "${await label()}"`);
+    await sleep(2000); // camera góc ba lướt tới chỗ đứng yên (khung hình chậm khi chạy headless)
     const third0 = await view();
     const start = await player();
     await page.keyboard.press('KeyV');
@@ -568,7 +569,7 @@ const scenarios = {
 
     // sát tường: đi thẳng vào tường sảnh, camera không xuyên tường
     await page.evaluate(() => window.__umtDebug.standAtDoor('coffee1', 'main', 3));
-    await sleep(300);
+    await sleep(800);
     await checkFirst('Trước cửa Coffee');
     await shot('coffee-door');
 
@@ -635,6 +636,13 @@ const scenarios = {
     await checkFirst('Sảnh lầu 2 – nhìn về phía Tây');
     await shot('floor2-hall-west');
 
+    // lầu 3: sảnh thang máy nhìn về phía Đông (đầu sảnh là tường + cửa sổ, không hở ra trời)
+    await page.goto(`${BASE_URL}/?debug=1&floor=3`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    await page.keyboard.press('ShiftLeft');
+    await checkFirst('Sảnh thang máy lầu 3');
+    await shot('floor3-lobby');
+
     // lầu 9: hội trường – đứng cạnh ghế, ngồi (camera ghế), đứng dậy về góc nhất
     await page.goto(`${BASE_URL}/?debug=1&floor=9`, { waitUntil: 'load', timeout: 60000 });
     await waitForCanvas(page);
@@ -668,6 +676,79 @@ const scenarios = {
     const pu = await player();
     if (Math.hypot(pu.x - seat.standX, pu.z - seat.standZ) > 0.3) errors.push(`Đứng dậy không ở lối đi cạnh ghế: ${JSON.stringify(pu)}`);
     await shot('auditorium-stood');
+
+    // Màn hình cảm ứng (CDP touch): vuốt trên cảnh để nhìn, chạm nhẹ không quay; ngón thứ hai trên cảnh không làm
+    // góc nhìn nhảy; đang vuốt nhìn mà đặt ngón lên cần điều khiển thì đi theo cần điều khiển (không theo ngón nhìn).
+    await page.setViewport({ width: 1400, height: 900, hasTouch: true, isMobile: false });
+    await page.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    await page.keyboard.press('ShiftLeft');
+    const joy = await page.$('[data-testid=joystick]');
+    if (!joy) { errors.push('Màn hình cảm ứng mà không thấy cần điều khiển'); return; }
+    await checkFirst('Cảm ứng – sảnh lầu 1');
+    const cdp = await page.target().createCDPSession();
+    const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) });
+    const yawNow = async () => (await view()).look.yaw;
+    // vuốt một ngón: quay
+    let y0 = await yawNow();
+    await touch('touchStart', [[700, 450, 1]]);
+    for (let i = 1; i <= 12; i++) { await touch('touchMove', [[700 + i * 10, 450, 1]]); await sleep(16); }
+    await touch('touchEnd', []);
+    await sleep(300);
+    let y1 = await yawNow();
+    console.log(`vuốt 120 px: yaw ${y0.toFixed(3)} → ${y1.toFixed(3)}`);
+    if (Math.abs(y1 - y0) < 0.3) errors.push(`Vuốt trên cảnh mà góc nhìn gần như không quay (${y0} → ${y1})`);
+    // chạm nhẹ (dưới ngưỡng kéo): không quay
+    y0 = await yawNow();
+    await touch('touchStart', [[700, 300, 2]]);
+    await touch('touchMove', [[702, 300, 2]]);
+    await touch('touchEnd', []);
+    await sleep(300);
+    y1 = await yawNow();
+    if (Math.abs(y1 - y0) > 0.02) errors.push(`Chạm nhẹ trên cảnh mà góc nhìn quay ${(y1 - y0).toFixed(3)}`);
+    // ngón thứ hai đặt lên cảnh khi ngón đầu đang vuốt: chỉ ngón đầu điều khiển, không nhảy
+    y0 = await yawNow();
+    await touch('touchStart', [[700, 450, 3]]);
+    await touch('touchMove', [[710, 450, 3]]);
+    await touch('touchStart', [[710, 450, 3], [300, 600, 4]]);
+    for (let i = 1; i <= 5; i++) { await touch('touchMove', [[710 + i * 10, 450, 3], [300 - i * 30, 600, 4]]); await sleep(16); }
+    await touch('touchEnd', [[760, 450, 3]]);
+    await touch('touchEnd', []);
+    await sleep(300);
+    y1 = await yawNow();
+    console.log(`hai ngón trên cảnh: yaw đổi ${(y1 - y0).toFixed(3)} (cần ≈ ${(-60 * 0.005).toFixed(3)})`);
+    if (Math.abs((y1 - y0) - -60 * 0.005) > 0.05) errors.push(`Ngón thứ hai trên cảnh làm góc nhìn nhảy: đổi ${(y1 - y0).toFixed(3)}, cần ${(-60 * 0.005).toFixed(3)}`);
+    // vuốt nhìn rồi đặt ngón lên cần điều khiển, đẩy lên: đi thẳng theo hướng nhìn
+    const jb = await joy.boundingBox();
+    const jx = jb.x + jb.width / 2, jy = jb.y + jb.height / 2;
+    await touch('touchStart', [[820, 300, 5]]);
+    for (let i = 1; i <= 4; i++) { await touch('touchMove', [[820 + i * 10, 300, 5]]); await sleep(16); }
+    const yawWalk = await yawNow();
+    const pj0 = await player();
+    await touch('touchStart', [[860, 300, 5], [jx, jy, 6]]);
+    for (let i = 1; i <= 4; i++) { await touch('touchMove', [[860, 300, 5], [jx, jy - i * 12, 6]]); await sleep(16); }
+    for (let i = 0; i < 12; i++) { await touch('touchMove', [[860, 300, 5], [jx, jy - 48, 6]]); await sleep(60); }
+    await touch('touchEnd', [[860, 300, 5]]); // nhấc ngón nhìn trước: cần điều khiển vẫn giữ
+    await sleep(200);
+    await touch('touchEnd', []);
+    await sleep(300);
+    const pj1 = await player();
+    const jm = { x: pj1.x - pj0.x, z: pj1.z - pj0.z }, jl = Math.hypot(jm.x, jm.z);
+    const jdot = jl ? (jm.x * -Math.sin(yawWalk) + jm.z * -Math.cos(yawWalk)) / jl : 0;
+    console.log(`cần điều khiển + ngón nhìn: đi ${jl.toFixed(2)} m, cùng hướng nhìn ${jdot.toFixed(3)}`);
+    if (jl < 0.3) errors.push(`Đẩy cần điều khiển (đang có ngón nhìn) mà chỉ đi ${jl.toFixed(2)} m`);
+    else if (jdot < 0.95) errors.push(`Đẩy cần điều khiển lên (đang có ngón nhìn) mà không đi thẳng theo hướng nhìn (cos ${jdot.toFixed(3)})`);
+    const p2end = await player();
+    await sleep(500);
+    const p3end = await player();
+    if (Math.hypot(p3end.x - p2end.x, p3end.z - p2end.z) > 0.05) errors.push('Nhấc ngón khỏi cần điều khiển mà người chơi vẫn đi');
+    // hướng dẫn trong menu ở góc nhất: không nói cuộn chuột / xoay camera
+    await page.evaluate(() => document.querySelector('button[aria-label=Menu]').click());
+    await sleep(300);
+    const help = await page.$eval('.z-30', (el) => el.innerText).catch(() => '');
+    if (/Cuộn|xoay camera/.test(help)) errors.push('Menu ở góc nhìn thứ nhất vẫn ghi "Cuộn" / "xoay camera"');
+    if (!/nhìn xung quanh/.test(help)) errors.push('Menu ở góc nhìn thứ nhất thiếu hướng dẫn "nhìn xung quanh"');
+    await shot('touch-menu');
   },
 
   // Ảnh trưng bày: dữ liệu mẫu chỉ có trong trình duyệt kiểm tra (chặn request), không nằm trong storage-seed.

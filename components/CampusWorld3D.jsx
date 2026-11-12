@@ -4,7 +4,7 @@
  * TOUR 3D HOẠT HÌNH GHÉP TỪ FILE PHÒNG VÀ BỐ CỤC
  * - Vỏ tầng lấy từ public/floors/<id>/shell.js, phòng từ public/rooms/<id>.js, vị trí phòng từ layout.json
  *   (xem lib/world/assembleFloor.js). Đơn vị trong cảnh là mét chơi.
- * - Đi lại bằng WASD / phím mũi tên (Shift để chạy), kéo chuột để xoay camera, cuộn để zoom,
+ * - Đi lại bằng WASD / phím mũi tên (Shift để chạy), kéo chuột để xoay camera (góc nhất: nhìn quanh), cuộn để zoom,
  *   click xuống sàn để đi tới chỗ đó. Điện thoại: cần điều khiển ảo góc dưới trái.
  * - Điểm tham quan (ảnh 360°) đặt ở chỗ đứng của phòng có roomId tương ứng trên tầng này.
  *   Điểm thông tin trong phòng (assembly.points) là quả cầu sáng nhỏ, tên chỉ hiện khi đứng gần.
@@ -914,8 +914,14 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         const rec = h && fv.exhibitMgr.pick(h.object);
         return rec ? `frame:${rec.key}:${rec.frameId}` : null;
       };
-      const onPointerDown = (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId }; el.setPointerCapture(e.pointerId); };
+      // Chỉ ngón / chuột đầu tiên điều khiển: ngón thứ hai đặt lên cảnh không làm góc nhìn nhảy
+      const onPointerDown = (e) => {
+        if (drag) return;
+        drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId };
+        el.setPointerCapture(e.pointerId);
+      };
       const onPointerMove = (e) => {
+        if (drag && e.pointerId !== drag.id) return;
         if (!drag) {
           // đổi con trỏ khi rê lên điểm tham quan
           setRay(e); el.style.cursor = (!seat && raycaster.intersectObjects(fv.hitTargets).length) || pickFrame() ? 'pointer' : 'grab';
@@ -929,6 +935,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         if (drag.moved > 6) setShowHint(false);
       };
       const onPointerUp = (e) => {
+        if (drag && e.pointerId !== drag.id) return;
         if (drag && drag.moved < 6 && !pausedRef.current) {
           setRay(e);
           const hit = seat ? null : raycaster.intersectObjects(fv.hitTargets)[0]; // đang ngồi: điểm đã ẩn
@@ -941,7 +948,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         }
         drag = null;
       };
-      const onPointerCancel = () => { drag = null; };
+      const onPointerCancel = (e) => { if (drag?.id === e.pointerId) drag = null; };
       const onWheel = (e) => { e.preventDefault(); if (isFirstPerson(viewModeRef.current)) return; state.camDist = THREE.MathUtils.clamp(state.camDist + e.deltaY * 0.01, 4.5, 22); };
       el.addEventListener('pointerdown', onPointerDown);
       el.addEventListener('pointermove', onPointerMove);
@@ -1204,14 +1211,29 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   const open360 = (nodeId) => { if (playerStateRef) playerStateRef.current = apiRef.current.getState?.(); onOpen360?.(nodeId); };
 
   /* ---------- Cần điều khiển ảo (điện thoại) ---------- */
-  const joyBase = useRef(null); const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
+  // Theo đúng ngón đặt lên cần điều khiển (identifier), không phải ngón chạm màn hình sớm nhất – ngón kia có thể
+  // đang vuốt trên cảnh để nhìn quanh.
+  const joyBase = useRef(null); const joyTouchId = useRef(null); const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
+  const onJoyStart = (e) => {
+    if (joyTouchId.current == null) joyTouchId.current = e.changedTouches[0]?.identifier ?? null;
+    onJoy(e);
+  };
   const onJoy = (e) => {
-    const r = joyBase.current.getBoundingClientRect(); const t = e.touches[0];
+    const t = [...e.touches].find((q) => q.identifier === joyTouchId.current);
+    if (!t || !joyBase.current) return;
+    const r = joyBase.current.getBoundingClientRect();
     let dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2); const d = Math.hypot(dx, dy), max = r.width / 2;
     if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; }
     joyRef.current = { x: dx / max, y: dy / max }; setJoyKnob({ x: dx, y: dy }); setShowHint(false);
   };
-  const endJoy = () => { joyRef.current = { x: 0, y: 0 }; setJoyKnob({ x: 0, y: 0 }); };
+  const endJoy = (e) => {
+    if (e && ![...e.changedTouches].some((q) => q.identifier === joyTouchId.current)) return; // ngón khác nhấc lên
+    joyTouchId.current = null;
+    joyRef.current = { x: 0, y: 0 }; setJoyKnob({ x: 0, y: 0 });
+  };
+  // cần điều khiển bị ẩn khi đang chạm (mở bảng / bản đồ): không còn touchend, thả ngay để người chơi không tự đi
+  const joyShown = isTouch && !panelOpen && !showMap;
+  useEffect(() => { if (!joyShown) { joyTouchId.current = null; joyRef.current = { x: 0, y: 0 }; setJoyKnob({ x: 0, y: 0 }); } }, [joyShown]);
 
   const photos = selected ? getPhotos(selected) : [];
   const nearNode = nearby?.startsWith('node:') ? getNode(nearby.slice(5)) : null;
@@ -1293,7 +1315,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           ))}
           <div className="mt-2 pt-3 border-t text-xs text-fg-muted px-2 space-y-1">
             <p><b>W A S D</b> / <b>phím mũi tên</b>: di chuyển · <b>Shift</b>: chạy</p>
-            <p><b>Kéo chuột</b>: xoay camera · <b>Cuộn</b>: phóng to/thu nhỏ</p>
+            {firstPerson
+              ? <p><b>Kéo chuột</b>: nhìn xung quanh</p>
+              : <p><b>Kéo chuột</b>: xoay camera · <b>Cuộn</b>: phóng to/thu nhỏ</p>}
             <p><b>Click sàn</b>: đi tới · <b>E</b>: xem điểm gần nhất · <b>M</b>: bản đồ</p>
             <p><b>V</b>: đổi góc nhìn thứ nhất / thứ ba</p>
           </div>
@@ -1417,8 +1441,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       )}
 
       {/* Cần điều khiển ảo */}
-      {isTouch && !panelOpen && !showMap && (
-        <div ref={joyBase} onTouchStart={onJoy} onTouchMove={onJoy} onTouchEnd={endJoy} className="absolute left-6 bottom-8 z-20 w-28 h-28 rounded-full bg-surface/40 border-2 border-white/80 backdrop-blur-sm">
+      {joyShown && (
+        <div ref={joyBase} data-testid="joystick" onTouchStart={onJoyStart} onTouchMove={onJoy} onTouchEnd={endJoy} onTouchCancel={endJoy} className="absolute left-6 bottom-8 z-20 w-28 h-28 rounded-full bg-surface/40 border-2 border-white/80 backdrop-blur-sm">
           <div className="absolute left-1/2 top-1/2 w-12 h-12 -ml-6 -mt-6 rounded-full bg-surface shadow-lg" style={{ transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)` }} />
         </div>
       )}
