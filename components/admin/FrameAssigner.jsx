@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getDraft, getPublic, saveExhibits } from '@/lib/admin/api';
 import { framePlanShapes, nearestFrame, stripEmptyPieces } from '@/lib/admin/framePlan';
-import { loadPiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
+import { applyOverride, loadPiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import ConfirmDialog from './ConfirmDialog';
 import { btnDanger, btnPrimary, btnSecondary, focusRing, inputCls } from './ui';
 
@@ -224,12 +224,16 @@ export default function FrameAssigner({ onDirtyChange }) {
     setSearch('');
     setFilter('all');
     const url = sel === 'shell' ? shellUrl(floor.shell || floor.id) : roomUrl(sel);
-    loadPiece(url, sel === 'shell' ? { isShell: true } : { expectedId: sel }).then((r) => {
+    const opts = sel === 'shell' ? { isShell: true } : { expectedId: sel };
+    // danh sách khung hiệu lực: chỉnh sửa phòng / sảnh trong bản nháp (khung thêm hiện ra, khung đã xoá biến mất)
+    const override = sel === 'shell' ? boot?.layout?.shellOverrides?.[floorId] : boot?.layout?.roomOverrides?.[sel];
+    loadPiece(url, opts).then((loaded) => {
       if (cancelled) return;
+      const r = applyOverride(loaded, override, opts);
       setPiece(r.ok ? { status: 'ok', meta: r.meta, errors: [] } : { status: 'error', meta: null, errors: r.errors });
     });
     return () => { cancelled = true; };
-  }, [floor, sel]);
+  }, [floor, sel, floorId, boot]);
 
   const plan = useMemo(() => (piece.status === 'ok' ? framePlanShapes(piece.meta) : null), [piece]);
   const entries = frames[pieceKey] ?? {};

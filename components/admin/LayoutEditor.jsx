@@ -10,7 +10,7 @@ import {
 import { validateFloor } from '@/lib/layout/validate';
 import { doorLocal, frameLocal, wallSegments } from '@/lib/rooms/contract';
 import { createRoomCtx } from '@/lib/rooms/ctx';
-import { instantiatePiece, loadPiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
+import { applyOverride, instantiatePiece, loadPiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import { placeholderMeta } from '@/lib/rooms/placeholder';
 import ConfirmDialog from './ConfirmDialog';
 import { btnPrimary, btnSecondary, focusRing, inputCls } from './ui';
@@ -37,8 +37,9 @@ function shapesOf(meta) {
   };
 }
 
-async function loadRoom(id) {
-  const r = await loadPiece(roomUrl(id), { expectedId: id });
+// override: chỉnh sửa phòng trong bản nháp (layout.roomOverrides[id]) – cửa mới / bỏ cửa ảnh hưởng tới bố cục.
+async function loadRoom(id, override) {
+  const r = applyOverride(await loadPiece(roomUrl(id), { expectedId: id }), override, { expectedId: id });
   if (r.ok) return { status: 'ok', meta: r.meta, errors: [], shapes: shapesOf(r.meta) };
   const missing = String(r.errors[0] ?? '').startsWith(MISSING_PREFIX);
   const meta = placeholderMeta(id, r.meta?.name ?? id);
@@ -627,7 +628,7 @@ export default function LayoutEditor({ onDirtyChange }) {
       const onServer = (listing.rooms ?? []).map((r) => r.id).filter((id) => ID_RE.test(id));
       const ids = [...new Set([...onServer, ...Object.values(layout.floors).flatMap((f) => f.rooms.map((r) => r.id))])];
       const [pieceEntries, shellEntries] = await Promise.all([
-        Promise.all(ids.map(async (id) => [id, await loadRoom(id)])),
+        Promise.all(ids.map(async (id) => [id, await loadRoom(id, layout.roomOverrides?.[id])])),
         Promise.all(site.floors.map(async (f) => [f.id, await loadShell(f, layout.floors[f.id]?.shellScale ?? 1)])),
       ]);
       const initial = { site, layout };

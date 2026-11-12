@@ -68,7 +68,9 @@ export function wallPieces(meta) {
 }
 
 // Dựng 4 tường đặt giữa đường biên, chừa lỗ cửa. Tường trong glassWalls dùng kính trong + nẹp khung.
-// Trả về { group, pieces } – mỗi mảnh có mesh gắn userData.wallPiece.
+// meta.walls (chỉnh sửa trong trang quản trị, { N|E|S|W: { kind: 'solid'|'glass', color? } }) thắng opts cho tường
+// được nhắc tới: kind đổi kính / đặc, color là màu tường đặc hoặc màu kính.
+// Trả về { group, pieces } – mỗi mảnh có mesh gắn userData.wallPiece ({ wall, a, b, y0, y1, glass }).
 export function buildWalls(THREE, ctx, meta, opts = {}) {
   const {
     color = ctx.palette.wall,
@@ -78,14 +80,19 @@ export function buildWalls(THREE, ctx, meta, opts = {}) {
     mullionColor = '#475569',
     mullionStep = 2.4,
   } = opts;
-  const { w, d, h } = meta.size;
   const T = WALL_T;
   const group = new THREE.Group();
   group.name = 'walls';
-  const solidMat = ctx.toon(color);
-  const glassMat = glassWalls.length
-    ? ctx.toon(glassColor, { transparent: true, opacity: glassOpacity, depthWrite: false })
-    : null;
+  const over = meta.walls || {};
+  const glassOf = (wall) => (over[wall] ? over[wall].kind === 'glass' : glassWalls.includes(wall));
+  const mats = {};
+  const matOf = (wall) => {
+    const glass = glassOf(wall);
+    const c = over[wall]?.color ?? (glass ? glassColor : color);
+    const key = `${glass}:${c}`;
+    mats[key] ??= glass ? ctx.toon(c, { transparent: true, opacity: glassOpacity, depthWrite: false }) : ctx.toon(c);
+    return mats[key];
+  };
   const pieces = wallPieces(meta);
   const trim = parts(THREE);
 
@@ -103,14 +110,14 @@ export function buildWalls(THREE, ctx, meta, opts = {}) {
     }
     const len = b - a;
     if (len <= EPS) continue;
-    const isGlass = glassWalls.includes(p.wall);
+    const isGlass = glassOf(p.wall);
     const [x, z] = wallPoint(meta, p.wall, (a + b) / 2, 0);
     const sy = p.y1 - p.y0;
     const thick = isGlass ? 0.06 : T;
     const geo = alongX(p.wall) ? new THREE.BoxGeometry(len, sy, thick) : new THREE.BoxGeometry(thick, sy, len);
-    const mesh = new THREE.Mesh(geo, isGlass ? glassMat : solidMat);
+    const mesh = new THREE.Mesh(geo, matOf(p.wall));
     mesh.position.set(x, (p.y0 + p.y1) / 2, z);
-    mesh.userData.wallPiece = { wall: p.wall, a: p.a, b: p.b, y0: p.y0, y1: p.y1 };
+    mesh.userData.wallPiece = { wall: p.wall, a: p.a, b: p.b, y0: p.y0, y1: p.y1, glass: isGlass };
     group.add(mesh);
 
     if (isGlass) {

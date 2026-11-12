@@ -24,7 +24,7 @@ import { TOUR_DATA, getNode, getPhotos } from '@/data/tourData';
 import { browserStorage, clipRole, findCharacter, hasCharacter, isFbxUrl, readSavedCharacterId, removeRootDrift, saveCharacterId } from '@/lib/world/characters';
 import { tokenHex } from '@/lib/tokens';
 import { createRoomCtx } from '@/lib/rooms/ctx';
-import { loadPiece, instantiatePiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
+import { loadPiece, instantiatePiece, applyOverride, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import { assembleFloor } from '@/lib/world/assembleFloor';
 import { fetchPublicData } from '@/lib/data/client';
 import { normalizeLayout, normalizeSite } from '@/lib/data/schema';
@@ -370,11 +370,18 @@ async function loadFloor(floorId, draft, { retry = 0 } = {}) {
   const floor = site.floors.find((f) => f.id === fid);
   const ctx = { ...createRoomCtx(THREE), shellScale: floorLayout.shellScale };
   const shellId = floor?.shell ?? fid;
-  const shellPiece = await loadPiece(shellUrl(shellId) + (retry ? `?retry=${retry}` : ''), { isShell: true });
+  // Chỉnh sửa phòng / sảnh trong trang quản trị (layout.roomOverrides / shellOverrides): bản xuất bản, hoặc bản nháp
+  // khi ?draft=1 – cùng nguồn với bố cục.
+  const shellPiece = applyOverride(
+    await loadPiece(shellUrl(shellId) + (retry ? `?retry=${retry}` : ''), { isShell: true }),
+    layout.shellOverrides?.[fid],
+    { isShell: true },
+  );
   if (!shellPiece.ok) throw new Error(shellPiece.errors.join('; '));
   const rooms = {};
   await Promise.all(floorLayout.rooms.map(async (pl) => {
-    const piece = await loadPiece(roomUrl(pl.id), { expectedId: pl.id });
+    const piece = applyOverride(await loadPiece(roomUrl(pl.id), { expectedId: pl.id }), layout.roomOverrides?.[pl.id], { expectedId: pl.id });
+    if (piece.overrideErrors) console.warn(`Phòng ${pl.id}: bỏ qua chỉnh sửa`, piece.overrideErrors);
     if (!piece.ok) console.warn(`Phòng ${pl.id} dùng hộp giữ chỗ:`, piece.errors);
     // ctx riêng cho mỗi phòng: vật liệu ctx.toon dùng chung theo màu chỉ trong phòng đó, mặt cắt riêng của phòng
     // không lan sang phòng khác / khung tầng
@@ -825,6 +832,15 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           // phòng của tầng đã dựng thật (không phải hộp giữ chỗ, không thiếu file)
           rooms: () => fv.floorLayout.rooms.map((r) => r.id).filter((id) => !fv.assembly.placeholderRooms.includes(id) && !fv.assembly.missingRooms.includes(id)),
           frameWorld: (key, frameId) => fv.assembly.frames.find((f) => f.key === key && f.frameId === frameId)?.world ?? null,
+          // kiểu từng tường của phòng `key`: { N: 'solid' | 'glass', … } (theo mảnh tường kit.buildWalls dựng)
+          wallKinds: (key) => {
+            const out = {};
+            fv.cuts.find((c) => c.key === key)?.group.traverse((o) => {
+              const w = o.userData.wallPiece;
+              if (w) out[w.wall] = w.glass ? 'glass' : 'solid';
+            });
+            return out;
+          },
           seats: () => fv.seats.map((s) => ({ key: s.key, id: s.seatId, ...s.world })),
           // điểm thông tin trong phòng: vị trí quả cầu và chỗ đứng gợi ý E
           points: () => fv.infoPoints.map(({ target, x, z, standX, standZ, title }) => ({ target, x, z, standX, standZ, title })),
