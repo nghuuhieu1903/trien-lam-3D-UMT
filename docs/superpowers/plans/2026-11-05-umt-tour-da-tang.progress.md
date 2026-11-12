@@ -244,3 +244,19 @@ First-person: Ruling: floor-1 shell ceiling = auto ceiling built by assembleFloo
 First-person: fix round 1/5 (7 addressed, 0 open — joystick finger, second finger, help text, touch smoke, lobby east closure 2/3/9, floor-3 ceiling, floor-1 auto ceiling; commits 0f8ba6c..ad78710)
 First-person: minor (deferred): floor-1 auto ceiling flat olive under hemisphere light (could use buildCeiling light panels); smoke menu check uses `.z-30` (shared with picker) instead of data-testid; room lower than 3.25 m would leave gap at hole edge; auto ceiling degrades (no throw) on overlapping/outside rooms
 First-person: complete (commits 0ddba19..ad78710, review clean)
+User request (12/11): "tôi muốn chỉnh tường, thêm cửa, thêm/bớt vùng treo ảnh trong phòng"; "xem thông số tốc độ khung hình của website"; "chỉnh sửa khu vực treo ảnh theo phòng, theo vùng có thể tùy ý chỉnh sửa mang đi trái phải trên dưới". User skipped brainstorming questions ("bắt đầu làm đi").
+Ruling: two sequential dispatches — (1) FPS/perf overlay; (2) admin room editor storing per-room overrides (doors, frames, per-wall solid/glass + colour) in layout.json, applied to the room's meta before build, validated with the room contract, draft→publish like the layout; shell hall frames editable the same way. Room size, furniture and code stay out of the editor (global constraint: no room code via admin) — cost if wrong: "chỉnh tường" meant something else (e.g. moving/adding partition walls).
+Perf overlay: dispatched (BASE 296986d, implementer sonnet)
+Perf overlay: implementer DONE f373ed4 (437 pass; smokes perf, floor1, character OK); review dispatched (sonnet)
+Perf overlay: review → Approved, no Important
+Perf overlay: minor (deferred): savePerfPref inside setState updater; dt spike after floor rebuild (stats.reset on new renderer); ?fps=1 one-frame delay; hang shows last frame's rate
+Perf overlay: complete (commits 296986d..f373ed4, review clean)
+Room editor: dispatched (BASE f373ed4, implementer opus; brief room-editor-brief.md)
+Room editor: implementer interrupted by weekly API limit during step 2 tests; resumed same agent after user said 'tiếp tục'.
+Room editor: implementer DONE_WITH_CONCERNS 7435da4..d43ba53 (478 pass, contract 43/43 on fresh server; smokes room-editor, layout, assign, preview OK; checkWalkability made stricter: door blocked by inner collider now reported; room props don't follow moved doors/frames; new mini 3D viewer; no undo); review dispatched (opus)
+Room editor: review → Needs fixes (Important: schema normFrame drops wall/offset when x,z present → auditorium `screen` frame invalid after server normalisation; any auditorium frame edit silently discarded in the tour with its door/wall edits)
+Room editor: Ruling: fold minors 2 (server numeric range caps), 3+6 (hall/shell edits: run walkability + floor check with draft context so standees can't block doors/elevator; LayoutEditor loadShell honours shellOverrides) and 4 (3D preview shows a visible hint when the unsaved override is invalid) into the fix — same code paths, 3 can block visitors — cost: none.
+Room editor: minor (deferred): piece reload + selection cleared after every save
+Room editor: fix round 1/5 (4 addressed, 0 open; commits d43ba53..24890dc)
+Room editor: minor (deferred): room-code props (door signs, LED mesh) don't follow moved doors/frames; no undo; preview silently drops invalid items (editor still blocks save)
+Room editor: complete (commits f373ed4..24890dc, review clean)
