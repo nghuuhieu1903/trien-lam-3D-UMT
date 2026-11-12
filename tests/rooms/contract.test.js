@@ -89,6 +89,18 @@ describe('validateMeta', () => {
     );
     expect(ok.errors).toEqual([]);
   });
+  it('shell ceilingHeight (trần tự động): số hữu hạn > 2,6 m, cao hơn mặt cắt nhà búp bê của khung tầng', () => {
+    const base = { id: 'shell-1', name: 'Tầng 1', walkable: [[0, 0], [10, 0], [10, 10]], elevators: [], height: 3.4 };
+    const errs = (extra) => validateMeta({ ...base, ...extra }, { isShell: true }).errors;
+    expect(errs({})).toEqual([]);
+    expect(errs({ ceilingHeight: 3.25 })).toEqual([]);
+    expect(errs({ ceilingHeight: 3.4 })).toEqual([]);
+    for (const bad of [2.5, 2.6, 'cao', Infinity, NaN, null]) {
+      expect(errs({ ceilingHeight: bad }).some((e) => e.includes('ceilingHeight')), String(bad)).toBe(true);
+    }
+    // thấp hơn mặt cắt (height − 0,25): góc ba trên cao sẽ không cắt được trần
+    expect(errs({ ceilingHeight: 3.1 }).some((e) => e.includes('ceilingHeight'))).toBe(true);
+  });
   it('validates info points', () => {
     const m = clone(sample.meta);
     m.points = [{ id: 'p1', title: 'Bàn', desc: 'Mô tả', x: 0, z: 0 }];

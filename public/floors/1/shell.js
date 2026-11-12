@@ -21,6 +21,8 @@ const SOUTH_WALLS = [[380, 680], [800, 975], [1095, 1320]];
 const COLUMNS = [[145, 672], [145, 978], [145, 1288], [230, 1565], [535, 1565], [930, 1565], [930, 58], [1328, 58]];
 
 const WALL_H = 3;
+const TRIM_H = 0.25; // gờ trên tường bao / khung trên vách kính: đỉnh ở 3,25 m, chạm trần tự động
+const CEILING_H = WALL_H + TRIM_H;
 const WALL_T = 0.3;
 const FRAME_LIFT = WALL_T / 2 + 0.02;
 const ELEVATOR_PX = [887.5, 2030];
@@ -33,8 +35,11 @@ const frame = (id, [px, py], rot) => {
 export const meta = {
   id: 'floor1',
   name: 'Tầng 1',
-  // cột cao 3,4 m (tường 3 m + gờ tới 3,12 m): tour cắt ngay dưới mức này khi camera ở cao hơn – tường còn nguyên
+  // cột cao 3,4 m (tường 3 m + gờ tới 3,25 m): tour cắt ngay dưới mức này (3,15 m) khi camera ở cao hơn – gờ tường bị cắt bớt 0,1 m, trần tự động bị bỏ
   height: 3.4,
+  // Trần tự động (lib/world/assembleFloor.js): phủ sảnh / hành lang ngoài các phòng ở mức đỉnh tường bao (gờ tường và
+  // khung kính tới 3,25 m), chừa lỗ cho từng phòng; cao hơn mặt cắt 3,15 m nên góc ba trên cao vẫn bỏ trần.
+  ceilingHeight: CEILING_H,
   walkable: OUTLINE.map(([x, y]) => P(x, y)),
   elevators: [{ x: P(...ELEVATOR_PX)[0], z: P(...ELEVATOR_PX)[1], rot: 0 }],
   anchors: {
@@ -146,11 +151,11 @@ export function build(THREE, ctx) {
     const b = outline[(i + 1) % outline.length];
     if (OUTLINE[i][2] === 'g') {
       wall(a, b, WALL_H, 0.12, glassMat).castShadow = false;
-      wall(a, b, 0.25, 0.2, frameMat, WALL_H);
+      wall(a, b, TRIM_H, 0.2, frameMat, WALL_H);
       wall(a, b, 0.15, 0.22, frameMat);
     } else {
       wall(a, b, WALL_H, WALL_T, wallMat);
-      wall(a, b, 0.12, WALL_T + 0.04, trimMat, WALL_H);
+      wall(a, b, TRIM_H, WALL_T + 0.04, trimMat, WALL_H);
     }
   });
 
@@ -159,7 +164,7 @@ export function build(THREE, ctx) {
     const a = at(x0, SOUTH_Z_PX);
     const b = at(x1, SOUTH_Z_PX);
     wall(a, b, WALL_H, WALL_T, wallMat);
-    wall(a, b, 0.12, WALL_T + 0.04, trimMat, WALL_H);
+    wall(a, b, TRIM_H, WALL_T + 0.04, trimMat, WALL_H);
     colliders.push({ x: (a[0] + b[0]) / 2, z: a[1], w: b[0] - a[0], d: WALL_T });
   }
 

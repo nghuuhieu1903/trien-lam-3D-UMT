@@ -7,7 +7,8 @@ import { loadPiece, instantiatePiece } from '../../lib/rooms/loader.js';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
 import { validateBuild, doorLocal } from '../../lib/rooms/contract.js';
 import { assembleFloor } from '../../lib/world/assembleFloor.js';
-import { toWorld } from '../../lib/geometry/rect.js';
+import { toWorld, pointInPolygon } from '../../lib/geometry/rect.js';
+import { cutHeightOf } from '../../lib/world/cutaway.js';
 
 const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
 const seedLayout = JSON.parse(readFileSync(new URL('../../storage-seed/data/layout.json', import.meta.url), 'utf8'));
@@ -75,6 +76,46 @@ describe('floor 1 shell', () => {
     expect(a.placeholderRooms).toEqual(['sanh3']);
     const bad = a.issues.filter((i) => i.code === 'OUTSIDE' || i.code === 'OVERLAP');
     expect(bad).toEqual([]);
+  });
+
+  it('auto ceiling (meta.ceilingHeight): covers the walkable hall/corridors, has a hole over every placed room, cut away by the shell cutaway', async () => {
+    const piece = await loadShell();
+    const ctx = makeCtx();
+    const shell = instantiatePiece(THREE, ctx, piece, { id: 'floor1' });
+    expect(piece.meta.ceilingHeight).toBeGreaterThan(cutHeightOf(piece.meta));
+    const rooms = {};
+    for (const id of ROOM_IDS) {
+      const p = await loadPiece(url('public', 'rooms', `${id}.js`), { expectedId: id });
+      rooms[id] = instantiatePiece(THREE, ctx, p, { id });
+    }
+    const a = assembleFloor(THREE, ctx, { floorId: '1', shell, rooms, floorLayout: floor1 });
+    expect(a.ceiling?.parent).toBe(shell.group);
+    a.group.updateMatrixWorld(true);
+    // footprints (room-local → world) to classify grid points
+    const inside = (pl, size, x, z, m) => {
+      const t = ((pl.rot || 0) * Math.PI) / 180, dx = x - pl.x, dz = z - pl.z;
+      const lx = dx * Math.cos(t) + dz * Math.sin(t), lz = -dx * Math.sin(t) + dz * Math.cos(t);
+      return Math.abs(lx) < size.w / 2 + m && Math.abs(lz) < size.d / 2 + m;
+    };
+    const placed = floor1.rooms.map((pl) => ({ pl, size: rooms[pl.id].meta.size })).filter((r) => r.size);
+    const rc = new THREE.Raycaster();
+    const up = new THREE.Vector3(0, 1, 0);
+    const hasCeiling = (x, z) => { rc.set(new THREE.Vector3(x, 1.6, z), up); return rc.intersectObject(a.ceiling, false).length > 0; };
+    const xs = a.walkable.map((q) => q[0]), zs = a.walkable.map((q) => q[1]);
+    let open = [], covered = [], hall = 0, inRooms = 0;
+    for (let x = Math.min(...xs) + 0.4; x < Math.max(...xs); x += 1.5) {
+      for (let z = Math.min(...zs) + 0.4; z < Math.max(...zs); z += 1.5) {
+        if (!pointInPolygon([x, z], a.walkable)) continue;
+        if (placed.some((r) => inside(r.pl, r.size, x, z, -0.2))) { inRooms++; if (hasCeiling(x, z)) covered.push([x, z]); }
+        else if (!placed.some((r) => inside(r.pl, r.size, x, z, 0.2))) { hall++; if (!hasCeiling(x, z)) open.push([x, z]); }
+      }
+    }
+    expect(hall).toBeGreaterThan(100);
+    expect(inRooms).toBeGreaterThan(100);
+    expect(open, 'hall points without ceiling').toEqual([]);
+    expect(covered, 'room points under the auto ceiling').toEqual([]);
+    // the south corridor and east area (no room) are covered
+    for (const [px, py] of [[900, 1800], [1450, 1100]]) expect(hasCeiling(((px - 850) / 40) * SCALE, ((py - 810) / 40) * SCALE)).toBe(true);
   });
 
   it('snaps lobby1.hub to onehub.main (doors face each other)', async () => {

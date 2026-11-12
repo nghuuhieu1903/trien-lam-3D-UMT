@@ -507,6 +507,16 @@ const scenarios = {
     await checkFirst('Sảnh lầu 1');
     await shot('floor1-hall');
     await lookUpShot('floor1-hall-look-up');
+    // trần tự động tầng 1 (ngoài các phòng): hành lang phụ phía Nam và khu phía Đông
+    const f1 = (px, py) => [((px - 850) / 40) * 1.75, ((py - 810) / 40) * 1.75];
+    for (const [label, [x, z]] of [['floor1-south', f1(900, 1800)], ['floor1-east', f1(1450, 1100)]]) {
+      await page.evaluate((a) => window.__umtDebug.place(a.x, a.z, 0), { x, z });
+      await sleep(800);
+      await checkFirst(`Tầng 1 ${label}`);
+      await lookUpShot(`${label}-look-up`);
+    }
+    await page.evaluate((a) => window.__umtDebug.place(a.x, a.z, Math.PI / 2), start);
+    await sleep(800);
 
     // kéo ngang → quay; kéo dọc → ngước / cúi; kéo ngắn rồi thả vẫn là click (không quay)
     const v0 = await view();
@@ -608,6 +618,21 @@ const scenarios = {
     const cutsBack = await page.evaluate(() => window.__umtDebug.cuts());
     if (!cutsBack.some((c) => c.constant < 1e5)) errors.push('Về góc nhìn thứ ba mà không còn mặt cắt nào (camera cao hơn trần sảnh)');
     await shot('third-again');
+    // góc ba ở hành lang phía Nam: camera trên cao, khung tầng (cả trần tự động) bị cắt
+    {
+      const [x, z] = [((900 - 850) / 40) * 1.75, ((1800 - 810) / 40) * 1.75];
+      await page.evaluate((a) => window.__umtDebug.place(a.x, a.z, 0), { x, z });
+      await sleep(1800);
+      const v = await view();
+      const shellCut = (await page.evaluate(() => window.__umtDebug.cuts())).find((c) => c.key === 'shell');
+      console.log(`góc ba hành lang Nam: camera y ${v.cam.y.toFixed(2)}, mặt cắt khung tầng ${JSON.stringify(shellCut)}`);
+      if (v.cam.y > shellCut.height && shellCut.constant !== shellCut.height) errors.push('Góc ba trên cao mà khung tầng 1 (trần tự động) chưa bị cắt');
+      const clip = await page.evaluate(() => window.__umtDebug.clipOf('shell', 'auto-ceiling'));
+      if (clip == null || clip > shellCut.height + 1e-6) errors.push(`Trần tự động tầng 1 không nhận mặt cắt khung tầng (${clip})`);
+      await shot('floor1-south-third');
+      await page.evaluate((a) => window.__umtDebug.place(a.x, a.z, Math.PI / 2), start);
+      await sleep(800);
+    }
     await page.keyboard.press('KeyV');
     await sleep(400);
 

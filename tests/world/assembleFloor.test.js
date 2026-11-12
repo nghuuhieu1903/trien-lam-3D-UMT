@@ -186,3 +186,59 @@ describe('assembleFloor', () => {
     expect(at(1.5, 1.5).length).toBe(1);
   });
 });
+
+describe('assembleFloor – trần tự động (meta.ceilingHeight của khung tầng)', () => {
+  const ctx = { ...createRoomCtx(THREE), shellScale: 1 };
+  const mkShell = (extra = {}) => ({
+    meta: { id: 'hall', name: 'Sảnh', walkable: [[-20, -20], [20, -20], [20, 20], [-20, 20]], elevators: [], height: 3.4, ...extra },
+    group: new THREE.Group(),
+    colliders: [],
+  });
+  // phòng 10 × 4 (dài theo x khi rot 0)
+  const room = () => ({ meta: { id: 'r', name: 'R', size: { w: 10, d: 4, h: 3.6 }, doors: [] }, group: new THREE.Group(), colliders: [] });
+  const ceilingAbove = (r, x, z) => {
+    const c = r.ceiling;
+    if (!c) return false;
+    c.updateMatrixWorld(true);
+    const rc = new THREE.Raycaster(new THREE.Vector3(x, 1.6, z), new THREE.Vector3(0, 1, 0));
+    return rc.intersectObject(c, false).length > 0;
+  };
+
+  it('không bật khi khung tầng không khai báo ceilingHeight', () => {
+    const r = assembleFloor(THREE, ctx, { floorId: 'a', shell: mkShell(), rooms: { r: room() }, floorLayout: layout([{ id: 'r', x: 0, z: 0, rot: 0 }]) });
+    expect(r.ceiling).toBeNull();
+  });
+
+  it('phủ walkable ở độ cao ceilingHeight, mặt quay xuống, thuộc khung tầng (mặt cắt nhà búp bê của khung tầng)', () => {
+    const shell = mkShell({ ceilingHeight: 3.25 });
+    const r = assembleFloor(THREE, ctx, { floorId: 'a', shell, rooms: {}, floorLayout: layout([]) });
+    expect(r.ceiling).toBeTruthy();
+    expect(r.ceiling.name).toBe('auto-ceiling');
+    expect(r.ceiling.parent).toBe(shell.group);
+    const box = new THREE.Box3().setFromObject(r.ceiling);
+    expect(box.min.y).toBeCloseTo(3.25, 6);
+    expect(box.max.y).toBeCloseTo(3.25, 6);
+    expect(box.min.x).toBeCloseTo(-20, 6);
+    expect(box.max.z).toBeCloseTo(20, 6);
+    // pháp tuyến hướng xuống
+    const n = new THREE.Vector3(0, 0, 1).applyQuaternion(r.ceiling.getWorldQuaternion(new THREE.Quaternion()));
+    expect(n.y).toBeCloseTo(-1, 6);
+    for (const [x, z] of [[0, 0], [-18, 15], [17, -17]]) expect(ceilingAbove(r, x, z), `${x},${z}`).toBe(true);
+  });
+
+  it('chừa lỗ đúng khung mỗi phòng đã đặt (theo x, z, rot của bố cục); hành lang vẫn có trần', () => {
+    const rooms = { a: room(), b: room() };
+    const pls = [{ id: 'a', x: -8, z: -10, rot: 0 }, { id: 'b', x: 10, z: 8, rot: 90 }];
+    const r = assembleFloor(THREE, ctx, { floorId: 'a', shell: mkShell({ ceilingHeight: 3.25 }), rooms, floorLayout: layout(pls) });
+    // phòng a (rot 0): dài theo x – trong phòng không có trần tự động, kể cả gần hai đầu
+    for (const [x, z] of [[-8, -10], [-12.8, -10], [-3.2, -10], [-8, -11.8]]) expect(ceilingAbove(r, x, z), `a ${x},${z}`).toBe(false);
+    // ngay ngoài phòng a có trần
+    for (const [x, z] of [[-13.3, -10], [-8, -12.3], [-8, -7.7]]) expect(ceilingAbove(r, x, z), `quanh a ${x},${z}`).toBe(true);
+    // phòng b (rot 90): dài theo z – trong phòng không có trần
+    for (const [x, z] of [[10, 8], [10, 3.2], [10, 12.8], [11.8, 8]]) expect(ceilingAbove(r, x, z), `b ${x},${z}`).toBe(false);
+    // nếu bỏ qua rot thì (14, 8) nằm trong phòng b; đúng ra là hành lang → có trần
+    for (const [x, z] of [[14, 8], [6, 8], [10, 13.3]]) expect(ceilingAbove(r, x, z), `quanh b ${x},${z}`).toBe(true);
+    // hành lang giữa
+    expect(ceilingAbove(r, 0, 0)).toBe(true);
+  });
+});
