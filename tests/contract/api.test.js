@@ -329,6 +329,8 @@ describe.skipIf(!BASE)('API admin', () => {
       const bad = JSON.parse(JSON.stringify(draft));
       bad.layout.roomOverrides = { studio: { doors: [door, door] } };
       await expectError(await call('/api/layout/draft', { method: 'PUT', body: bad }), 400);
+      bad.layout.roomOverrides = { studio: { doors: [{ ...door, width: 101 }] } }; // vượt giới hạn kích thước
+      await expectError(await call('/api/layout/draft', { method: 'PUT', body: bad }), 400);
       const good = JSON.parse(JSON.stringify(draft));
       good.layout.roomOverrides = { studio: { walls: { S: { kind: 'glass' } } }, khong_co_phong: { doors: [door] } };
       expect((await call('/api/layout/draft', { method: 'PUT', body: good })).status).toBe(200);
