@@ -46,6 +46,56 @@ function makePng(w, h) {
 }
 
 const scenarios = {
+  // Bảng thông số khung hình: ?fps=1 bật, phím F bật/tắt, nhớ lần sau, mục trong menu.
+  async perf(page, shot, errors) {
+    const overlay = '[data-testid=perf-overlay]';
+    const visible = async () => !!(await page.$(overlay));
+    const num = (key) => page.$eval(`${overlay} [data-perf=${key}]`, (el) => parseFloat(el.textContent));
+    await page.goto(`${BASE_URL}/?debug=1&fps=1`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    await sleep(1500);
+    if (!(await visible())) { errors.push('?fps=1 mà không thấy bảng thông số'); return; }
+    const fps = await num('fps'); const calls = await num('calls'); const tris = await num('tris');
+    console.log(`fps=${fps} avg=${await num('avg')} worst=${await num('worst')} calls=${calls} tris=${tris} geo=${await num('geo')} tex=${await num('tex')}`);
+    if (!(fps > 0)) errors.push(`FPS không phải số dương: ${fps}`);
+    if (!(calls > 0)) errors.push(`Draw calls không phải số dương: ${calls}`);
+    const floor = await page.$eval(`${overlay} [data-perf=floor]`, (el) => el.textContent);
+    const want = await page.$eval('[data-floor-id]', (el) => el.dataset.floorId);
+    if (floor !== want) errors.push(`Tầng trên bảng "${floor}" khác tầng đang đứng "${want}"`);
+    if ((await page.$eval(overlay, (el) => getComputedStyle(el).pointerEvents)) !== 'none') errors.push('Bảng thông số chặn chuột');
+    await shot('overlay');
+    await page.screenshot({ path: path.join(OUT_DIR, 'perf-overlay.png') });
+    await page.keyboard.press('KeyF');
+    await sleep(300);
+    if (await visible()) errors.push('Bấm F mà bảng không ẩn');
+    await page.keyboard.press('KeyF');
+    await sleep(300);
+    if (!(await visible())) errors.push('Bấm F lần nữa mà bảng không hiện');
+    await page.keyboard.press('KeyF');
+    await sleep(300);
+    if (await visible()) errors.push('Bấm F lần ba mà bảng không ẩn');
+    await page.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    if (await visible()) errors.push('Đã tắt ở lần trước mà tải lại vẫn hiện');
+    await page.keyboard.press('KeyF');
+    await sleep(300);
+    await page.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    if (!(await visible())) errors.push('Bật ở lần trước mà tải lại (không có ?fps) không còn nhớ');
+    // Mục trong menu
+    await page.click('button[aria-label=Menu]');
+    await page.waitForSelector('[data-testid=perf-toggle]', { timeout: 5000 });
+    const label = await page.$eval('[data-testid=perf-toggle]', (el) => el.textContent.trim());
+    if (label !== 'Ẩn thông số khung hình') errors.push(`Nhãn menu khi đang hiện: "${label}"`);
+    await page.click('[data-testid=perf-toggle]');
+    await sleep(300);
+    if (await visible()) errors.push('Mục menu không ẩn được bảng');
+    await page.click('button[aria-label=Menu]');
+    await page.waitForSelector('[data-testid=perf-toggle]', { timeout: 5000 });
+    const label2 = await page.$eval('[data-testid=perf-toggle]', (el) => el.textContent.trim());
+    if (label2 !== 'Hiện thông số khung hình') errors.push(`Nhãn menu khi đang ẩn: "${label2}"`);
+  },
+
   // Chọn nhân vật: lần đầu được hỏi, đổi nhân vật ngay trên cảnh, lần sau nhớ lựa chọn.
   async character(page, shot, errors, logs) {
     const picker = '[data-testid=character-picker]';

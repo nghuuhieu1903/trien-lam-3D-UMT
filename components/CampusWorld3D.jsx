@@ -40,6 +40,8 @@ import { toWorld } from '@/lib/geometry/rect';
 import ExhibitPanel from '@/components/world/ExhibitPanel';
 import ElevatorPanel, { playTing } from '@/components/world/ElevatorPanel';
 import FloorMap, { buildFloorMapData, clampedPct, makeMapProjection } from '@/components/world/FloorMap';
+import PerfOverlay from '@/components/world/PerfOverlay';
+import { isTypingTarget, perfForcedByUrl, readPerfPref, savePerfPref } from '@/lib/world/perfStats';
 import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound, Volume2, VolumeX, Armchair, ScanEye, PersonStanding } from 'lucide-react';
 
 // Màu chính của cảnh 3D – đọc từ design token (design/tokens.json) lúc khởi tạo, giá trị dưới là dự phòng
@@ -400,6 +402,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   const mountRef = useRef(null);
   const apiRef = useRef({}); // hàm điều khiển thế giới 3D cho phần giao diện gọi (teleport…)
   const pausedRef = useRef(false);
+  const perfFrameRef = useRef(null); // hàm đếm khung hình, chỉ có khi bảng FPS đang hiện
+  const perfInfoRef = useRef(null); // renderer.info
+  const [showPerf, setShowPerf] = useState(false);
   const pickingRef = useRef(false); // đang mở bảng chọn nhân vật: camera quay ra trước mặt nhân vật
   const joyRef = useRef({ x: 0, y: 0 });
   const nearbyRef = useRef(null);
@@ -508,6 +513,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.localClippingEnabled = true;
       container.appendChild(renderer.domElement);
+      perfInfoRef.current = renderer.info;
       const camTarget = new THREE.Vector3();
 
       // Bộ vật liệu riêng cho người chơi: ctx.toon dùng chung vật liệu theo màu với phòng,
@@ -963,6 +969,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       let inCabinNow = false;
       const tick = () => {
         reqId = requestAnimationFrame(tick);
+        perfFrameRef.current?.(performance.now());
         const dt = Math.min(clock.getDelta(), 0.05); const t = clock.elapsedTime;
 
         // Di chuyển
@@ -1154,6 +1161,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         exhibitRef.current = null;
         glowTex = null;
         pointsRef.current = [];
+        perfInfoRef.current = null;
         renderer.dispose();
         if (container.contains(el)) container.removeChild(el);
       };
@@ -1180,6 +1188,19 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   // Hàm cho vòng lặp 3D gọi ngược ra giao diện
   apiRef.current.open = openTarget;
   apiRef.current.toggleMap = () => { if (!preview && !showCharacters) setShowMap((v) => !v); };
+  // Bảng FPS: phím F, mục trong menu, hoặc ?fps=1; nhớ theo người xem
+  const setPerf = (on) => { setShowPerf(on); savePerfPref(browserStorage(), on); };
+  useEffect(() => {
+    if (preview) return undefined;
+    setShowPerf(perfForcedByUrl(window.location.search) || readPerfPref(browserStorage()));
+    const onKey = (e) => {
+      if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+      setShowPerf((v) => { savePerfPref(browserStorage(), !v); return !v; });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [preview]);
+
   const toggleView = () => {
     if (preview) return;
     const next = toggleViewMode(viewModeRef.current);
@@ -1267,6 +1288,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         <img src={TOUR_DATA.logos.primary} alt="UMT" className="h-8 md:h-10 w-auto" onError={(e) => (e.currentTarget.src = '/panos/umt-logo.png')} />
       </div>
 
+      {!preview && <PerfOverlay visible={showPerf} frameRef={perfFrameRef} infoRef={perfInfoRef} floorId={currentFloor} />}
+
       {/* Nút tròn góc phải */}
       <div className="absolute top-4 right-4 md:top-6 md:right-6 z-20 flex gap-3">
         {!preview && <button onClick={() => setMuted((v) => !v)} aria-pressed={muted} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label={muted ? 'Bật tiếng' : 'Tắt tiếng'} title={muted ? 'Bật tiếng' : 'Tắt tiếng'}>
@@ -1313,13 +1336,16 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
               </span>
             </button>
           ))}
+          <button onClick={() => { setPerf(!showPerf); setShowMenu(false); }} data-testid="perf-toggle" className="w-full mt-2 px-2 py-2 rounded-panel hover:bg-surface-muted text-left text-sm font-bold text-fg">
+            {showPerf ? 'Ẩn thông số khung hình' : 'Hiện thông số khung hình'}
+          </button>
           <div className="mt-2 pt-3 border-t text-xs text-fg-muted px-2 space-y-1">
             <p><b>W A S D</b> / <b>phím mũi tên</b>: di chuyển · <b>Shift</b>: chạy</p>
             {firstPerson
               ? <p><b>Kéo chuột</b>: nhìn xung quanh</p>
               : <p><b>Kéo chuột</b>: xoay camera · <b>Cuộn</b>: phóng to/thu nhỏ</p>}
             <p><b>Click sàn</b>: đi tới · <b>E</b>: xem điểm gần nhất · <b>M</b>: bản đồ</p>
-            <p><b>V</b>: đổi góc nhìn thứ nhất / thứ ba</p>
+            <p><b>V</b>: đổi góc nhìn thứ nhất / thứ ba · <b>F</b>: thông số khung hình</p>
           </div>
         </div>
       )}
