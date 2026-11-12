@@ -18,7 +18,7 @@ function disposeGroup(group) {
   group.traverse((o) => {
     o.geometry?.dispose?.();
     const m = o.material;
-    (Array.isArray(m) ? m : m ? [m] : []).forEach((mm) => { mm.map?.dispose?.(); mm.dispose?.(); });
+    (Array.isArray(m) ? m : m ? [m] : []).forEach((mm) => { if (!mm.map?.userData?.shared) mm.map?.dispose?.(); mm.dispose?.(); });
   });
 }
 

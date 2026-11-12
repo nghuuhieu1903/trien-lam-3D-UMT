@@ -204,7 +204,7 @@ describe('countTriangles', () => {
 });
 
 describe('createRoomCtx', () => {
-  it('exposes the Gemini palette, a cached toon material and a canvas factory', () => {
+  it('exposes the Gemini palette, a cached (PBR) toon material and a canvas factory', () => {
     const ctx = createRoomCtx(THREE);
     expect(ctx.palette).toEqual({
       navy: '#1E376C',
@@ -218,7 +218,7 @@ describe('createRoomCtx', () => {
       white: '#FFFFFF',
     });
     const a = ctx.toon('#ff0000');
-    expect(a).toBeInstanceOf(THREE.MeshToonMaterial);
+    expect(a).toBeInstanceOf(THREE.MeshStandardMaterial);
     expect(ctx.toon('#ff0000')).toBe(a);
     expect(ctx.toon('#00ff00')).not.toBe(a);
     const c = ctx.createCanvas(64, 32);
@@ -236,11 +236,11 @@ describe('createRoomCtx', () => {
     const ctx = createRoomCtx(THREE);
     const shared = ctx.toon('#ffffff');
     const glass = ctx.toon('#ffffff', { opacity: 0.4, transparent: true });
-    expect(glass).toBeInstanceOf(THREE.MeshToonMaterial);
+    expect(glass).toBeInstanceOf(THREE.MeshStandardMaterial);
     expect(glass).not.toBe(shared);
     expect(glass.transparent).toBe(true);
     expect(glass.opacity).toBeCloseTo(0.4);
-    expect(glass.gradientMap).toBe(shared.gradientMap);
+    expect(glass.roughness).toBe(shared.roughness);
     glass.opacity = 0.1;
     glass.map = new THREE.Texture();
     expect(ctx.toon('#ffffff')).toBe(shared);
