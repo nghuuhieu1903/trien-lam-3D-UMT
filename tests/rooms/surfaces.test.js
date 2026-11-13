@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
-import { SURFACE_KINDS, surfaceTexture, setSurfaceAnisotropy } from '../../lib/rooms/surfaces.js';
+import { SURFACE_KINDS, SOFTWARE_GL_RE, surfaceTexture, setSurfaceAnisotropy, setSurfaceQuality, surfaceQuality } from '../../lib/rooms/surfaces.js';
 import { applyWorldUVs } from '../../lib/rooms/worldUV.js';
 
 describe('ctx.toon is a PBR material now', () => {
@@ -132,5 +132,37 @@ describe('applyWorldUVs', () => {
     applyWorldUVs(g);
     expect(Array.from(geo.attributes.uv.array)).toEqual(before);
     expect(Array.from(plain.attributes.uv.array)).toEqual(plainUV);
+  });
+});
+
+describe('low quality (software GL) fallback', () => {
+  it('Node defaults to high quality', () => {
+    setSurfaceQuality(null);
+    expect(surfaceQuality()).toBe('high');
+  });
+  it('recognises software renderers', () => {
+    expect(SOFTWARE_GL_RE.test('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe(true);
+    expect(SOFTWARE_GL_RE.test('llvmpipe (LLVM 15.0.7, 256 bits)')).toBe(true);
+    expect(SOFTWARE_GL_RE.test('ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe(false);
+    expect(SOFTWARE_GL_RE.test('ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)')).toBe(false);
+  });
+  it('low quality gives Lambert materials that keep colour, maps, glass and vertex colours', () => {
+    setSurfaceQuality('low');
+    try {
+      const ctx = createRoomCtx(THREE);
+      const a = ctx.toon('#ff0000');
+      expect(a).toBeInstanceOf(THREE.MeshLambertMaterial);
+      expect(a.color.getHexString()).toBe('ff0000');
+      const glass = ctx.mat('glass', { opacity: 0.3 });
+      expect(glass).toBeInstanceOf(THREE.MeshLambertMaterial);
+      expect(glass.transparent).toBe(true);
+      expect(glass.depthWrite).toBe(false);
+      expect(ctx.mat('fabric', { color: '#fff', vertexColors: true }).vertexColors).toBe(true);
+      const map = new THREE.Texture();
+      expect(ctx.mat('floorTile', { map }).map).toBe(map);
+      expect(ctx.mat('wood').normalMap).toBeFalsy();
+    } finally {
+      setSurfaceQuality(null);
+    }
   });
 });

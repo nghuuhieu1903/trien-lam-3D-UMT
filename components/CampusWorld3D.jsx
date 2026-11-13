@@ -24,7 +24,7 @@ import { TOUR_DATA, getNode, getPhotos } from '@/data/tourData';
 import { browserStorage, clipRole, findCharacter, hasCharacter, isFbxUrl, readSavedCharacterId, removeRootDrift, saveCharacterId } from '@/lib/world/characters';
 import { tokenHex } from '@/lib/tokens';
 import { createRoomCtx } from '@/lib/rooms/ctx';
-import { LOOK, applyRenderLook } from '@/lib/world/renderLook';
+import { LOOK, applyRenderLook, lookLights } from '@/lib/world/renderLook';
 import { loadPiece, instantiatePiece, applyOverride, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import { assembleFloor } from '@/lib/world/assembleFloor';
 import { fetchPublicData } from '@/lib/data/client';
@@ -163,8 +163,8 @@ function buildEnvironment(root, toon, outline) {
   const fog = new THREE.Fog('#d6f0fb', 70, 170);
 
   // Ánh sáng
-  root.add(new THREE.HemisphereLight('#e8f6ff', LOOK.hemiGround, LOOK.hemi));
-  const sun = new THREE.DirectionalLight(LOOK.sunColor, LOOK.sun);
+  root.add(new THREE.HemisphereLight('#e8f6ff', LOOK.hemiGround, lookLights().hemi));
+  const sun = new THREE.DirectionalLight(LOOK.sunColor, lookLights().sun);
   sun.position.set(cx - 30, 55, cz - 25);
   sun.target.position.set(cx, 0, cz);
   root.add(sun.target);
