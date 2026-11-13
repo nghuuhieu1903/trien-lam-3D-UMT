@@ -167,3 +167,11 @@ describe.each(PIECES)('nội dung sửa được của $name', ({ url: u, opts }
     expect(eff.meta.points ?? []).toEqual([]);
   });
 });
+
+describe('chữ đã chuyển sang ctx.text', () => {
+  it('phòng tuyển sinh: tiêu đề bảng hành trình, 3 bước, 8 ô vòng quay; mặc định như cũ', async () => {
+    const { meta } = await loadPiece(url('public', 'rooms', 'admissions.js'), { expectedId: 'admissions' });
+    expect(meta.texts['board.title'].default).toBe('HÀNH TRÌNH TÂN SINH VIÊN UMT');
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map((n) => meta.texts[`wheel.${n}`].default)).toEqual(['GẤU UMT', 'BALO', 'BÌNH NƯỚC', 'ÁO THUN', 'SỔ TAY', 'MÓC KHÓA', 'VOUCHER', 'QUÀ VIP']);
+  });
+});

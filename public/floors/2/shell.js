@@ -86,6 +86,11 @@ export const meta = {
     entrance: { ...ELEVATOR_WAIT },
   },
   frames: [...WALL_FRAMES, ...STANDEES],
+  // Chữ vẽ trong sảnh, admin sửa ở "Sửa phòng" > Sảnh tầng > Nội dung (ctx.text)
+  texts: {
+    'screen.title': { label: 'Màn chiếu đầu phòng', default: 'TỰ HÀO UMT', maxLength: 40 },
+    'wall.title': { label: 'Bảng chữ nổi trên màn chiếu', default: 'VINH DANH', maxLength: 30 },
+  },
 };
 
 export function build(THREE, ctx) {
@@ -113,7 +118,7 @@ export function build(THREE, ctx) {
     g.font = '800 56px "Segoe UI", Arial, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('TỰ HÀO UMT', w / 2, h * 0.42);
+    ctx.fitText(g, ctx.text('screen.title'), w / 2, h * 0.42, { maxWidth: w - 24 });
     g.fillStyle = palette.red;
     g.fillRect(w / 2 - 80, h * 0.62, 160, 6);
   });
@@ -130,9 +135,9 @@ export function build(THREE, ctx) {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = '#7a5a12'; // bóng chữ: chữ nổi lên khỏi nền
-    g.fillText('VINH DANH', w / 2 + 4, h / 2 + 6);
+    ctx.fitText(g, ctx.text('wall.title'), w / 2 + 4, h / 2 + 6, { maxWidth: w - 32 });
     g.fillStyle = '#f5c542';
-    g.fillText('VINH DANH', w / 2, h / 2 + 2);
+    ctx.fitText(g, ctx.text('wall.title'), w / 2, h / 2 + 2, { maxWidth: w - 32 });
   });
   onWall(new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.7, 0.12), toon(palette.red)), SCREEN_Z, 2.85, 0.06);
   onWall(new THREE.Mesh(new THREE.PlaneGeometry(6.4, 0.62), toon('#ffffff', { map: titleTex })), SCREEN_Z, 2.85, 0.125);

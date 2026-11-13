@@ -104,6 +104,14 @@ describe('fitText', () => {
     expect(calls.map((c) => c.y)).toEqual([40, 50, 60]);
   });
 
+  it('chữ một dòng chỉ hơi dài: thu nhỏ nhẹ, không xuống dòng', () => {
+    const { g, calls } = fakeG('700 20px sans-serif');
+    const r = fitText(g, 'aaaa bbbb', 0, 0, { maxWidth: 100, maxLines: 2 }); // 9 × 12 = 108 px
+    expect(r.lines).toEqual(['aaaa bbbb']);
+    expect(r.size).toBeLessThan(20);
+    expect(calls).toHaveLength(1);
+  });
+
   it('dòng mới của chữ multiline được giữ', () => {
     const { g } = fakeG('700 10px sans-serif');
     expect(fitText(g, 'a\nb', 0, 0, { maxWidth: 100, maxLines: 2 }).lines).toEqual(['a', 'b']);

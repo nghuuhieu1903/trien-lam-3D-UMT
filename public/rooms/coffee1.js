@@ -83,6 +83,14 @@ export const meta = {
       x: 6.2, y: 1.65, z: 1.55, standX: 3.2, standZ: 1.25,
     },
   ],
+  // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
+  texts: {
+    'menu.title': { label: 'TV menu quầy bar – tiêu đề', default: 'CAMPUS MENU', maxLength: 30 },
+    'menu.1': { label: 'TV menu quầy bar – dòng 1', default: '1. Espresso / Americano Đá ........ 25.000đ', maxLength: 60 },
+    'menu.2': { label: 'TV menu quầy bar – dòng 2', default: '2. Trà Đào Cam Sả UMT ............. 32.000đ', maxLength: 60 },
+    'menu.3': { label: 'TV menu quầy bar – dòng 3', default: '3. Bạc Xỉu Hạt Dẻ Nướng ........... 29.000đ', maxLength: 60 },
+    'menu.4': { label: 'TV menu quầy bar – dòng 4', default: '4. Matcha Latte Kem Phô Mai ....... 35.000đ', maxLength: 60 },
+  },
 };
 
 // ------------------------------------------------------------------ texture riêng của phòng
@@ -164,17 +172,12 @@ function createMenuTvTexture(THREE, ctx) {
   g.fillStyle = ctx.palette.cyan;
   g.font = '800 22px "Plus Jakarta Sans", sans-serif';
   g.textAlign = 'right';
-  g.fillText('CAMPUS MENU', 485, 48);
-  const items = [
-    '1. Espresso / Americano Đá ........ 25.000đ',
-    '2. Trà Đào Cam Sả UMT ............. 32.000đ',
-    '3. Bạc Xỉu Hạt Dẻ Nướng ........... 29.000đ',
-    '4. Matcha Latte Kem Phô Mai ....... 35.000đ',
-  ];
+  ctx.fitText(g, ctx.text('menu.title'), 485, 48, { maxWidth: 290 });
+  const items = [1, 2, 3, 4].map((n) => ctx.text(`menu.${n}`));
   g.textAlign = 'center';
   g.fillStyle = '#ffffff';
   g.font = '700 18px "Plus Jakarta Sans", sans-serif';
-  items.forEach((line, idx) => g.fillText(line, 256, 108 + idx * 42));
+  items.forEach((line, idx) => ctx.fitText(g, line, 256, 108 + idx * 42, { maxWidth: 490 }));
   return kit.canvasTexture(THREE, canvas);
 }
 

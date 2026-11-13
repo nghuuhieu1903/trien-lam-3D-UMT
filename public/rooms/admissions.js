@@ -75,6 +75,26 @@ export const meta = {
       x: -0.5, y: 3.25, z: -0.5, standX: -0.8, standZ: 0.5,
     },
   ],
+  // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
+  texts: {
+    'board.title': { label: 'Bảng hành trình – tiêu đề', default: 'HÀNH TRÌNH TÂN SINH VIÊN UMT', maxLength: 60 },
+    'board.step1': { label: 'Bảng hành trình – bước 1', default: '1. Tư vấn Ngành học', maxLength: 40 },
+    'board.step2': { label: 'Bảng hành trình – bước 2', default: '2. Xét tuyển Học bổng', maxLength: 40 },
+    'board.step3': { label: 'Bảng hành trình – bước 3', default: '3. Nhập học ONE HUB', maxLength: 40 },
+    'wheel.1': { label: 'Vòng quay may mắn – ô 1', default: 'GẤU UMT', maxLength: 16 },
+    'wheel.2': { label: 'Vòng quay may mắn – ô 2', default: 'BALO', maxLength: 16 },
+    'wheel.3': { label: 'Vòng quay may mắn – ô 3', default: 'BÌNH NƯỚC', maxLength: 16 },
+    'wheel.4': { label: 'Vòng quay may mắn – ô 4', default: 'ÁO THUN', maxLength: 16 },
+    'wheel.5': { label: 'Vòng quay may mắn – ô 5', default: 'SỔ TAY', maxLength: 16 },
+    'wheel.6': { label: 'Vòng quay may mắn – ô 6', default: 'MÓC KHÓA', maxLength: 16 },
+    'wheel.7': { label: 'Vòng quay may mắn – ô 7', default: 'VOUCHER', maxLength: 16 },
+    'wheel.8': { label: 'Vòng quay may mắn – ô 8', default: 'QUÀ VIP', maxLength: 16 },
+    'cert.sponsor.title': { label: 'Khung chứng nhận tài trợ – dòng 1', default: 'CHỨNG NHẬN TÀI TRỢ', maxLength: 40 },
+    'cert.sponsor.sub': { label: 'Khung chứng nhận tài trợ – dòng 2', default: 'TUYỂN SINH UMT', maxLength: 40 },
+    'cert.merit.title': { label: 'Khung giấy khen – tiêu đề', default: 'GIẤY KHEN', maxLength: 30 },
+    'cert.thanks.title': { label: 'Khung thư cảm ơn – tiêu đề', default: 'THƯ CẢM ƠN', maxLength: 30 },
+    'cert.team': { label: 'Khung giấy khen / thư cảm ơn – tên đội', default: 'Team Tuyển Sinh', maxLength: 40 },
+  },
 };
 
 // ------------------------------------------------------------------ texture riêng của phòng
@@ -134,12 +154,12 @@ function createAdmissionsArtTexture(THREE, ctx, mode = 0) {
     g.fillStyle = '#0284c7';
     g.font = '900 32px "Plus Jakarta Sans", sans-serif';
     g.textAlign = 'center';
-    g.fillText('HÀNH TRÌNH TÂN SINH VIÊN UMT', 256, 55);
-    ['1. Tư vấn Ngành học', '2. Xét tuyển Học bổng', '3. Nhập học ONE HUB'].forEach((step, idx) => {
+    ctx.fitText(g, ctx.text('board.title'), 256, 55, { maxWidth: 480 });
+    ['board.step1', 'board.step2', 'board.step3'].forEach((key, idx) => {
       kit.drawRoundedRect(g, 32 + idx * 154, 110, 140, 140, 16, '#e0f2fe', '#0284c7', 3);
       g.fillStyle = '#0f172a';
       g.font = '800 14px "Plus Jakarta Sans", sans-serif';
-      g.fillText(step, 102 + idx * 154, 180);
+      ctx.fitText(g, ctx.text(key), 102 + idx * 154, 180, { maxWidth: 166, maxLines: 3 });
     });
   }
   g.strokeStyle = '#d4a373';
@@ -156,7 +176,7 @@ function createLuckyWheelTexture(THREE, ctx) {
   const cy = 256;
   const r = 240;
   const colors = ['#ef4444', '#ffffff', '#38bdf8', '#facc15', '#f97316', '#ffffff', '#0284c7', '#ec4899'];
-  const labels = ['GẤU UMT', 'BALO', 'BÌNH NƯỚC', 'ÁO THUN', 'SỔ TAY', 'MÓC KHÓA', 'VOUCHER', 'QUÀ VIP'];
+  const labels = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ctx.text(`wheel.${n}`));
   for (let i = 0; i < 8; i++) {
     const a0 = (i / 8) * Math.PI * 2;
     const a1 = ((i + 1) / 8) * Math.PI * 2;
@@ -175,7 +195,7 @@ function createLuckyWheelTexture(THREE, ctx) {
     g.fillStyle = colors[i] === '#ffffff' || colors[i] === '#facc15' ? '#0f172a' : '#ffffff';
     g.font = '800 20px "Plus Jakarta Sans", sans-serif';
     g.textAlign = 'right';
-    g.fillText(labels[i], r - 28, 7);
+    ctx.fitText(g, labels[i], r - 28, 7, { maxWidth: 168 });
     g.restore();
   }
   g.beginPath();
@@ -206,10 +226,10 @@ function createCertificateFrameTexture(THREE, ctx, type = 'merit') {
     g.strokeRect(0, 0, 256, 192);
     g.fillStyle = '#fde047';
     g.font = '800 18px "Plus Jakarta Sans", sans-serif';
-    g.fillText('CHỨNG NHẬN TÀI TRỢ', 128, 82);
+    ctx.fitText(g, ctx.text('cert.sponsor.title'), 128, 82, { maxWidth: 236 });
     g.fillStyle = '#bae6fd';
     g.font = '700 13px "Plus Jakarta Sans", sans-serif';
-    g.fillText('TUYỂN SINH UMT', 128, 115);
+    ctx.fitText(g, ctx.text('cert.sponsor.sub'), 128, 115, { maxWidth: 224 });
   } else {
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, 256, 192);
@@ -224,10 +244,10 @@ function createCertificateFrameTexture(THREE, ctx, type = 'merit') {
     g.fillText('UMT UNIVERSITY', 128, 46);
     g.fillStyle = '#dc2626';
     g.font = '900 22px "Plus Jakarta Sans", sans-serif';
-    g.fillText(type === 'gold' ? 'THƯ CẢM ƠN' : 'GIẤY KHEN', 128, 82);
+    ctx.fitText(g, ctx.text(type === 'gold' ? 'cert.thanks.title' : 'cert.merit.title'), 128, 82, { maxWidth: 210 });
     g.fillStyle = '#0f172a';
     g.font = '800 16px "Plus Jakarta Sans", sans-serif';
-    g.fillText('Team Tuyển Sinh', 128, 114);
+    ctx.fitText(g, ctx.text('cert.team'), 128, 114, { maxWidth: 210 });
     g.fillStyle = '#eab308';
     g.beginPath();
     g.arc(64, 144, 12, 0, Math.PI * 2);

@@ -93,6 +93,24 @@ export const meta = {
       x: 0, y: 3.45, z: 0, standX: 0, standZ: 0.4,
     },
   ],
+  // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
+  texts: {
+    'easel.title': { label: 'Poster giá vẽ – tiêu đề', default: 'ONE UMT HUB', maxLength: 30 },
+    'easel.subtitle': { label: 'Poster giá vẽ – dòng giới thiệu', default: 'ĐIỂM ĐẾN HỖ TRỢ SINH VIÊN – TỪ NHẬP HỌC ĐẾN TỐT NGHIỆP', maxLength: 100 },
+    'easel.col1': { label: 'Poster giá vẽ – cột 1', default: 'THỦ TỤC HỌC VỤ', maxLength: 30 },
+    'easel.col2': { label: 'Poster giá vẽ – cột 2', default: 'THỦ TỤC TÀI CHÍNH', maxLength: 30 },
+    'easel.col3': { label: 'Poster giá vẽ – cột 3', default: 'HÀNH CHÍNH', maxLength: 30 },
+    'easel.address': { label: 'Poster giá vẽ – địa chỉ', default: 'Tầng 1 - Tòa nhà Sáng tạo UMT', maxLength: 50 },
+    'easel.hotline': { label: 'Poster giá vẽ – hotline', default: 'Hotline: (+84) 28 3636 9119', maxLength: 50 },
+    'sign.entrance.title': { label: 'Biển cửa chính – dòng 1', default: 'LỐI VÀO', maxLength: 30 },
+    'sign.entrance.sub': { label: 'Biển cửa chính – dòng 2', default: 'ENTRANCE', maxLength: 40 },
+    'sign.hub.title': { label: 'Biển cửa sang Hub – dòng 1', default: 'ONE UMT HUB', maxLength: 30 },
+    'sign.hub.sub': { label: 'Biển cửa sang Hub – dòng 2', default: 'Hỗ trợ sinh viên một cửa', maxLength: 40 },
+    'sign.lounge.title': { label: 'Biển phòng tiếp đón – dòng 1', default: 'PHÒNG TIẾP ĐÓN', maxLength: 30 },
+    'sign.lounge.sub': { label: 'Biển phòng tiếp đón – dòng 2', default: 'PHỤ HUYNH - HỌC SINH', maxLength: 40 },
+    'sign.counter.title': { label: 'Biển quầy – dòng 1', default: 'ONE UMT HUB', maxLength: 30 },
+    'sign.counter.sub': { label: 'Biển quầy – dòng 2', default: 'TỤI TUI Ở ĐÂY NÈ', maxLength: 40 },
+  },
 };
 
 // Poster giá vẽ "ONE UMT HUB" (drawLobbyEaselPoster, chỉ giữ nội dung mặc định).
@@ -109,26 +127,26 @@ function createLobbyEaselPosterTexture(THREE, ctx) {
   g.fillStyle = '#0f172a';
   g.textAlign = 'center';
   g.font = '900 44px "Plus Jakarta Sans", sans-serif';
-  g.fillText('ONE UMT HUB', 256, 105);
+  ctx.fitText(g, ctx.text('easel.title'), 256, 105, { maxWidth: 490 });
   g.font = '700 17px "Plus Jakarta Sans", sans-serif';
   g.fillStyle = '#1e3a8a';
-  g.fillText('ĐIỂM ĐẾN HỖ TRỢ SINH VIÊN – TỪ NHẬP HỌC ĐẾN TỐT NGHIỆP', 256, 145);
+  ctx.fitText(g, ctx.text('easel.subtitle'), 256, 145, { maxWidth: 500, maxLines: 2 });
 
-  const colHeaders = ['THỦ TỤC HỌC VỤ', 'THỦ TỤC TÀI CHÍNH', 'HÀNH CHÍNH'];
+  const colHeaders = ['easel.col1', 'easel.col2', 'easel.col3'].map((k) => ctx.text(k));
   [24, 184, 344].forEach((cx, i) => {
     kit.drawRoundedRect(g, cx, 260, 144, 270, 14, '#e0f2fe', '#0284c7', 3);
     kit.drawRoundedRect(g, cx, 260, 144, 54, 12, '#0f172a');
     g.fillStyle = '#ffffff';
     g.font = '800 14px "Plus Jakarta Sans", sans-serif';
-    g.fillText(colHeaders[i], cx + 72, 292);
+    ctx.fitText(g, colHeaders[i], cx + 72, 292, { maxWidth: 156, maxLines: 2 });
   });
 
   kit.drawRoundedRect(g, 24, 560, 320, 120, 14, '#0f172a');
   g.fillStyle = '#ffffff';
   g.font = '700 16px "Plus Jakarta Sans", sans-serif';
-  g.fillText('Tầng 1 - Tòa nhà Sáng tạo UMT', 184, 605);
+  ctx.fitText(g, ctx.text('easel.address'), 184, 605, { maxWidth: 300 });
   g.fillStyle = '#38bdf8';
-  g.fillText('Hotline: (+84) 28 3636 9119', 184, 645);
+  ctx.fitText(g, ctx.text('easel.hotline'), 184, 645, { maxWidth: 300 });
 
   kit.drawRoundedRect(g, 364, 560, 120, 120, 12, '#ffffff', '#0f172a', 3);
   g.fillStyle = '#0f172a';
@@ -165,12 +183,12 @@ export function build(THREE, ctx) {
   const signMat = (tex) => ctx.toon(ctx.palette.white, { map: tex });
   const entrySign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.8, 0.62),
-    signMat(kit.createDoorSignTexture(THREE, ctx, 'LỐI VÀO', 'ENTRANCE', '#0284c7')),
+    signMat(kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.entrance.title'), ctx.text('sign.entrance.sub'), '#0284c7')),
   );
   add(entrySign, W / 2 - 0.13, 3.15, 0, kit.FACING_ROT.E);
   const hubSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.8, 0.62),
-    signMat(kit.createDoorSignTexture(THREE, ctx, 'ONE UMT HUB', 'Hỗ trợ sinh viên một cửa', ctx.palette.navy)),
+    signMat(kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.hub.title'), ctx.text('sign.hub.sub'), ctx.palette.navy)),
   );
   add(hubSign, 1.75, 3.15, L / 2 - 0.13, kit.FACING_ROT.S);
 
@@ -178,7 +196,7 @@ export function build(THREE, ctx) {
   add(glass(10.5, H, 0.08), 0, H / 2, -1.8);
   colliders.push({ x: 0, z: -1.8, w: 10.5, d: 0.12 });
   const loungeSign = kit.box(THREE, ctx, 1.3, 0.48, 0.06, 0xffffff, {
-    map: kit.createDoorSignTexture(THREE, ctx, 'PHÒNG TIẾP ĐÓN', 'PHỤ HUYNH - HỌC SINH', '#0284c7'),
+    map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.lounge.title'), ctx.text('sign.lounge.sub'), '#0284c7'),
   });
   add(loungeSign, -2.5, 2.35, -1.75);
   add(kit.box(THREE, ctx, 0.45, 1.45, 0.45, 0x0f172a), -0.3, 0.72, -1.65);
@@ -235,7 +253,7 @@ export function build(THREE, ctx) {
   colliders.push({ x: 4.5, z: 4.2, w: 3.4, d: 0.85 });
   const counterSign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.6, 0.6),
-    signMat(kit.createDoorSignTexture(THREE, ctx, 'ONE UMT HUB', 'TỤI TUI Ở ĐÂY NÈ', ctx.palette.navy)),
+    signMat(kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.counter.title'), ctx.text('sign.counter.sub'), ctx.palette.navy)),
   );
   add(counterSign, 4.5, 0.55, 4.2 - 0.43, Math.PI);
   // mascot, cờ đỏ trên quầy

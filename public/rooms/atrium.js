@@ -78,6 +78,39 @@ export const meta = {
       x: -7.2, y: 1.65, z: -6.5, standX: -3.6, standZ: -2.5, // gốc -3.2: sát bậc thang đầu, lùi ra để lối ≥ 1.5 m
     },
   ],
+  // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
+  texts: {
+    'railing.title': { label: 'Lan can cầu thang – chữ lớn', default: 'LIBRARY', maxLength: 30 },
+    'column.title': { label: 'Cột trụ – chữ dọc', default: 'STUDENT COMMUNITY', maxLength: 40 },
+    'clubs.title': { label: 'Poster câu lạc bộ – tiêu đề', default: 'CÁC CÂU LẠC BỘ', maxLength: 40 },
+    'clubs.subtitle': { label: 'Poster câu lạc bộ – dòng phụ', default: 'tiên phong', maxLength: 40 },
+    'clubs.1': { label: 'Poster câu lạc bộ – ô 1', default: 'ICREAL', maxLength: 20 },
+    'clubs.2': { label: 'Poster câu lạc bộ – ô 2', default: 'UC', maxLength: 20 },
+    'clubs.3': { label: 'Poster câu lạc bộ – ô 3', default: 'PIXEL', maxLength: 20 },
+    'clubs.4': { label: 'Poster câu lạc bộ – ô 4', default: 'MUSIC', maxLength: 20 },
+    'clubs.5': { label: 'Poster câu lạc bộ – ô 5', default: 'GDSC', maxLength: 20 },
+    'clubs.6': { label: 'Poster câu lạc bộ – ô 6', default: 'MEDIA', maxLength: 20 },
+    'clubs.7': { label: 'Poster câu lạc bộ – ô 7', default: 'ESPORTS', maxLength: 20 },
+    'clubs.8': { label: 'Poster câu lạc bộ – ô 8', default: 'BLOW', maxLength: 20 },
+    'clubs.9': { label: 'Poster câu lạc bộ – ô 9', default: 'ACADEMIC', maxLength: 20 },
+    'scholarship.line1': { label: 'Poster học bổng – dòng 1', default: 'SINH VIÊN', maxLength: 40 },
+    'scholarship.line2': { label: 'Poster học bổng – dòng 2', default: 'ĐẠT HỌC BỔNG GLOBAL', maxLength: 40 },
+    'business.line1': { label: 'Poster ngành Quản trị kinh doanh – dòng 1', default: 'NGÀNH', maxLength: 40 },
+    'business.line2': { label: 'Poster ngành Quản trị kinh doanh – dòng 2', default: 'QUẢN TRỊ KINH DOANH', maxLength: 40 },
+    'sports.line1': { label: 'Poster ngành Thể dục thể thao – dòng 1', default: 'NGÀNH QUẢN LÝ', maxLength: 40 },
+    'sports.line2': { label: 'Poster ngành Thể dục thể thao – dòng 2', default: 'THỂ DỤC THỂ THAO', maxLength: 40 },
+    'it.line1': { label: 'Poster ngành CNTT – dòng 1', default: 'NGÀNH', maxLength: 40 },
+    'it.line2': { label: 'Poster ngành CNTT – dòng 2', default: 'CÔNG NGHỆ THÔNG TIN', maxLength: 40 },
+    'it.screen1': { label: 'Poster ngành CNTT – màn hình dòng 1', default: 'AI • Cloud • CyberSecurity', maxLength: 60 },
+    'it.screen2': { label: 'Poster ngành CNTT – màn hình dòng 2', default: 'UMT Future Tech Lab 2026', maxLength: 60 },
+    'stage.badge': { label: 'Phông sân khấu – nhãn nhỏ', default: 'VNPR', maxLength: 16 },
+    'stage.kicker': { label: 'Phông sân khấu – dòng trên', default: 'Giải thưởng', maxLength: 60 },
+    'stage.title': { label: 'Phông sân khấu – tiêu đề', default: 'VNPR AWARDS 2025', maxLength: 60 },
+    'stage.subtitle': { label: 'Phông sân khấu – dòng dưới', default: 'Hạng mục: Best University Initiative in PR Education', maxLength: 120 },
+    'sign.bookstore': { label: 'Biển nhà sách', default: 'UMT BOOKSTORE', maxLength: 40 },
+    'sign.tower.title': { label: 'Biển cạnh sân khấu – tên', default: 'UMT CREATIVE TOWER', maxLength: 40 },
+    'sign.tower.sub': { label: 'Biển cạnh sân khấu – dòng phụ', default: '6 SCHOOLS • 18 PROGRAMS', maxLength: 60 },
+  },
 };
 
 // ------------------------------------------------------------------ texture riêng của phòng
@@ -93,7 +126,7 @@ function createLibraryRailingTexture(THREE, ctx) {
   g.font = '900 96px "Plus Jakarta Sans", sans-serif';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillText('LIBRARY', 370, 134);
+  ctx.fitText(g, ctx.text('railing.title'), 370, 134, { maxWidth: 630 });
   g.strokeStyle = '#d4a373';
   g.lineWidth = 10;
   g.strokeRect(4, 4, 1016, 248);
@@ -115,7 +148,7 @@ function createStudentCommunityColumnTexture(THREE, ctx) {
   g.font = '900 68px "Plus Jakarta Sans", sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText('STUDENT COMMUNITY', 0, 0);
+  ctx.fitText(g, ctx.text('column.title'), 0, 0, { maxWidth: 990 });
   g.restore();
   return kit.canvasTexture(THREE, canvas);
 }
@@ -164,13 +197,13 @@ function createAtriumPosterTexture(THREE, ctx, type = 'happiness') {
     g.fillRect(0, 0, 512, 768);
     g.fillStyle = '#ffffff';
     g.font = '900 34px "Plus Jakarta Sans", sans-serif';
-    g.fillText('CÁC CÂU LẠC BỘ', 256, 72);
+    ctx.fitText(g, ctx.text('clubs.title'), 256, 72, { maxWidth: 480 });
     g.fillStyle = cyan;
     g.font = 'italic 700 26px Georgia, serif';
-    g.fillText('tiên phong', 256, 108);
+    ctx.fitText(g, ctx.text('clubs.subtitle'), 256, 108, { maxWidth: 480 });
     kit.drawOfficialUMTLogo(g, ctx.palette, 256, 152, 130, true);
     const tileColors = ['#0284c7', '#38bdf8', '#ea580c', '#db2777', '#334155', '#dc2626', '#7dd3fc', '#0369a1', '#0284c7'];
-    const clubNames = ['ICREAL', 'UC', 'PIXEL', 'MUSIC', 'GDSC', 'MEDIA', 'ESPORTS', 'BLOW', 'ACADEMIC'];
+    const clubNames = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ctx.text(`clubs.${n}`));
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 3; c++) {
         const k = r * 3 + c;
@@ -179,7 +212,7 @@ function createAtriumPosterTexture(THREE, ctx, type = 'happiness') {
         kit.drawRoundedRect(g, tx, ty, 128, 154, 10, tileColors[k], '#ffffff', 2);
         g.fillStyle = '#ffffff';
         g.font = '900 20px "Plus Jakarta Sans", sans-serif';
-        g.fillText(clubNames[k], tx + 64, ty + 90);
+        ctx.fitText(g, clubNames[k], tx + 64, ty + 90, { maxWidth: 120, maxLines: 2 });
       }
     }
   } else if (type === 'scholarship') {
@@ -191,9 +224,9 @@ function createAtriumPosterTexture(THREE, ctx, type = 'happiness') {
     kit.drawOfficialUMTLogo(g, ctx.palette, 256, 56, 120, true);
     g.fillStyle = '#ffffff';
     g.font = '900 28px "Plus Jakarta Sans", sans-serif';
-    g.fillText('SINH VIÊN', 256, 114);
+    ctx.fitText(g, ctx.text('scholarship.line1'), 256, 114, { maxWidth: 480 });
     g.fillStyle = '#fde047';
-    g.fillText('ĐẠT HỌC BỔNG GLOBAL', 256, 152);
+    ctx.fitText(g, ctx.text('scholarship.line2'), 256, 152, { maxWidth: 480 });
     for (let r = 0; r < 4; r++) {
       for (let c = 0; c < 4; c++) {
         const px = 52 + c * 106;
@@ -217,8 +250,8 @@ function createAtriumPosterTexture(THREE, ctx, type = 'happiness') {
     g.fillRect(0, 0, 512, 768);
     g.fillStyle = '#ffffff';
     g.font = 'italic 900 40px "Plus Jakarta Sans", sans-serif';
-    g.fillText('NGÀNH', 256, 108);
-    g.fillText('QUẢN TRỊ KINH DOANH', 256, 158);
+    ctx.fitText(g, ctx.text('business.line1'), 256, 108, { maxWidth: 490 });
+    ctx.fitText(g, ctx.text('business.line2'), 256, 158, { maxWidth: 490 });
     g.strokeStyle = '#f97316';
     g.lineWidth = 6;
     g.beginPath();
@@ -252,8 +285,8 @@ function createAtriumPosterTexture(THREE, ctx, type = 'happiness') {
     g.fillRect(0, 0, 512, 768);
     g.fillStyle = '#ffffff';
     g.font = 'italic 900 36px "Plus Jakarta Sans", sans-serif';
-    g.fillText('NGÀNH QUẢN LÝ', 256, 105);
-    g.fillText('THỂ DỤC THỂ THAO', 256, 152);
+    ctx.fitText(g, ctx.text('sports.line1'), 256, 105, { maxWidth: 490 });
+    ctx.fitText(g, ctx.text('sports.line2'), 256, 152, { maxWidth: 490 });
     g.strokeStyle = cyan;
     g.lineWidth = 5;
     g.beginPath();
@@ -274,14 +307,14 @@ function createAtriumPosterTexture(THREE, ctx, type = 'happiness') {
     g.fillRect(0, 0, 512, 768);
     g.fillStyle = '#ffffff';
     g.font = '900 36px "Plus Jakarta Sans", sans-serif';
-    g.fillText('NGÀNH', 256, 102);
-    g.fillText('CÔNG NGHỆ THÔNG TIN', 256, 148);
+    ctx.fitText(g, ctx.text('it.line1'), 256, 102, { maxWidth: 490 });
+    ctx.fitText(g, ctx.text('it.line2'), 256, 148, { maxWidth: 490 });
     kit.drawRoundedRect(g, 48, 220, 416, 260, 14, '#0f172a', cyan, 4);
     g.fillStyle = '#38bdf8';
     g.font = '700 20px monospace';
-    g.fillText('AI • Cloud • CyberSecurity', 256, 310);
+    ctx.fitText(g, ctx.text('it.screen1'), 256, 310, { maxWidth: 396 });
     g.fillStyle = '#a7f3d0';
-    g.fillText('UMT Future Tech Lab 2026', 256, 365);
+    ctx.fitText(g, ctx.text('it.screen2'), 256, 365, { maxWidth: 396 });
   }
   return kit.canvasTexture(THREE, canvas);
 }
@@ -301,15 +334,15 @@ function createVnprStageTexture(THREE, ctx) {
   g.fillStyle = ctx.palette.red;
   g.font = '900 26px "Plus Jakarta Sans", sans-serif';
   g.textAlign = 'center';
-  g.fillText('VNPR', 620, 74);
+  ctx.fitText(g, ctx.text('stage.badge'), 620, 74, { maxWidth: 150 });
   g.fillStyle = '#fde047';
   g.font = 'italic 700 34px Georgia, serif';
-  g.fillText('Giải thưởng', 512, 175);
+  ctx.fitText(g, ctx.text('stage.kicker'), 512, 175, { maxWidth: 980 });
   g.font = '900 68px "Plus Jakarta Sans", sans-serif';
-  g.fillText('VNPR AWARDS 2025', 512, 245);
+  ctx.fitText(g, ctx.text('stage.title'), 512, 245, { maxWidth: 980 });
   g.fillStyle = ctx.palette.cyan;
   g.font = '800 26px "Plus Jakarta Sans", sans-serif';
-  g.fillText('Hạng mục: Best University Initiative in PR Education', 512, 305);
+  ctx.fitText(g, ctx.text('stage.subtitle'), 512, 305, { maxWidth: 980 });
   const wave = g.createLinearGradient(0, 380, 1024, 512);
   wave.addColorStop(0, ctx.palette.cyan);
   wave.addColorStop(0.5, '#f43f5e');
@@ -448,7 +481,7 @@ export function build(THREE, ctx) {
   const bsHeader = kit.box(THREE, ctx, 5.8, 1.45, 0.45, 0xe7dfd3);
   bsHeader.position.set(0, 3.35, 0);
   const bsSign = kit.box(THREE, ctx, 3.4, 0.52, 0.08, 0xffffff, {
-    map: kit.createDoorSignTexture(THREE, ctx, 'UMT BOOKSTORE', '', ctx.palette.navy),
+    map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.bookstore'), '', ctx.palette.navy),
   });
   bsSign.position.set(-0.6, 2.85, 0.24);
   bookstore.add(bsHeader, bsSign);
@@ -520,7 +553,7 @@ export function build(THREE, ctx) {
   add(kit.box(THREE, ctx, 5.6, 2.75, 0.18, 0xffffff, { map: createVnprStageTexture(THREE, ctx) }), -7.9, 1.38, -3.85, stageRot);
   add(
     kit.box(THREE, ctx, 2.4, 0.92, 0.08, 0xffffff, {
-      map: kit.createDoorSignTexture(THREE, ctx, 'UMT CREATIVE TOWER', '6 SCHOOLS • 18 PROGRAMS', ctx.palette.navy),
+      map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.tower.title'), ctx.text('sign.tower.sub'), ctx.palette.navy),
     }),
     -7.9, 3.28, -3.85, stageRot,
   );

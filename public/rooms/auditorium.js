@@ -122,6 +122,11 @@ export const meta = {
       x: -9.8, y: 3.6, z: 0, standX: -6.2, standZ: 0,
     },
   ],
+  // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
+  texts: {
+    'backdrop.line1': { label: 'Phông sân khấu – dòng 1', default: 'YOU MAKE', maxLength: 30 },
+    'backdrop.line2': { label: 'Phông sân khấu – dòng 2', default: 'TOMORROW', maxLength: 30 },
+  },
 };
 
 // Màn hình LED "UMT – YOU MAKE TOMORROW" (drawAuditoriumLEDBanner, chế độ 0)
@@ -145,8 +150,8 @@ function createLedTexture(THREE, ctx) {
   g.textAlign = 'right';
   g.fillStyle = '#0f172a';
   g.font = '800 54px "Plus Jakarta Sans", sans-serif';
-  g.fillText('YOU MAKE', 950, 155);
-  g.fillText('TOMORROW', 950, 225);
+  ctx.fitText(g, ctx.text('backdrop.line1'), 950, 155, { maxWidth: 560 });
+  ctx.fitText(g, ctx.text('backdrop.line2'), 950, 225, { maxWidth: 560 });
   return kit.canvasTexture(THREE, canvas);
 }
 

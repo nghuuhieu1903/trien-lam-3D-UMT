@@ -75,6 +75,17 @@ export const meta = {
       x: -4.85, y: 1.75, z: 0.25, standX: -2.15, standZ: 0.25,
     },
   ],
+  // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
+  texts: {
+    'kiosk.title': { label: 'Giấy dán sau máy tra cứu – tiêu đề', default: 'UMT LIBRARY', maxLength: 30 },
+    'kiosk.line1': { label: 'Giấy dán sau máy tra cứu – dòng 1', default: 'MÁY TRA CỨU DÀNH', maxLength: 30 },
+    'kiosk.line2': { label: 'Giấy dán sau máy tra cứu – dòng 2', default: 'CHO NGƯỜI SỬ DỤNG', maxLength: 30 },
+    'opac.title': { label: 'Màn hình tra cứu OPAC – tiêu đề', default: 'UMT DIGITAL LIBRARY — OPAC SEARCH', maxLength: 60 },
+    'opac.search': { label: 'Màn hình tra cứu OPAC – ô tìm kiếm', default: '🔍 Nhập tên sách, tác giả, ISBN...', maxLength: 60 },
+    'opac.cat1': { label: 'Màn hình tra cứu OPAC – danh mục 1', default: 'Kinh tế & Quản trị (330-338)', maxLength: 50 },
+    'opac.cat2': { label: 'Màn hình tra cứu OPAC – danh mục 2', default: 'Khoa học Máy tính & AI (004-006)', maxLength: 50 },
+    'opac.cat3': { label: 'Màn hình tra cứu OPAC – danh mục 3', default: 'Thiết kế Sáng tạo & Truyền thông', maxLength: 50 },
+  },
 };
 
 // ------------------------------------------------------------------ texture riêng của phòng
@@ -89,11 +100,11 @@ function createMonitorSignTexture(THREE, ctx) {
   g.textAlign = 'center';
   g.fillStyle = '#0284c7';
   g.font = '900 22px "Plus Jakarta Sans", sans-serif';
-  g.fillText('UMT LIBRARY', 256, 76);
+  ctx.fitText(g, ctx.text('kiosk.title'), 256, 76, { maxWidth: 300 });
   g.fillStyle = '#1e293b';
   g.font = '800 20px "Plus Jakarta Sans", sans-serif';
-  g.fillText('MÁY TRA CỨU DÀNH', 256, 118);
-  g.fillText('CHO NGƯỜI SỬ DỤNG', 256, 148);
+  ctx.fitText(g, ctx.text('kiosk.line1'), 256, 118, { maxWidth: 300 });
+  ctx.fitText(g, ctx.text('kiosk.line2'), 256, 148, { maxWidth: 300 });
   const letters = [
     { ch: 'S', col: '#eab308' },
     { ch: 'e', col: '#22c55e' },
@@ -121,16 +132,16 @@ function createOpacScreenTexture(THREE, ctx) {
   g.fillStyle = '#ffffff';
   g.font = '900 24px "Plus Jakarta Sans", sans-serif';
   g.textAlign = 'center';
-  g.fillText('UMT DIGITAL LIBRARY — OPAC SEARCH', 256, 40);
+  ctx.fitText(g, ctx.text('opac.title'), 256, 40, { maxWidth: 496 });
   kit.drawRoundedRect(g, 56, 96, 400, 52, 26, '#ffffff', '#0284c7', 4);
   g.fillStyle = '#64748b';
   g.font = '700 18px "Plus Jakarta Sans", sans-serif';
-  g.fillText('🔍 Nhập tên sách, tác giả, ISBN...', 256, 128);
-  ['Kinh tế & Quản trị (330-338)', 'Khoa học Máy tính & AI (004-006)', 'Thiết kế Sáng tạo & Truyền thông'].forEach((cat, idx) => {
+  ctx.fitText(g, ctx.text('opac.search'), 256, 128, { maxWidth: 376 });
+  ['opac.cat1', 'opac.cat2', 'opac.cat3'].map((k) => ctx.text(k)).forEach((cat, idx) => {
     kit.drawRoundedRect(g, 56, 170 + idx * 44, 400, 36, 8, '#e0f2fe');
     g.fillStyle = '#0369a1';
     g.font = '800 16px "Plus Jakarta Sans", sans-serif';
-    g.fillText(cat, 256, 194 + idx * 44);
+    ctx.fitText(g, cat, 256, 194 + idx * 44, { maxWidth: 384 });
   });
   return kit.canvasTexture(THREE, canvas);
 }

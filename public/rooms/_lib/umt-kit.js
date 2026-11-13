@@ -481,7 +481,8 @@ export function createLinearGrilleTexture(THREE, ctx) {
   return canvasTexture(THREE, canvas);
 }
 
-// Biển tên bo góc: chữ trắng trên nền màu (chữ đậm nếu nền trắng).
+// Biển tên bo góc: chữ trắng trên nền màu (chữ đậm nếu nền trắng). Chữ dài thì thu nhỏ cho vừa biển (ctx.fitText);
+// phòng truyền chữ admin sửa được qua ctx.text(key).
 export function createDoorSignTexture(THREE, ctx, title, subtitle = '', bgHex = '#0284c7') {
   const canvas = ctx.createCanvas(512, 192);
   const g = canvas.getContext('2d');
@@ -490,11 +491,11 @@ export function createDoorSignTexture(THREE, ctx, title, subtitle = '', bgHex = 
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.font = '900 44px "Plus Jakarta Sans", sans-serif';
-  g.fillText(title, 256, subtitle ? 76 : 96);
+  ctx.fitText(g, title, 256, subtitle ? 76 : 96, { maxWidth: 476 });
   if (subtitle) {
     g.font = '700 26px "Plus Jakarta Sans", sans-serif';
     g.fillStyle = '#bae6fd';
-    g.fillText(subtitle, 256, 134);
+    ctx.fitText(g, subtitle, 256, 134, { maxWidth: 476 });
   }
   return canvasTexture(THREE, canvas);
 }

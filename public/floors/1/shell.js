@@ -62,6 +62,10 @@ export const meta = {
     frame('s11', [1205, 1585], 180),
     frame('s12', [1275, 1585], 180),
   ],
+  // Chữ vẽ trong sảnh, admin sửa ở "Sửa phòng" > Sảnh tầng > Nội dung (ctx.text)
+  texts: {
+    'entrance.sign': { label: 'Biển lối vào (ngoài vách kính)', default: 'LỐI VÀO ➜', maxLength: 30 },
+  },
 };
 
 const canvasTexture = (THREE, canvas) => {
@@ -79,7 +83,7 @@ function signTexture(THREE, ctx, text, bg, fg) {
   g.font = '800 64px "Segoe UI", Arial, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, 256, 68);
+  ctx.fitText(g, text, 256, 68, { maxWidth: 496 });
   return canvasTexture(THREE, c);
 }
 
@@ -185,7 +189,7 @@ export function build(THREE, ctx) {
     box(entranceX, z, 0.25, 3.6, 0.25, frameMat, 2.7);
   }
   const entranceSign = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: signTexture(THREE, ctx, 'LỐI VÀO ➜', palette.navy, '#ffffff'), depthWrite: false }),
+    new THREE.SpriteMaterial({ map: signTexture(THREE, ctx, ctx.text('entrance.sign'), palette.navy, '#ffffff'), depthWrite: false }),
   );
   entranceSign.scale.set(4, 1, 1);
   // Đặt ngoài vách kính để camera (luôn ở trong sảnh) không bao giờ đứng sát biển.

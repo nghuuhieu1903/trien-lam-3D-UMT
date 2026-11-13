@@ -88,6 +88,10 @@ export const meta = {
       x: 0, y: 3.65, z: -1.8, standX: 0, standZ: 1.2,
     },
   ],
+  // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
+  texts: {
+    'sign.title': { label: 'Biển tên phòng', default: 'STUDIO', maxLength: 30 },
+  },
 };
 
 export function build(THREE, ctx) {
@@ -150,7 +154,7 @@ export function build(THREE, ctx) {
   colliders.push({ x: 1.2, z: L / 2 - 0.2, w: 7.2, d: 0.25 }, { x: 5.6, z: L / 2 - 0.8, w: 1.2, d: 0.85 });
   const sign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.8, 0.68),
-    ctx.toon(ctx.palette.white, { map: kit.createDoorSignTexture(THREE, ctx, 'STUDIO', '', '#d946ef') }),
+    ctx.toon(ctx.palette.white, { map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.title'), '', '#d946ef') }),
   );
   add(sign, -4.4, 3.1, L / 2 - 0.12, Math.PI);
 

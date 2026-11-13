@@ -76,6 +76,17 @@ export const meta = {
       x: 5.2, y: 1.45, z: 0.2, standX: 2.4, standZ: 1.15,
     },
   ],
+  // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
+  texts: {
+    'standee.bank.name': { label: 'Standee ngân hàng – tên', default: 'Sacombank', maxLength: 20 },
+    'standee.bank.offer': { label: 'Standee ngân hàng – ưu đãi', default: 'TRẢ GÓP LÃI SUẤT 0%', maxLength: 30 },
+    'standee.bank.line1': { label: 'Standee ngân hàng – dòng giữa 1', default: 'Đồng hành cùng', maxLength: 30 },
+    'standee.bank.line2': { label: 'Standee ngân hàng – dòng giữa 2', default: 'SINH VIÊN UMT', maxLength: 30 },
+    'standee.bank.button': { label: 'Standee ngân hàng – nút', default: 'TRẢ GÓP 100%', maxLength: 24 },
+    'standee.umt.offer': { label: 'Standee UMT+ – ưu đãi', default: '0% LÃI SUẤT', maxLength: 24 },
+    'standee.umt.line1': { label: 'Standee UMT+ – dòng 1', default: 'Hỗ trợ tài chính học phí', maxLength: 40 },
+    'standee.umt.line2': { label: 'Standee UMT+ – dòng 2', default: 'Thủ tục nhanh tại ONE HUB', maxLength: 40 },
+  },
 };
 
 // ------------------------------------------------------------------ texture riêng của phòng
@@ -136,21 +147,21 @@ function createOneHubStandeeTexture(THREE, ctx, type = 'sacombank') {
     kit.drawRoundedRect(g, 8, 8, 240, 96, 12, '#0284c7');
     g.fillStyle = '#ffffff';
     g.font = '900 26px "Plus Jakarta Sans", sans-serif';
-    g.fillText('Sacombank', 128, 62);
+    ctx.fitText(g, ctx.text('standee.bank.name'), 128, 62, { maxWidth: 224 });
     g.fillStyle = '#dc2626';
     g.font = '800 18px "Plus Jakarta Sans", sans-serif';
-    g.fillText('TRẢ GÓP LÃI SUẤT 0%', 128, 150);
+    ctx.fitText(g, ctx.text('standee.bank.offer'), 128, 150, { maxWidth: 240, maxLines: 2 });
     kit.drawRoundedRect(g, 20, 180, 216, 150, 14, '#e0f2fe', '#0284c7', 3);
     g.fillStyle = '#0f172a';
     g.font = '700 16px "Plus Jakarta Sans", sans-serif';
-    g.fillText('Đồng hành cùng', 128, 235);
+    ctx.fitText(g, ctx.text('standee.bank.line1'), 128, 235, { maxWidth: 204 });
     g.fillStyle = '#0284c7';
     g.font = '900 28px "Plus Jakarta Sans", sans-serif';
-    g.fillText('SINH VIÊN UMT', 128, 275);
+    ctx.fitText(g, ctx.text('standee.bank.line2'), 128, 275, { maxWidth: 244 });
     kit.drawRoundedRect(g, 36, 365, 184, 48, 24, '#e11d48');
     g.fillStyle = '#ffffff';
     g.font = '800 16px "Plus Jakarta Sans", sans-serif';
-    g.fillText('TRẢ GÓP 100%', 128, 395);
+    ctx.fitText(g, ctx.text('standee.bank.button'), 128, 395, { maxWidth: 170 });
     g.fillStyle = '#1e3a8a';
     g.fillRect(0, 468, 256, 44);
   } else {
@@ -160,11 +171,11 @@ function createOneHubStandeeTexture(THREE, ctx, type = 'sacombank') {
     g.fillText('UMT+', 128, 58);
     g.fillStyle = '#1e3a8a';
     g.font = '900 24px "Plus Jakarta Sans", sans-serif';
-    g.fillText('0% LÃI SUẤT', 128, 138);
+    ctx.fitText(g, ctx.text('standee.umt.offer'), 128, 138, { maxWidth: 240 });
     g.fillStyle = '#475569';
     g.font = '700 14px "Plus Jakarta Sans", sans-serif';
-    g.fillText('Hỗ trợ tài chính học phí', 128, 172);
-    g.fillText('Thủ tục nhanh tại ONE HUB', 128, 198);
+    ctx.fitText(g, ctx.text('standee.umt.line1'), 128, 172, { maxWidth: 240 });
+    ctx.fitText(g, ctx.text('standee.umt.line2'), 128, 198, { maxWidth: 240 });
     kit.drawRoundedRect(g, 24, 240, 208, 210, 16, '#dbeafe', '#38bdf8', 3);
     g.fillStyle = '#0284c7';
     g.font = '900 22px "Plus Jakarta Sans", sans-serif';

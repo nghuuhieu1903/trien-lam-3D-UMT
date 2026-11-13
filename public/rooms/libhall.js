@@ -69,6 +69,14 @@ export const meta = {
       x: 3.25, y: 1.25, z: -1.25, standX: 1.25, standZ: -0.65,
     },
   ],
+  // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
+  texts: {
+    'railing.title': { label: 'Lan can kính – chữ lớn', default: 'LIBRARY', maxLength: 30 },
+    'screen.title': { label: 'Màn hình thủ thư – tiêu đề', default: 'HỆ THỐNG QUẢN LÝ MƯỢN / TRẢ RFID', maxLength: 60 },
+    'screen.note': { label: 'Màn hình thủ thư – hướng dẫn', default: 'Quét thẻ Sinh viên UMT để mượn sách tự động', maxLength: 80 },
+    'magazine.line1': { label: 'Bìa tạp chí trên giá vẽ – dòng 1', default: 'NGƯỜI', maxLength: 20 },
+    'magazine.line2': { label: 'Bìa tạp chí trên giá vẽ – dòng 2', default: 'ĐÔ THỊ', maxLength: 20 },
+  },
 };
 
 // ------------------------------------------------------------------ texture riêng của phòng
@@ -97,7 +105,7 @@ function createRailingTexture(THREE, ctx) {
   g.font = '900 96px "Plus Jakarta Sans", sans-serif';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillText('LIBRARY', 370, 134);
+  ctx.fitText(g, ctx.text('railing.title'), 370, 134, { maxWidth: 630 });
   g.strokeStyle = '#d4a373';
   g.lineWidth = 10;
   g.strokeRect(4, 4, 1016, 248);
@@ -114,11 +122,11 @@ function createLibrarianScreenTexture(THREE, ctx) {
   g.fillStyle = ctx.palette.cyan;
   g.font = '800 20px "Plus Jakarta Sans", sans-serif';
   g.textAlign = 'center';
-  g.fillText('HỆ THỐNG QUẢN LÝ MƯỢN / TRẢ RFID', 256, 155);
+  ctx.fitText(g, ctx.text('screen.title'), 256, 155, { maxWidth: 490 });
   kit.drawRoundedRect(g, 56, 195, 400, 74, 14, 'rgba(83, 200, 233, 0.18)', ctx.palette.cyan, 2);
   g.fillStyle = '#ffffff';
   g.font = '700 16px "Plus Jakarta Sans", sans-serif';
-  g.fillText('Quét thẻ Sinh viên UMT để mượn sách tự động', 256, 238);
+  ctx.fitText(g, ctx.text('screen.note'), 256, 238, { maxWidth: 384, maxLines: 2 });
   return kit.canvasTexture(THREE, canvas);
 }
 
@@ -131,8 +139,8 @@ function createMagazineTexture(THREE, ctx) {
   g.fillStyle = '#dc2626';
   g.font = '900 32px "Plus Jakarta Sans", sans-serif';
   g.textAlign = 'center';
-  g.fillText('NGƯỜI', 128, 52);
-  g.fillText('ĐÔ THỊ', 128, 88);
+  ctx.fitText(g, ctx.text('magazine.line1'), 128, 52, { maxWidth: 236 });
+  ctx.fitText(g, ctx.text('magazine.line2'), 128, 88, { maxWidth: 236 });
   kit.drawRoundedRect(g, 24, 110, 208, 215, 10, '#e0f2fe', '#0284c7', 3);
   g.fillStyle = '#1e293b';
   g.beginPath();
