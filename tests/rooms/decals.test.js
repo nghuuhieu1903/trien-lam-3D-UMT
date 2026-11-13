@@ -41,6 +41,24 @@ describe('floor decals (z-fighting)', () => {
     expect(shared.polygonOffset).toBe(false);
   });
 
+  it('InstancedMesh rugs (bounding box over all instances) are decals too', () => {
+    const ctx = createRoomCtx(THREE);
+    const shared = ctx.toon('#dbe4f0');
+    const rugs = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 12), shared, 2);
+    const flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+    const one = new THREE.Vector3(1, 1, 1);
+    rugs.setMatrixAt(0, new THREE.Matrix4().compose(new THREE.Vector3(0, 0.02, 0), flat, one));
+    rugs.setMatrixAt(1, new THREE.Matrix4().compose(new THREE.Vector3(5, 0.02, 3), flat, one));
+    const cols = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 3, 0.5), shared, 2);
+    cols.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 1.5, 0));
+    cols.setMatrixAt(1, new THREE.Matrix4().makeTranslation(4, 1.5, 0));
+    const g = new THREE.Group();
+    g.add(rugs, cols);
+    expect(markFloorDecals(g)).toBe(1);
+    expect(rugs.material.polygonOffset).toBe(true);
+    expect(cols.material).toBe(shared);
+  });
+
   it('atrium terrazzo + rug get polygonOffset after instantiatePiece', async () => {
     const piece = await loadPiece(url('public', 'rooms', 'atrium.js'), { expectedId: 'atrium' });
     const inst = instantiatePiece(THREE, createRoomCtx(THREE), piece, { id: 'atrium' });

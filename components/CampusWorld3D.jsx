@@ -24,6 +24,7 @@ import { TOUR_DATA, getNode, getPhotos } from '@/data/tourData';
 import { browserStorage, clipRole, findCharacter, hasCharacter, isFbxUrl, readSavedCharacterId, removeRootDrift, saveCharacterId } from '@/lib/world/characters';
 import { tokenHex } from '@/lib/tokens';
 import { createRoomCtx } from '@/lib/rooms/ctx';
+import { disposeTree } from '@/lib/rooms/dispose';
 import { LOOK, applyRenderLook, lookLights } from '@/lib/world/renderLook';
 import { loadPiece, instantiatePiece, applyOverride, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import { assembleFloor } from '@/lib/world/assembleFloor';
@@ -215,11 +216,11 @@ function buildEnvironment(root, toon, outline) {
 function buildSpots(parent, placed) {
   return placed.map(({ node, x, z }) => {
     const g = new THREE.Group(); g.position.set(x, 0, z);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.98, 40), new THREE.MeshBasicMaterial({ color: '#53C8E9', transparent: true, opacity: 0.85, depthWrite: false }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.98, 40), new THREE.MeshBasicMaterial({ color: '#53C8E9', transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; g.add(ring);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: getGlowTexture(), depthWrite: false, transparent: true }));
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: getGlowTexture(), depthWrite: false, transparent: true , toneMapped: false }));
     glow.position.y = 1.9; glow.scale.set(1.5, 1.5, 1); g.add(glow);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: getGlowTexture(), depthWrite: false, transparent: true, opacity: 0.35 }));
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: getGlowTexture(), depthWrite: false, transparent: true, opacity: 0.35 , toneMapped: false }));
     halo.position.y = 1.9; g.add(halo);
     const label = makeLabel(node.name, { size: 0.9, border: COLORS.navy }); label.position.y = 3.0; g.add(label);
     const hit = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -234,9 +235,9 @@ function buildInfoPoints(parent, points) {
   return points.map((p, i) => {
     const { x, y, z, standX, standZ } = p.world;
     const g = new THREE.Group(); g.position.set(x, 0, z);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: getGlowTexture(), depthWrite: false, transparent: true }));
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: getGlowTexture(), depthWrite: false, transparent: true , toneMapped: false }));
     glow.position.y = y; glow.scale.set(0.7, 0.7, 1); g.add(glow);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: getGlowTexture(), depthWrite: false, transparent: true, opacity: 0.3 }));
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: getGlowTexture(), depthWrite: false, transparent: true, opacity: 0.3 , toneMapped: false }));
     halo.position.y = y; g.add(halo);
     const hit = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     hit.position.y = y; hit.userData.target = `point:${i}`; g.add(hit);
@@ -266,16 +267,7 @@ function buildPlayer(toon) {
 }
 
 /** Giải phóng bộ nhớ đồ hoạ của một model đã gỡ khỏi cảnh */
-function disposeModel(root) {
-  root.traverse((o) => {
-    o.geometry?.dispose?.();
-    o.skeleton?.dispose?.();
-    (Array.isArray(o.material) ? o.material : o.material ? [o.material] : []).forEach((m) => {
-      Object.values(m).forEach((v) => { if (v?.isTexture && !v.userData?.shared) v.dispose(); }); // texture bề mặt dùng chung giữa các tầng: giữ
-      m.dispose();
-    });
-  });
-}
+const disposeModel = disposeTree; // texture bề mặt dùng chung giữa các tầng: giữ (lib/rooms/dispose.js)
 
 /** Nạp file nhân vật .glb hoặc .fbx, trả về { scene, animations } qua onLoad */
 function loadCharacterFile(url, onLoad, onError) {
@@ -1167,7 +1159,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         cancelAnimationFrame(reqId);
         window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('resize', onResize);
         el.removeEventListener('pointerdown', onPointerDown); el.removeEventListener('pointermove', onPointerMove); el.removeEventListener('pointerup', onPointerUp); el.removeEventListener('pointercancel', onPointerCancel); el.removeEventListener('wheel', onWheel);
-        scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((mm) => { if (!mm.map?.userData?.shared) mm.map?.dispose?.(); mm.dispose?.(); }); });
+        disposeTree(scene);
         scene.background?.dispose?.();
         fv.exhibitMgr.dispose();
         trip = null;

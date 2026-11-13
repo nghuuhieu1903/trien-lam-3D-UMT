@@ -188,7 +188,7 @@ export function circleColliders(x, z, r) {
 // ------------------------------------------------------------------ vật liệu & viền hoạt hình
 
 const lineMats = new WeakMap(); // ctx -> Map(key -> LineBasicMaterial)
-const vcMats = new WeakMap(); // ctx -> MeshToonMaterial (vertexColors)
+const vcMats = new WeakMap(); // ctx -> vật liệu sơn ctx.toon (vertexColors)
 
 function lineMaterial(THREE, ctx, color, opacity) {
   let m = lineMats.get(ctx);
@@ -213,7 +213,7 @@ export function addOutline(THREE, ctx, mesh, color = 0x1e293b, opacity = 0.42) {
   return mesh;
 }
 
-// Vật liệu toon dùng màu theo đỉnh (cho khối gộp) – một bản cho mỗi ctx.
+// Vật liệu sơn (ctx.toon) dùng màu theo đỉnh (cho khối gộp) – một bản cho mỗi ctx.
 export function vertexColorMaterial(THREE, ctx) {
   let m = vcMats.get(ctx);
   if (!m) {

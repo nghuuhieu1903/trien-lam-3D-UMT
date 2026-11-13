@@ -9,18 +9,13 @@
 import React, { useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { createRoomCtx } from '@/lib/rooms/ctx';
+import { disposeTree } from '@/lib/rooms/dispose';
 import { loadPiece, instantiatePiece, roomUrl } from '@/lib/rooms/loader';
 import { checkWalkability, countTriangles } from '@/lib/rooms/contract';
 
 const fmt = (n) => String(Math.round(n * 100) / 100);
 
-function disposeGroup(group) {
-  group.traverse((o) => {
-    o.geometry?.dispose?.();
-    const m = o.material;
-    (Array.isArray(m) ? m : m ? [m] : []).forEach((mm) => { if (!mm.map?.userData?.shared) mm.map?.dispose?.(); mm.dispose?.(); });
-  });
-}
+const disposeGroup = disposeTree; // giữ texture bề mặt dùng chung
 
 async function buildReport(id) {
   const piece = await loadPiece(roomUrl(id), { expectedId: id });

@@ -124,25 +124,6 @@ export const meta = {
   ],
 };
 
-// Thảm sọc hai tông (createAuditoriumCarpetTexture)
-function createCarpetTexture(THREE, ctx) {
-  const canvas = ctx.createCanvas(512, 512);
-  const g = canvas.getContext('2d');
-  g.fillStyle = '#64748b';
-  g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 1600; i++) {
-    g.fillStyle = i % 2 === 0 ? '#94a3b8' : '#475569';
-    g.fillRect((i * 37) % 512, (i * 73) % 512, 1.5 + (i % 3), 22 + (i % 35));
-  }
-  g.strokeStyle = 'rgba(15, 23, 42, 0.14)';
-  g.lineWidth = 2;
-  g.strokeRect(0, 0, 256, 256);
-  g.strokeRect(256, 0, 256, 256);
-  g.strokeRect(0, 256, 256, 256);
-  g.strokeRect(256, 256, 256, 256);
-  return kit.canvasTexture(THREE, canvas, [6, 10]);
-}
-
 // Màn hình LED "UMT – YOU MAKE TOMORROW" (drawAuditoriumLEDBanner, chế độ 0)
 function createLedTexture(THREE, ctx) {
   const canvas = ctx.createCanvas(1024, 512);
@@ -180,8 +161,9 @@ export function build(THREE, ctx) {
     return obj;
   };
 
-  // thảm: màu sọc từ canvas, sợi thảm (normal + độ nhám) lặp mỗi 1,2 m
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { map: createCarpetTexture(THREE, ctx), repeat: [W / 1.2, L / 1.2] }));
+  // thảm xanh xám trơn: sợi thảm thật (ảnh màu + normal + độ nhám) lặp mỗi 1,2 m. Bỏ canvas sọc mảnh cũ – ở góc
+  // nhìn xiên các sọc 2 px thành vằn / moiré.
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { color: '#6b7a90' }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   const downlights = [];
@@ -199,7 +181,7 @@ export function build(THREE, ctx) {
   stage.box(1.1, 1.35, 1.1, 0x1d4ed8, { pos: [6.2, 1.5, -4.4] });
   stage.box(0.75, 1.25, 0.75, 0x991b1b, { pos: [6.2, 1.45, 4.4] });
   stage.box(0.35, 0.35, 16.5, 0x0f172a, { pos: [3.5, H - 0.45, 0] });
-  const stageMesh = stage.mesh(ctx, { material: ctx.mat('wood', { color: '#ffffff', vertexColors: true }) });
+  const stageMesh = stage.mesh(ctx); // sàn sân khấu + khối U-M-T + giàn: sơn (khối và giàn không phải gỗ)
   stageMesh.name = 'stage';
   group.add(stageMesh);
   // rèm nhung: vải, không viền hoạt hình
@@ -255,7 +237,7 @@ export function build(THREE, ctx) {
 
 // Lầu 9: cửa main chuyển từ tường S sang tường W (nhìn ra Sảnh lớn khi phòng xoay 90°); thêm ghế ngồi xem
 // (meta.seats) và khung 'screen' trên mặt màn LED. Hình phòng giữ nguyên.
-// Ghi chú: giữ sàn thảm sọc, sân khấu gỗ, màn LED chế độ 0, rèm đỏ hai cánh gà, khối U-M-T, bục phát biểu, giàn
+// Ghi chú: sàn thảm xanh xám trơn (bản gốc: thảm sọc – bỏ vì gây vằn moiré), sân khấu gỗ, màn LED chế độ 0, rèm đỏ hai cánh gà, khối U-M-T, bục phát biểu, giàn
 // truss + 6 chùm đèn, 2 khán đài bậc thang 6 hàng + bàn VIP. Tường dựng bằng kit.buildWalls (gốc không có), thêm
 // trần phẳng + đèn downlight (gốc không có trần). Khán đài và sân khấu là hộp vật cản: người chơi đi ở sàn,
 // aud-booth bỏ độ cao đứng y = 1.3 (khuôn chỉ có standX/standZ).

@@ -70,17 +70,17 @@ describe('ctx.mat(kind)', () => {
   });
   it('textured kinds get shared stub textures in Node, repeated per metre and flagged for world UVs', () => {
     const ctx = createRoomCtx(THREE);
-    const m = ctx.mat('wood');
+    const m = ctx.mat('floorWood');
     expect(m.normalMap).toBeInstanceOf(THREE.Texture);
     expect(m.normalMap.userData.shared).toBe(true);
     expect(m.normalMap.wrapS).toBe(THREE.RepeatWrapping);
     expect(m.normalMap.colorSpace).not.toBe(THREE.SRGBColorSpace);
     expect(m.map.colorSpace).toBe(THREE.SRGBColorSpace);
     expect(m.userData.worldUV).toBe(true);
-    expect(m.normalMap.repeat.x).toBeCloseTo(1 / SURFACE_KINDS.wood.size);
+    expect(m.normalMap.repeat.x).toBeCloseTo(1 / SURFACE_KINDS.floorWood.size);
     // the same image is shared between ctxs (one GPU upload)
-    expect(createRoomCtx(THREE).mat('wood').normalMap.source).toBe(m.normalMap.source);
-    expect(surfaceTexture(THREE, 'wood', 'normal')).toBe(surfaceTexture(THREE, 'wood', 'normal'));
+    expect(createRoomCtx(THREE).mat('floorWood').normalMap.source).toBe(m.normalMap.source);
+    expect(surfaceTexture(THREE, 'wood-floor', 'normal')).toBe(surfaceTexture(THREE, 'wood-floor', 'normal'));
   });
   it('with a canvas map the detail maps follow the map repeat (or opts.repeat), no world UVs', () => {
     const ctx = createRoomCtx(THREE);
@@ -108,7 +108,7 @@ describe('applyWorldUVs', () => {
   it('maps box faces to metres so a 4 m wall repeats the texture 4 times', () => {
     const ctx = createRoomCtx(THREE);
     const g = new THREE.Group();
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 0.2), ctx.mat('wallPaint'));
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 0.2), ctx.mat('wood', { size: 1 }));
     g.add(wall);
     applyWorldUVs(g);
     const uv = wall.geometry.attributes.uv;
@@ -124,7 +124,7 @@ describe('applyWorldUVs', () => {
     const g = new THREE.Group();
     const geo = new THREE.BoxGeometry(4, 3, 0.2);
     const before = Array.from(geo.attributes.uv.array);
-    g.add(new THREE.Mesh(geo, ctx.mat('wallPaint')));
+    g.add(new THREE.Mesh(geo, ctx.mat('wood')));
     g.add(new THREE.Mesh(geo, ctx.toon('#fff', { map: new THREE.Texture() })));
     const plain = new THREE.BoxGeometry(2, 2, 2);
     const plainUV = Array.from(plain.attributes.uv.array);
@@ -161,6 +161,9 @@ describe('low quality (software GL) fallback', () => {
       const map = new THREE.Texture();
       expect(ctx.mat('floorTile', { map }).map).toBe(map);
       expect(ctx.mat('wood').normalMap).toBeFalsy();
+      // ảnh màu của loại vẫn giữ (sàn gỗ không thành trắng trơn), uv theo mét
+      expect(ctx.mat('floorWood').map).toBeTruthy();
+      expect(ctx.mat('floorWood').userData.worldUV).toBe(true);
     } finally {
       setSurfaceQuality(null);
     }
