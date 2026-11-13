@@ -27,6 +27,7 @@ import { createRoomCtx } from '@/lib/rooms/ctx';
 import { disposeTree } from '@/lib/rooms/dispose';
 import { LOOK, applyRenderLook, lookLights } from '@/lib/world/renderLook';
 import { loadPiece, instantiatePiece, applyOverride, roomUrl, shellUrl } from '@/lib/rooms/loader';
+import { resolvedTexts } from '@/lib/rooms/text';
 import { assembleFloor } from '@/lib/world/assembleFloor';
 import { fetchPublicData } from '@/lib/data/client';
 import { normalizeLayout, normalizeSite } from '@/lib/data/schema';
@@ -836,6 +837,11 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
             return out;
           },
           seats: () => fv.seats.map((s) => ({ key: s.key, id: s.seatId, ...s.world })),
+          // chữ vẽ đang hiệu lực của mảnh `key` (chữ admin đã sửa hoặc mặc định): { khoá: chữ }
+          texts: (key) => {
+            const m = fv.cuts.find((c) => c.key === key)?.meta;
+            return m ? resolvedTexts(m) : null;
+          },
           // điểm thông tin trong phòng: vị trí quả cầu và chỗ đứng gợi ý E
           points: () => fv.infoPoints.map(({ target, x, z, standX, standZ, title }) => ({ target, x, z, standX, standZ, title })),
           // đứng ở lối đi cạnh ghế, nhìn về phía ghế

@@ -1,7 +1,8 @@
 'use client';
 
 /*
- * MÀN "SỬA PHÒNG": cửa, khung treo ảnh và tường của từng phòng / khung ảnh của sảnh tầng.
+ * MÀN "SỬA PHÒNG": cửa, khung treo ảnh và tường của từng phòng / khung ảnh của sảnh tầng; mục "Nội dung": chữ của điểm
+ * thông tin và chữ vẽ trong phòng / sảnh (components/admin/RoomContent.jsx).
  * Chỉnh sửa lưu trong bản nháp bố cục (layout.roomOverrides / layout.shellOverrides), lưu nháp / xuất bản như màn
  * "Bố cục tầng". Kiểm tra trực tiếp bằng luật khuôn phòng (lib/admin/roomEdit.js validateEdit): còn lỗi thì không lưu.
  */
@@ -19,6 +20,7 @@ import { createRoomCtx } from '@/lib/rooms/ctx';
 import { applyOverride, effectiveMeta, instantiatePiece, loadPiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import { placeholderMeta } from '@/lib/rooms/placeholder';
 import ConfirmDialog from './ConfirmDialog';
+import RoomContent from './RoomContent';
 import RoomView3D from './RoomView3D';
 import { btnPrimary, btnSecondary, focusRing, inputCls } from './ui';
 
@@ -321,6 +323,9 @@ export default function RoomEditor({ onDirtyChange }) {
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [mode, setMode] = useState('layout'); // 'layout': tường, cửa, khung · 'content': chữ
+  const [pointSel, setPointSel] = useState(null); // điểm thông tin đang sửa (mục Nội dung)
+  const [contentVer, setContentVer] = useState(0); // đổi để ô nhập của mục Nội dung đọc lại chữ (về mặc định, tải lại)
 
   const dirty = useMemo(() => !!doc && !!saved && JSON.stringify(doc) !== JSON.stringify(saved), [doc, saved]);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
@@ -340,6 +345,7 @@ export default function RoomEditor({ onDirtyChange }) {
       setLoadError('');
       setError(null);
       setNotice('');
+      setContentVer((v) => v + 1);
     } catch (e) {
       setLoadError(e.message);
     }
@@ -355,6 +361,7 @@ export default function RoomEditor({ onDirtyChange }) {
     setData({ status: 'loading' });
     setItem(null);
     setLive(null);
+    setPointSel(null);
     const [type, id] = keyOf(sel);
     (type === 'shell' ? loadShellData(id, docRef.current) : loadRoomData(id, docRef.current))
       .then((d) => { if (!cancelled) setData({ ...d, sel }); })
@@ -365,7 +372,7 @@ export default function RoomEditor({ onDirtyChange }) {
   const ready = data?.status === 'ok' && data.sel === sel && doc;
   const base = ready ? data.base : null;
   const override = ready ? overrideIn(doc.layout, sel) : null;
-  const edit = useMemo(() => (base ? editFromMeta(effectiveMeta(base, override)) : null), [base, override]);
+  const edit = useMemo(() => (base ? editFromMeta(effectiveMeta(base, override), override) : null), [base, override]);
   const shown = live ?? edit;
   const meta = useMemo(() => (base && shown ? editMeta(base, shown) : null), [base, shown]);
   // sảnh: vật cản của khung tầng dựng theo chỉnh sửa đã lưu trong bản nháp (standee có chân đế)
@@ -545,7 +552,7 @@ export default function RoomEditor({ onDirtyChange }) {
             </optgroup>
           </select>
         </div>
-        <button type="button" disabled={!ready || !override} onClick={() => { commit(editFromMeta(base)); setItem(null); }} className={btnSecondary}>Khôi phục mặc định</button>
+        <button type="button" disabled={!ready || !override} onClick={() => { commit(editFromMeta(base)); setItem(null); setContentVer((v) => v + 1); }} className={btnSecondary}>Khôi phục mặc định</button>
         <div className="ml-auto flex flex-wrap items-center gap-3">
           {dirty && <span className="text-sm font-semibold text-fg-muted">Có thay đổi chưa lưu</span>}
           {floorForPreview && (dirty ? (
@@ -580,8 +587,32 @@ export default function RoomEditor({ onDirtyChange }) {
       )}
 
       {ready && meta && (
+        <div role="tablist" aria-label="Phần cần sửa" className="flex flex-wrap gap-1">
+          {[['layout', data.isShell ? 'Khung ảnh' : 'Tường, cửa & khung ảnh'], ['content', 'Nội dung']].map(([m, label]) => (
+            <button key={m} type="button" role="tab" data-mode={m} aria-selected={mode === m} onClick={() => { setMode(m); setItem(null); }} className={pill(mode === m)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {ready && meta && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <div className="min-w-0 space-y-3">
+          {mode === 'content' && (
+            <div className="min-w-0" role="tabpanel" aria-label="Nội dung">
+              <RoomContent
+                base={base}
+                edit={edit}
+                isShell={data.isShell}
+                ver={`${sel}:${contentVer}`}
+                selectedPoint={pointSel}
+                onSelectPoint={setPointSel}
+                onChange={commit}
+                onReset={(next) => { commit(next); setContentVer((v) => v + 1); }}
+              />
+            </div>
+          )}
+          <div className={`min-w-0 space-y-3 ${mode === 'content' ? 'hidden' : ''}`}>
             {!data.isShell && (
               <>
                 <div className="flex flex-wrap items-center gap-2">
@@ -643,9 +674,16 @@ export default function RoomEditor({ onDirtyChange }) {
 
           <aside className="min-w-0 space-y-4" aria-label="Chi tiết và kiểm tra">
             <div className="h-72">
-              <RoomView3D id={data.isShell ? `shell-${data.floorId}` : keyOf(sel)[1]} piece={data.piece} override={overrideFromEdit(base, shown, { shell: data.isShell })} isShell={data.isShell} shellScale={data.shellScale ?? 1} />
+              <RoomView3D
+                id={data.isShell ? `shell-${data.floorId}` : keyOf(sel)[1]}
+                piece={data.piece}
+                override={overrideFromEdit(base, shown, { shell: data.isShell })}
+                isShell={data.isShell}
+                shellScale={data.shellScale ?? 1}
+                focus={mode === 'content' && pointSel ? base.points?.find((p) => p.id === pointSel) ?? null : null}
+              />
             </div>
-            {selItem && (
+            {mode === 'layout' && selItem && (
               <section className="space-y-1 rounded-panel border border-line p-3" data-testid="item-detail">
                 <h2 className="font-extrabold text-fg">{item.kind === 'door' ? 'Cửa' : 'Khung'} {selItem.id}</h2>
                 {item.kind === 'door' && <p className="text-sm text-fg-secondary">Tường {WALL_NAMES[selItem.wall]} · lệch {fmt(selItem.offset || 0)} m · rộng {fmt(selItem.width)} m · cao {fmt(selItem.height)} m</p>}
@@ -663,7 +701,7 @@ export default function RoomEditor({ onDirtyChange }) {
               <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-warning-foreground" data-testid="room-warnings">{check.warnings.map((m, i) => <li key={i}>{m}</li>)}</ul>
               {!data.isShell && !data.floor && <p className="mt-2 text-sm text-fg-muted">Phòng chưa đặt lên tầng nào, chưa kiểm tra được lối ra hành lang.</p>}
             </section>
-            <section>
+            <section className={mode === 'content' ? 'hidden' : ''}>
               <h2 className="mb-1 font-extrabold text-fg">Khung ảnh ({meta.frames.length})</h2>
               <ul className="max-h-48 space-y-1 overflow-y-auto" data-testid="frame-list">
                 {meta.frames.map((f) => (

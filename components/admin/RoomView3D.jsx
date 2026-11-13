@@ -4,19 +4,21 @@
  * XEM THỬ 3D MỘT PHÒNG / SẢNH TẦNG TRONG MÀN "SỬA PHÒNG"
  * Dựng mảnh bằng đúng đường của tour (applyOverride + instantiatePiece) với chỉnh sửa chưa lưu, xoay / phóng bằng chuột.
  * Đổi chỉnh sửa thì dựng lại (gom 250 ms), mảnh cũ được giải phóng. Mặt cắt ngang ngay dưới trần để nhìn vào trong.
+ * focus { x, y?, z } (toạ độ trong mảnh): đưa camera tới đó và đánh dấu bằng một quả cầu đỏ (điểm thông tin đang sửa).
  */
 
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createRoomCtx } from '@/lib/rooms/ctx';
+import { createRoomCtx, PALETTE } from '@/lib/rooms/ctx';
 import { applyOverride, instantiatePiece } from '@/lib/rooms/loader';
 import { disposeGroup } from '@/lib/admin/pieceLoad';
 import { applyRenderLook, lookLights } from '@/lib/world/renderLook';
 
-export default function RoomView3D({ id, piece, override, isShell = false, shellScale = 1 }) {
+export default function RoomView3D({ id, piece, override, isShell = false, shellScale = 1, focus = null }) {
   const mountRef = useRef(null);
   const viewRef = useRef(null);
+  const focusRef = useRef(null); // áp lại điểm đang chọn sau lần dựng đầu
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
@@ -57,8 +59,14 @@ export default function RoomView3D({ id, piece, override, isShell = false, shell
       renderer.render(scene, camera);
     };
     loop();
-    viewRef.current = { renderer, scene, camera, controls, group: null, fitted: null };
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), new THREE.MeshBasicMaterial({ color: PALETTE.red, depthTest: false, toneMapped: false }));
+    marker.renderOrder = 10;
+    marker.visible = false;
+    scene.add(marker);
+    viewRef.current = { renderer, scene, camera, controls, group: null, fitted: null, marker };
     return () => {
+      marker.geometry.dispose();
+      marker.material.dispose();
       cancelAnimationFrame(raf);
       ro?.disconnect();
       controls.dispose();
@@ -95,6 +103,7 @@ export default function RoomView3D({ id, piece, override, isShell = false, shell
         v.controls.target.set(c.x, 0.8, c.z);
         v.camera.position.set(c.x + r * 0.15, r * 0.95, c.z + r * 0.75);
         v.fitted = id;
+        focusRef.current?.(); // đã chọn điểm trước khi dựng xong lần đầu: vẫn nhìn vào điểm đó
       }
       if (inst.isPlaceholder) setProblem(inst.errors.join('; '));
       // chỉnh sửa sai luật: tour sẽ bỏ qua và dựng bản gốc – xem trước cũng vậy, nói rõ để không tưởng là đã áp
@@ -102,6 +111,28 @@ export default function RoomView3D({ id, piece, override, isShell = false, shell
     }, 250);
     return () => clearTimeout(t);
   }, [id, piece, overrideKey, isShell, shellScale]);
+
+  // điểm thông tin đang sửa: quả cầu đỏ + camera nhìn vào
+  const fx = focus?.x;
+  const fy = focus?.y ?? 1.4;
+  const fz = focus?.z;
+  useEffect(() => {
+    const apply = () => {
+      const v = viewRef.current;
+      if (!v) return;
+      if (typeof fx !== 'number' || typeof fz !== 'number') {
+        v.marker.visible = false;
+        return;
+      }
+      const s = isShell ? shellScale : 1;
+      v.marker.position.set(fx * s, fy, fz * s);
+      v.marker.visible = true;
+      v.controls.target.set(fx * s, fy, fz * s);
+      v.camera.position.set(fx * s + 2.6, fy + 3.2, fz * s + 3.4);
+    };
+    focusRef.current = apply;
+    apply();
+  }, [fx, fy, fz, isShell, shellScale]);
 
   return (
     <div className="relative h-full min-h-[260px] w-full overflow-hidden rounded-card border border-line bg-surface-muted" data-testid="room-3d">
