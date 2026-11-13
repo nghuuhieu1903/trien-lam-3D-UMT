@@ -137,7 +137,7 @@ export function build(THREE, ctx) {
     ctx.mat('floorTile', { map: tileTexture(THREE, ctx), repeat: [1 / 9.6, 1 / 9.6] }),
   );
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = 0.01;
+  floor.position.y = -0.02; // dưới sàn phòng (y = 0) 2 cm – như SHELL_FLOOR_Y của _lib/building.js: không z-fighting
   floor.receiveShadow = true;
   floor.name = 'shell-floor';
   group.add(floor);

@@ -89,6 +89,10 @@ function tileTexture(THREE, ctx, { base, line, size = 2.4 }) {
 
 // Sàn gạch bóng: màu / ron gạch từ canvas `map` (mỗi lần lặp một viên), vân + độ nhám từ texture gạch thật
 // (ctx.mat('floorTile'), 4×4 viên mỗi lần lặp → lặp chậm hơn 4 lần cho khớp viên).
+// Sàn khung tầng nằm DƯỚI sàn phòng (y = 0) 2 cm: trong phòng thấy sàn của phòng, không có hai mặt sàn (hay sàn khung
+// tầng với thảm / decal của phòng ở y = 0,01) trùng độ cao gây z-fighting.
+export const SHELL_FLOOR_Y = -0.02;
+
 function tiledFloorMaterial(ctx, map) {
   return ctx.mat('floorTile', { map, repeat: [map.repeat.x / 4, map.repeat.y / 4] });
 }
@@ -153,7 +157,7 @@ export function buildBuilding(THREE, ctx, { height, columns = COLUMNS, floor = {
     tiledFloorMaterial(ctx, tileTexture(THREE, ctx, floor)),
   );
   floorMesh.rotation.x = -Math.PI / 2;
-  floorMesh.position.y = 0.01;
+  floorMesh.position.y = SHELL_FLOOR_Y;
   floorMesh.receiveShadow = true;
   floorMesh.name = 'shell-floor';
   group.add(floorMesh);
