@@ -224,6 +224,137 @@ const scenarios = {
     const endLayout = await fetchJson('/data/layout.json');
     if (endLayout.roomOverrides || JSON.stringify(endLayout.floors) !== JSON.stringify(startLayout.floors)) errors.push('Dữ liệu sau smoke khác lúc bắt đầu');
   },
+  // Màn "Sửa phòng" > Nội dung: phòng tuyển sinh – sửa tiêu đề điểm "Bàn tư vấn", ẩn điểm "Tháp gấu", sửa tiêu đề bảng
+  // hành trình + ô 1 vòng quay → lưu nháp, xuất bản → tour tầng 1 thấy chữ mới (debug hook points / texts). Rồi khôi phục
+  // mặc định + xuất bản → như cũ (dữ liệu để lại như lúc bắt đầu).
+  async 'room-content'(page, shot, errors) {
+    if (!ADMIN_PASSWORD) { errors.push('Thiếu ADMIN_PASSWORD'); return; }
+    const waitText = (needle, timeout = 30000) => page.waitForFunction((n) => document.body.innerText.includes(n), { timeout }, needle);
+    const clickByText = async (selector, label) => {
+      const h = await page.evaluateHandle((sel, l) => [...document.querySelectorAll(sel)].find((b) => b.innerText.trim() === l), selector, label);
+      const el = h.asElement();
+      if (!el) throw new Error(`Không thấy nút "${label}"`);
+      await el.click();
+      await sleep(250);
+    };
+    const fetchJson = (u) => page.evaluate((x) => fetch(x, { cache: 'no-store' }).then((r) => r.json()), u);
+    const errorsList = () => page.$$eval('[data-testid=room-errors] li', (els) => els.map((e) => e.innerText));
+    const fill = async (selector, value) => {
+      await page.click(selector);
+      await page.keyboard.down('Control');
+      await page.keyboard.press('KeyA');
+      await page.keyboard.up('Control');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.type(value);
+      await sleep(150);
+    };
+    const textInput = (key) => `[data-text-key="${key}"] input, [data-text-key="${key}"] textarea`;
+    const NEW_TITLE = 'Bàn Tư Vấn Tuyển Sinh 2027';
+    const NEW_BOARD = 'MÙA TUYỂN SINH 2027';
+    const NEW_WHEEL = 'GẤU 2027';
+
+    await page.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
+    await adminLogin(page);
+    await page.waitForSelector('nav', { timeout: 30000 });
+    const startLayout = await fetchJson('/data/layout.json');
+    if (startLayout.roomOverrides) errors.push('Dữ liệu ban đầu đã có roomOverrides – smoke cần dữ liệu sạch');
+    await clickByText('nav button', 'Sửa phòng');
+    await page.waitForSelector('#re-piece', { timeout: 60000 });
+    await page.select('#re-piece', 'room:admissions');
+    await page.waitForSelector('[data-testid=wall-elevation]', { timeout: 60000 });
+    await page.click('[role=tab][data-mode=content]');
+    await page.waitForSelector('[data-testid=room-content]', { timeout: 10000 });
+    const pointCount = await page.$$eval('[data-point]', (els) => els.length);
+    const textCount = await page.$$eval('[data-text-key]', (els) => els.length);
+    console.log(`điểm: ${pointCount}, chữ: ${textCount}`);
+    if (pointCount < 3) errors.push(`Mục Nội dung chỉ có ${pointCount} điểm`);
+    if (textCount < 10) errors.push(`Mục Nội dung chỉ có ${textCount} chữ`);
+
+    // 1. sửa tiêu đề điểm "Bàn tư vấn"
+    await page.click('[data-point="adm-consult-table"]');
+    await page.waitForSelector('#rc-title');
+    const oldTitle = await page.$eval('#rc-title', (el) => el.value);
+    await fill('#rc-title', NEW_TITLE);
+    // 2. ẩn điểm "Tháp gấu"
+    await page.click('[data-point="adm-bear-tree"]');
+    await page.waitForSelector('#rc-hidden');
+    const bearTitle = await page.$eval('#rc-title', (el) => el.value);
+    await page.click('#rc-hidden');
+    await sleep(200);
+    // 3. chữ vẽ: tiêu đề bảng hành trình, ô 1 vòng quay
+    await fill(textInput('board.title'), NEW_BOARD);
+    await fill(textInput('wheel.1'), NEW_WHEEL);
+    const counter = await page.$eval('[data-text-key="board.title"]', (el) => el.innerText);
+    if (!counter.includes(`${NEW_BOARD.length}/60`)) errors.push(`Không thấy bộ đếm ký tự ${NEW_BOARD.length}/60`);
+    await page.click('[data-point="adm-consult-table"]'); // quay lại điểm đã sửa: preview đưa camera tới điểm
+    await sleep(1800);
+    const err1 = await errorsList();
+    if (err1.length) errors.push(`Sửa nội dung mà có lỗi: ${err1.join('; ')}`);
+    await shot('editor');
+    await page.evaluate(() => document.querySelector('[data-text-key="board.title"]')?.scrollIntoView({ block: 'center' }));
+    await sleep(300);
+    await shot('editor-texts');
+
+    // 4. lưu nháp + xuất bản
+    await clickByText('button', 'Lưu nháp');
+    await waitText('Đã lưu nháp.');
+    await clickByText('button', 'Xuất bản');
+    await waitText('Đã xuất bản');
+    const pub = await fetchJson('/data/layout.json');
+    const ov = pub.roomOverrides?.admissions;
+    console.log('roomOverrides.admissions đã xuất bản:', JSON.stringify(ov));
+    if (ov?.points?.['adm-consult-table']?.title !== NEW_TITLE) errors.push('layout.json thiếu tiêu đề điểm đã sửa');
+    if (ov?.points?.['adm-bear-tree']?.hidden !== true) errors.push('layout.json thiếu điểm ẩn');
+    if (ov?.texts?.['board.title'] !== NEW_BOARD || ov?.texts?.['wheel.1'] !== NEW_WHEEL) errors.push('layout.json thiếu chữ vẽ đã sửa');
+
+    // 5. tour tầng 1 (bản xuất bản)
+    const browser = page.browser();
+    const tour = async (label) => {
+      const t = await browser.newPage();
+      await t.setCacheEnabled(false);
+      t.on('pageerror', (e) => errors.push(`tour pageerror: ${e.message}`));
+      await t.setViewport({ width: 1400, height: 900 });
+      await t.goto(`${BASE_URL}/?floor=1&debug=1`, { waitUntil: 'load', timeout: 60000 });
+      await waitForCanvas(t);
+      const dbg = (fn, ...a) => t.evaluate((f, args) => window.__umtDebug[f](...args), fn, a);
+      const titles = (await dbg('points')).map((p) => p.title);
+      const texts = await dbg('texts', 'admissions');
+      // góc nhìn thứ nhất, đứng trong phòng nhìn sang Tây vào bảng hành trình (z 1,35) và vòng quay (z 0,15)
+      const pl = await dbg('room', 'admissions');
+      const th = (-pl.rot * Math.PI) / 180;
+      const W = (x, z) => [pl.x + x * Math.cos(th) + z * Math.sin(th), pl.z - x * Math.sin(th) + z * Math.cos(th)];
+      const [sx, sz] = W(-2.7, 0.8);
+      const [bx, bz] = W(-5.05, 0.8);
+      if ((await dbg('view')).mode !== 'first') await t.keyboard.press('KeyV');
+      await dbg('place', sx, sz, Math.atan2(bx - sx, bz - sz));
+      await sleep(2000);
+      await t.screenshot({ path: path.join(OUT_DIR, `room-content-tour-${label}.png`) });
+      await t.close();
+      const info = { hasNewTitle: titles.includes(NEW_TITLE), hasOldTitle: titles.includes(oldTitle), hasBear: titles.includes(bearTitle), board: texts?.['board.title'], wheel1: texts?.['wheel.1'] };
+      console.log(`tour ${label}:`, JSON.stringify(info));
+      return info;
+    };
+    const after = await tour('published');
+    if (!after.hasNewTitle || after.hasOldTitle) errors.push(`Tour không hiện tiêu đề điểm mới: ${JSON.stringify(after)}`);
+    if (after.hasBear) errors.push('Tour vẫn hiện điểm đã ẩn');
+    if (after.board !== NEW_BOARD || after.wheel1 !== NEW_WHEEL) errors.push(`Tour không vẽ chữ mới: ${JSON.stringify(after)}`);
+
+    // 6. khôi phục mặc định + xuất bản → như cũ
+    await page.bringToFront();
+    await clickByText('button', 'Khôi phục mặc định');
+    await sleep(400);
+    const boardBack = await page.$eval(textInput('board.title'), (el) => el.value);
+    if (boardBack !== 'HÀNH TRÌNH TÂN SINH VIÊN UMT') errors.push(`Khôi phục mặc định mà ô chữ vẫn là "${boardBack}"`);
+    await clickByText('button', 'Lưu nháp');
+    await waitText('Đã lưu nháp.');
+    await clickByText('button', 'Xuất bản');
+    await waitText('Đã xuất bản');
+    const back = await tour('restored');
+    if (back.hasNewTitle || !back.hasOldTitle || !back.hasBear) errors.push(`Sau khi khôi phục, điểm chưa về như cũ: ${JSON.stringify(back)}`);
+    if (back.board !== 'HÀNH TRÌNH TÂN SINH VIÊN UMT' || back.wheel1 !== 'GẤU UMT') errors.push(`Sau khi khôi phục, chữ chưa về như cũ: ${JSON.stringify(back)}`);
+    const endLayout = await fetchJson('/data/layout.json');
+    if (endLayout.roomOverrides || JSON.stringify(endLayout.floors) !== JSON.stringify(startLayout.floors)) errors.push('Dữ liệu sau smoke khác lúc bắt đầu');
+  },
   // Bảng thông số khung hình: ?fps=1 bật, phím F bật/tắt, nhớ lần sau, mục trong menu.
   async perf(page, shot, errors) {
     const overlay = '[data-testid=perf-overlay]';

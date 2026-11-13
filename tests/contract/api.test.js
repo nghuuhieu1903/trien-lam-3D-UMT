@@ -340,6 +340,25 @@ describe.skipIf(!BASE)('API admin', () => {
       expect((await call('/api/layout/draft', { method: 'PUT', body: after })).status).toBe(200);
     });
 
+    it('PUT nháp có nội dung phòng / sảnh: quá giới hạn 400, hợp lệ thì giữ (đã cắt khoảng trắng)', async () => {
+      const draft = await getJson('/api/layout/draft');
+      const bad = JSON.parse(JSON.stringify(draft));
+      bad.layout.roomOverrides = { admissions: { points: { 'adm-consult-table': { title: 'x'.repeat(121) } } } };
+      await expectError(await call('/api/layout/draft', { method: 'PUT', body: bad }), 400);
+      bad.layout.roomOverrides = { admissions: { texts: { 'board.title': 5 } } };
+      await expectError(await call('/api/layout/draft', { method: 'PUT', body: bad }), 400);
+      const good = JSON.parse(JSON.stringify(draft));
+      good.layout.roomOverrides = { admissions: { points: { 'adm-bear-tree': { hidden: true, title: ' Tháp gấu ' } }, texts: { 'board.title': ' MÙA TUYỂN SINH ' } } };
+      good.layout.shellOverrides = { 1: { texts: { 'entrance.sign': 'CỔNG CHÍNH' } } };
+      expect((await call('/api/layout/draft', { method: 'PUT', body: good })).status).toBe(200);
+      const after = await getJson('/api/layout/draft');
+      expect(after.layout.roomOverrides).toEqual({ admissions: { points: { 'adm-bear-tree': { title: 'Tháp gấu', hidden: true } }, texts: { 'board.title': 'MÙA TUYỂN SINH' } } });
+      expect(after.layout.shellOverrides).toEqual({ 1: { texts: { 'entrance.sign': 'CỔNG CHÍNH' } } });
+      delete after.layout.roomOverrides; // trả bản nháp về như cũ
+      delete after.layout.shellOverrides;
+      expect((await call('/api/layout/draft', { method: 'PUT', body: after })).status).toBe(200);
+    });
+
     it('PUT nháp thiếu site hoặc layout: 400', async () => {
       const draft = await getJson('/api/layout/draft');
       await expectError(await call('/api/layout/draft', { method: 'PUT', body: { revision: draft.revision, site: draft.site } }), 400);
