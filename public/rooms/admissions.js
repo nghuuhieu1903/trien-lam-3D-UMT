@@ -159,7 +159,7 @@ function createAdmissionsArtTexture(THREE, ctx, mode = 0) {
       kit.drawRoundedRect(g, 32 + idx * 154, 110, 140, 140, 16, '#e0f2fe', '#0284c7', 3);
       g.fillStyle = '#0f172a';
       g.font = '800 14px "Plus Jakarta Sans", sans-serif';
-      ctx.fitText(g, ctx.text(key), 102 + idx * 154, 180, { maxWidth: 166, maxLines: 3 });
+      ctx.fitText(g, ctx.text(key), 102 + idx * 154, 180, { maxWidth: 128, maxLines: 3 });
     });
   }
   g.strokeStyle = '#d4a373';
