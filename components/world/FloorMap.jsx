@@ -77,7 +77,7 @@ export default function FloorMap({ floors, currentId, map, spots, playerDotRef, 
                   data-floor-tab={f.id}
                   onClick={() => { if (!active) onSelectFloor(f.id); }}
                   className={`px-4 py-2 rounded-full text-xs md:text-sm font-extrabold uppercase tracking-wider shadow-md transition-colors ${
-                    active ? 'bg-primary text-white' : soon ? 'bg-surface-muted text-fg-subtle opacity-60 cursor-not-allowed' : 'bg-surface text-fg hover:bg-surface-hover'
+                    active ? 'bg-primary text-primary-foreground' : soon ? 'bg-surface-muted text-fg-subtle opacity-60 cursor-not-allowed' : 'bg-surface text-fg hover:bg-surface-hover'
                   }`}
                 >
                   {f.name}{soon && ' · Sắp mở'}
@@ -112,14 +112,14 @@ export default function FloorMap({ floors, currentId, map, spots, playerDotRef, 
               return (
                 <button key={n.id} onClick={() => onGoTo(n.id)} style={{ left: `${pct.x}%`, top: `${pct.y}%` }} className="group absolute w-0 h-0">
                   <span className="absolute -left-2 -top-2 w-4 h-4 rounded-full bg-surface border-[3px] border-brand shadow group-hover:border-primary group-hover:scale-125 transition-transform" />
-                  <span className={`absolute ${labelPos} whitespace-nowrap px-2 py-0.5 rounded-full bg-surface text-fg text-[10px] md:text-xs font-extrabold uppercase shadow-md ring-1 ring-brand/20 group-hover:bg-primary group-hover:text-white transition-colors`}>
+                  <span className={`absolute ${labelPos} whitespace-nowrap px-2 py-0.5 rounded-full bg-surface text-fg text-[10px] md:text-xs font-extrabold uppercase shadow-md ring-1 ring-brand/20 group-hover:bg-primary group-hover:text-primary-foreground transition-colors`}>
                     {n.name}
                   </span>
                 </button>
               );
             })}
             <div ref={playerDotRef} className="absolute w-0 h-0 pointer-events-none" style={{ left: 0, top: 0 }}>
-              <div className="absolute -left-2.5 -top-2.5 w-5 h-5 rounded-full bg-primary border-2 border-white shadow-lg" />
+              <div className="absolute -left-2.5 -top-2.5 w-5 h-5 rounded-full bg-primary border-2 border-surface shadow-lg" />
               <div className="absolute -left-1.5 -top-6 w-0 h-0 border-l-[6px] border-r-[6px] border-b-[10px] border-l-transparent border-r-transparent border-b-primary" />
             </div>
           </div>

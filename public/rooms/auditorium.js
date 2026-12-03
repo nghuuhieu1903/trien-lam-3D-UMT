@@ -34,7 +34,7 @@ export const meta = {
   id: 'auditorium',
   name: 'Hội Trường Lớn UMT',
   floor: 9,
-  size: { w: 24.0, d: 22.0, h: 6.0 },
+  size: { w: 24.0, d: 22.0, h: 5.0 },
   doors: [
     // Lầu 9: hội trường xoay 90° (sân khấu về phía Nam, đúng chỗ Giảng đường trên bản vẽ lau_9.jpg) nên tường W
     // nhìn ra Sảnh lớn. Cửa ở sau khán đài, giữa hai khung f1 và f2.
@@ -92,12 +92,12 @@ export const meta = {
       id: 'aud-truss',
       title: 'Khung Truss Đen & 14 Đèn Spotlight Sân Khấu',
       tag: 'Trần Hội Trường',
-      desc: 'Hệ khung giàn hợp kim đen treo dọc trần hội trường, trang bị 14 đèn Par LED và Moving Head ánh sáng xanh dương chiếu thẳng vào sân khấu, kết hợp trần ô vuông cách âm và đèn Downlight vàng ấm.',
+      desc: 'Hệ khung giàn hợp kim đen treo dọc trần hội trường, trang bị 14 đèn Par LED và Moving Head ánh sáng xanh dương chiếu thẳng vào sân khấu, kết hợp hệ trần phẳng sáng đồng bộ và lưới đèn LED âm trần.',
       specs: [
         { label: 'Chiếu sáng', value: '14 Đèn Spotlight Xanh Dương' },
-        { label: 'Trần hội trường', value: 'Ô vuông tiêu âm & Điều hòa' },
+        { label: 'Trần hội trường', value: 'Trần phẳng đồng bộ & Đèn LED âm trần' },
       ],
-      x: 3.5, y: 5.2, z: 0, standX: 1.5, standZ: 0,
+      x: 3.5, y: 4.35, z: 0, standX: 1.5, standZ: 0,
     },
     {
       id: 'aud-vip',
@@ -126,6 +126,13 @@ export const meta = {
   texts: {
     'backdrop.line1': { label: 'Phông sân khấu – dòng 1', default: 'YOU MAKE', maxLength: 30 },
     'backdrop.line2': { label: 'Phông sân khấu – dòng 2', default: 'TOMORROW', maxLength: 30 },
+  },
+  displayZones: {
+    screen: {
+      label: 'Màn hình LED Sân khấu lớn',
+      textKeys: ['backdrop.line1', 'backdrop.line2'],
+      pointId: 'aud-led',
+    },
   },
 };
 
@@ -171,9 +178,7 @@ export function build(THREE, ctx) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { color: '#6b7a90' }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
-  const downlights = [];
-  [-8, -3, 3, 8].forEach((x) => [-7, -2, 2, 7].forEach((z) => downlights.push({ x, z, w: 0.42, d: 0.42 })));
-  group.add(kit.createCeiling(THREE, ctx, W, L, H, { color: 0x334155, leds: downlights, ledColor: 0xfde68a }));
+  group.add(kit.createCeiling(THREE, ctx, W, L, H));
   group.add(kit.buildWalls(THREE, ctx, meta, { color: 0xcbd5e1 }).group);
   // khung 'screen' là tấm LED dựng ở bước 2, không thêm tấm trắng trên tường E
   group.add(kit.buildFrames(THREE, ctx, { ...meta, frames: meta.frames.filter((f) => f.id !== 'screen') }));
@@ -182,7 +187,7 @@ export function build(THREE, ctx) {
   const stage = kit.parts(THREE);
   const curtains = kit.parts(THREE);
   stage.box(7.2, 0.82, 18.0, 0xd4a373, { pos: [8.2, 0.41, 0] });
-  [-8.2, 8.2].forEach((z) => curtains.box(4.8, H - 0.4, 0.35, 0xb91c1c, { pos: [7.5, H / 2, z] }));
+  [-8.2, 8.2].forEach((z) => curtains.box(4.8, H - 0.2, 0.35, 0xb91c1c, { pos: [7.5, H / 2, z] }));
   stage.box(1.1, 1.35, 1.1, 0x1d4ed8, { pos: [6.2, 1.5, -4.4] });
   stage.box(0.75, 1.25, 0.75, 0x991b1b, { pos: [6.2, 1.45, 4.4] });
   stage.box(0.35, 0.35, 16.5, 0x0f172a, { pos: [3.5, H - 0.45, 0] });
@@ -208,7 +213,7 @@ export function build(THREE, ctx) {
       coneGeo,
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.11, side: THREE.DoubleSide, depthWrite: false }),
     );
-    add(cone, 4.5, H - 2.1, z);
+    add(cone, 4.5, H - 2.2, z);
     cone.rotation.z = Math.PI / 5;
     cones.push(cone);
   }

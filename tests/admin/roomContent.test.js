@@ -5,7 +5,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadPiece } from '../../lib/rooms/loader.js';
 import {
-  editFromMeta, editMeta, overrideFromEdit, validateEdit, setPoint, resetPoint, pointView, setText, resetText, textView, contentCounts,
+  addCustomPoint, allPointsView, editFromMeta, editMeta, movePoint, overrideFromEdit, removeCustomPoint,
+  validateEdit, setPoint, resetPoint, pointView, setText, resetText, textView, contentCounts,
 } from '../../lib/admin/roomEdit.js';
 import { effectiveMeta } from '../../lib/rooms/loader.js';
 
@@ -121,5 +122,35 @@ describe('validateEdit – nội dung', () => {
     expect(v.errors).toEqual([]);
     expect(v.meta.points.find((p) => p.id === 'adm-bear-tree')).toBeUndefined();
     expect(v.meta.texts['wheel.1'].value).toBe('GẤU 2027');
+  });
+});
+
+describe('customPoints & movePoint', () => {
+  it('thêm, sửa, dời và xoá điểm thông tin động', () => {
+    const added = addCustomPoint(base, fresh(), { x: 1.23, z: -0.98 });
+    expect(added.id).toBe('diem1');
+    let e = setPoint(base, added.edit, 'diem1', { title: 'Góc check-in', desc: 'Chụp ảnh lưu niệm' });
+    e = movePoint(base, e, 'diem1', { x: 2.02, y: 1.54, z: 1.11 });
+    expect(pointView(base, e, 'diem1')).toMatchObject({
+      id: 'diem1',
+      title: 'Góc check-in',
+      x: 2,
+      y: 1.55,
+      z: 1.1,
+      isCustom: true,
+    });
+    const ov = overrideFromEdit(base, e);
+    expect(ov.customPoints).toHaveLength(1);
+    expect(editMeta(base, e).points.some((p) => p.id === 'diem1')).toBe(true);
+    expect(validateEdit({ base, edit: e }).errors).toEqual([]);
+    expect(allPointsView(base, e).map((p) => p.id)).toEqual(['p1', 'p2', 'diem1']);
+
+    // dời điểm gốc và kẹp trong lòng phòng
+    e = movePoint(base, e, 'p1', { x: 99, z: -99 });
+    expect(overrideFromEdit(base, e).points.p1).toMatchObject({ x: 4.8, z: -3.8 });
+
+    // xoá điểm tự thêm
+    const removed = removeCustomPoint(e, 'diem1');
+    expect(overrideFromEdit(base, removed).customPoints).toBeUndefined();
   });
 });

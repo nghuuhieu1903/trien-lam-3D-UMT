@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { loadPiece, instantiatePiece, applyOverride } from '../../lib/rooms/loader.js';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
-import { checkWalkability, wallSegments, doorLocal } from '../../lib/rooms/contract.js';
+import { checkWalkability, wallSegments, doorLocal, validateMeta, validateBuild } from '../../lib/rooms/contract.js';
 import { toWorld } from '../../lib/geometry/rect.js';
 import { assembleFloor } from '../../lib/world/assembleFloor.js';
 
@@ -110,8 +110,8 @@ describe('assembleFloor lầu 3 với chỉnh sửa studio', () => {
     const inn = toWorld([dl.x - dl.nx * 1.2, dl.z - dl.nz * 1.2], pl);
     expect(assembly.segments.some((s) => crosses(s, out, inn))).toBe(false);
 
-    const keys = assembly.frames.filter((f) => f.key === 'studio').map((f) => f.frameId);
-    expect(keys).toEqual(['f4', 'nf']);
+    const keys = assembly.frames.filter((f) => f.key === 'studio').map((f) => f.frameId).sort();
+    expect(keys).toEqual(['backdrop-cyc', 'f4', 'nf', 'sign-studio']);
     const f4 = assembly.frames.find((f) => f.key === 'studio' && f.frameId === 'f4');
     expect(f4.world.y).toBeCloseTo(2.1, 5);
   });
@@ -125,6 +125,113 @@ describe('assembleFloor lầu 3 với chỉnh sửa studio', () => {
   it('không có chỉnh sửa: tầng như cũ', async () => {
     const { rooms, assembly } = await floor3();
     expect(rooms.studio.meta.doors.map((d) => d.id)).toEqual(['main']);
-    expect(assembly.frames.filter((f) => f.key === 'studio')).toHaveLength(6);
+    expect(assembly.frames.filter((f) => f.key === 'studio')).toHaveLength(8);
+  });
+});
+
+describe('phá tường mở thông (walls[w].kind === "open")', () => {
+  it('studio mở tường N và S: bỏ mesh tường, bỏ wallSegments, ẩn displayZones gắn tường và đạt 0 lỗi', async () => {
+    const studio = await loadRoom('studio');
+    const eff = applyOverride(studio, { walls: { N: { kind: 'open' }, S: { kind: 'open' } } });
+    expect(eff.overrideErrors).toBeUndefined();
+    const inst = instantiatePiece(THREE, createRoomCtx(THREE), eff, { id: 'studio' });
+    expect(inst.isPlaceholder).toBe(false);
+    expect(inst.errors).toEqual([]);
+
+    const wMeshes = wallMeshes(inst.group);
+    expect(wMeshes.some((m) => m.userData.wallPiece.wall === 'N' || m.userData.wallPiece.wall === 'S')).toBe(false);
+    expect(wMeshes.some((m) => m.userData.wallPiece.wall === 'E')).toBe(true);
+    expect(wMeshes.some((m) => m.userData.wallPiece.wall === 'W')).toBe(true);
+
+    const segs = wallSegments(eff.meta);
+    expect(segs.some((s) => crosses(s, [0, -8.5], [0, -6.5]))).toBe(false);
+    expect(segs.some((s) => crosses(s, [-4.4, 8.5], [-4.4, 6.5]))).toBe(false);
+
+    expect(inst.group.getObjectByName('frame:backdrop-cyc')).toBeUndefined();
+    expect(inst.group.getObjectByName('frame:sign-studio')).toBeUndefined();
+    expect(validateMeta(eff.meta, { expectedId: 'studio' }).errors).toEqual([]);
+    expect(validateBuild(eff.meta, inst, THREE).errors).toEqual([]);
+    expect(checkWalkability(eff.meta, inst.colliders).errors).toEqual([]);
+  });
+
+  it('onehub & coffee1: ẩn wall-brand (N) và art-campus (S) khi tường mở, 0 lỗi hợp đồng', async () => {
+    const onehub = await loadRoom('onehub');
+    const ohEff = applyOverride(onehub, { walls: { N: { kind: 'open' } } });
+    expect(ohEff.overrideErrors).toBeUndefined();
+    const ohInst = instantiatePiece(THREE, createRoomCtx(THREE), ohEff, { id: 'onehub' });
+    expect(ohInst.isPlaceholder).toBe(false);
+    expect(ohInst.group.getObjectByName('frame:wall-brand')).toBeUndefined();
+    expect(wallMeshes(ohInst.group).some((m) => m.userData.wallPiece.wall === 'N')).toBe(false);
+    expect(checkWalkability(ohEff.meta, ohInst.colliders).errors).toEqual([]);
+
+    const coffee1 = await loadRoom('coffee1');
+    const cfEff = applyOverride(coffee1, { walls: { S: { kind: 'open' }, N: { kind: 'open' }, W: { kind: 'open' } } });
+    expect(cfEff.overrideErrors).toBeUndefined();
+    const cfInst = instantiatePiece(THREE, createRoomCtx(THREE), cfEff, { id: 'coffee1' });
+    expect(cfInst.isPlaceholder).toBe(false);
+    expect(cfInst.group.getObjectByName('frame:art-campus')).toBeUndefined();
+    expect(cfInst.group.getObjectByName('frame:f1')).toBeUndefined();
+    expect(wallMeshes(cfInst.group).every((m) => m.userData.wallPiece.wall === 'E')).toBe(true);
+    expect(checkWalkability(cfEff.meta, cfInst.colliders).errors).toEqual([]);
+  });
+
+  it('mở cả 4 tường kết hợp doors: [] vẫn hợp lệ và đi bộ thông suốt', async () => {
+    const studio = await loadRoom('studio');
+    const eff = applyOverride(studio, {
+      doors: [],
+      walls: { N: { kind: 'open' }, E: { kind: 'open' }, S: { kind: 'open' }, W: { kind: 'open' } },
+    });
+    expect(eff.overrideErrors).toBeUndefined();
+    const inst = instantiatePiece(THREE, createRoomCtx(THREE), eff, { id: 'studio' });
+    expect(inst.isPlaceholder).toBe(false);
+    expect(wallMeshes(inst.group)).toEqual([]);
+    expect(wallSegments(eff.meta)).toEqual([]);
+    expect(validateMeta(eff.meta, { expectedId: 'studio' }).errors).toEqual([]);
+    expect(validateBuild(eff.meta, inst, THREE).errors).toEqual([]);
+    expect(checkWalkability(eff.meta, inst.colliders).errors).toEqual([]);
+  });
+});
+
+describe('Hướng B đổi kích thước sàn phòng (size: { w, d })', () => {
+  it.each(['studio', 'library', 'coffee1'])('%s co giãn sàn/trần/tường biên tới 22 × 20 nhưng giữ nội thất theo cỡ gốc', async (id) => {
+    const piece = await loadRoom(id);
+    const origH = piece.meta.size.h;
+    const eff = applyOverride(piece, { size: { w: 22, d: 20 } });
+    expect(eff.overrideErrors).toBeUndefined();
+    expect(eff.meta.size).toEqual({ w: 22, d: 20, h: origH });
+
+    const inst = instantiatePiece(THREE, createRoomCtx(THREE), eff, { id });
+    expect(inst.isPlaceholder).toBe(false);
+    expect(inst.errors).toEqual([]);
+    expect(validateMeta(eff.meta, { expectedId: id }).errors).toEqual([]);
+    expect(validateBuild(eff.meta, inst, THREE).errors).toEqual([]);
+    expect(checkWalkability(eff.meta, inst.colliders).errors).toEqual([]);
+
+    let floorMesh = null;
+    inst.group.traverse((o) => {
+      if (o.isMesh && o.geometry?.type === 'PlaneGeometry' && Math.abs(o.rotation.x + Math.PI / 2) < 0.05 && Math.abs(o.position.y) < 0.05) {
+        const p = o.geometry.parameters;
+        if (!floorMesh || p.width * p.height > floorMesh.geometry.parameters.width * floorMesh.geometry.parameters.height) floorMesh = o;
+      }
+    });
+    expect(floorMesh.geometry.parameters.width).toBeCloseTo(22, 5);
+    expect(floorMesh.geometry.parameters.height).toBeCloseTo(20, 5);
+
+    const wMeshes = wallMeshes(inst.group);
+    expect(wMeshes.filter((m) => m.userData.wallPiece.wall === 'N').every((m) => Math.abs(m.position.z + 10) < 0.01)).toBe(true);
+    expect(wMeshes.filter((m) => m.userData.wallPiece.wall === 'S').every((m) => Math.abs(m.position.z - 10) < 0.01)).toBe(true);
+    expect(wMeshes.filter((m) => m.userData.wallPiece.wall === 'E').every((m) => Math.abs(m.position.x - 11) < 0.01)).toBe(true);
+    expect(wMeshes.filter((m) => m.userData.wallPiece.wall === 'W').every((m) => Math.abs(m.position.x + 11) < 0.01)).toBe(true);
+
+    if (id === 'studio') {
+      const cyc = inst.group.getObjectByName('frame:backdrop-cyc');
+      expect(cyc).toBeDefined();
+      expect(cyc.position.z).toBeCloseTo(-15.2 / 2 + 0.206, 4);
+    }
+    if (id === 'coffee1') {
+      // vách trong cổng vòm giữ ở x = 7.2 theo cỡ gốc, không nhảy ra x = 11
+      const innerCol = inst.colliders.find((c) => Math.abs(c.x - 7.2) < 0.01);
+      expect(innerCol).toBeDefined();
+    }
   });
 });

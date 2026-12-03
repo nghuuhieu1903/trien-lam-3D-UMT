@@ -9,3 +9,11 @@ smoke-out/
 .env*.local
 .next-dev
 .next-test
+.next-build-check
+unity-export/
+__pycache__/
+*.pyc
+graphify-out/cache/
+graphify-out/2026-*/
+model/
+UMT LAYOUT.pdf

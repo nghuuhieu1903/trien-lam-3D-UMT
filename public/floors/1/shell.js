@@ -4,28 +4,24 @@
 
 const P = (x, y) => [(x - 850) / 40, (y - 810) / 40];
 
-// Đường bao đi được: tường bao cũ + dải hành lang phụ phía Nam (sâu 12 m = 480 px).
+// Đường bao đi được theo đúng sa bàn tầng 1 (so-do.jpg).
 // Cạnh i đi từ đỉnh i sang đỉnh i+1; 'g' = vách kính, 'w' = tường.
 const OUTLINE = [
   [605, 42, 'g'], [1565, 42, 'g'], [1565, 1275, 'w'], [1475, 1275, 'w'], [1475, 1385, 'g'],
-  [1320, 1530, 'w'], [1320, 2065, 'w'], [380, 2065, 'w'], [380, 1585, 'w'], [215, 1585, 'w'],
+  [1315, 1585, 'w'], [215, 1585, 'w'],
   [160, 1560, 'w'], [130, 1500, 'w'], [130, 1130, 'g'], [130, 830, 'w'], [130, 655, 'w'],
   [385, 655, 'w'], [385, 260, 'w'], [405, 200, 'g'], [555, 55, 'g'],
 ];
 
-// Tường Nam cũ giữa sảnh và dải phụ: 3 đoạn, chừa 2 lối rộng 3 m tại x px 740 và 1035.
-const SOUTH_Z_PX = 1585;
-const SOUTH_WALLS = [[380, 680], [800, 975], [1095, 1320]];
-
 // Cột sát tường (bỏ 2 cột giữa sảnh cũ vì nằm lọt vào Coffee và Thư viện).
 const COLUMNS = [[145, 672], [145, 978], [145, 1288], [230, 1565], [535, 1565], [930, 1565], [930, 58], [1328, 58]];
 
-const WALL_H = 3;
-const TRIM_H = 0.25; // gờ trên tường bao / khung trên vách kính: đỉnh ở 3,25 m, chạm trần tự động
+const WALL_H = 4.75;
+const TRIM_H = 0.25; // gờ trên tường bao / khung trên vách kính: đỉnh ở 5,0 m, chạm trần tự động
 const CEILING_H = WALL_H + TRIM_H;
 const WALL_T = 0.3;
 const FRAME_LIFT = WALL_T / 2 + 0.02;
-const ELEVATOR_PX = [887.5, 2030];
+const ELEVATOR_PX = [1532, 720];
 
 const frame = (id, [px, py], rot) => {
   const [x, z] = P(px, py);
@@ -35,17 +31,14 @@ const frame = (id, [px, py], rot) => {
 export const meta = {
   id: 'floor1',
   name: 'Tầng 1',
-  // cột cao 3,4 m (tường 3 m + gờ tới 3,25 m): tour cắt ngay dưới mức này (3,15 m) khi camera ở cao hơn – gờ tường bị cắt bớt 0,1 m, trần tự động bị bỏ
-  height: 3.4,
-  // Trần tự động (lib/world/assembleFloor.js): phủ sảnh / hành lang ngoài các phòng ở mức đỉnh tường bao (gờ tường và
-  // khung kính tới 3,25 m), chừa lỗ cho từng phòng; cao hơn mặt cắt 3,15 m nên góc ba trên cao vẫn bỏ trần.
+  height: CEILING_H,
   ceilingHeight: CEILING_H,
   walkable: OUTLINE.map(([x, y]) => P(x, y)),
-  elevators: [{ x: P(...ELEVATOR_PX)[0], z: P(...ELEVATOR_PX)[1], rot: 0 }],
+  elevators: [{ x: P(...ELEVATOR_PX)[0], z: P(...ELEVATOR_PX)[1], rot: 270 }],
   anchors: {
     entrance: { x: P(200, 975)[0], z: P(200, 975)[1] },
-    hall: { x: P(660, 1330)[0], z: P(660, 1330)[1] },
-    elevator: { x: P(887.5, 1958)[0], z: P(887.5, 1958)[1] },
+    hall: { x: P(860, 975)[0], z: P(860, 975)[1] },
+    elevator: { x: P(1490, 720)[0], z: P(1490, 720)[1] },
   },
   // rot độ theo chiều kim đồng hồ: 0 = treo tường Bắc (mặt nhìn Nam), 180 = tường Nam, -90 = tường Tây.
   frames: [
@@ -71,6 +64,7 @@ export const meta = {
 const canvasTexture = (THREE, canvas) => {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 };
 
@@ -88,13 +82,19 @@ function signTexture(THREE, ctx, text, bg, fg) {
 }
 
 function tileTexture(THREE, ctx) {
-  const c = ctx.createCanvas(128, 128);
+  const c = ctx.createCanvas(256, 256);
   const g = c.getContext('2d');
   g.fillStyle = ctx.palette.floor;
-  g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = '#ddd3c4';
-  g.lineWidth = 3;
-  g.strokeRect(0, 0, 128, 128);
+  g.fillRect(0, 0, 256, 256);
+  const sheen = g.createLinearGradient(0, 0, 256, 256);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
+  sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+  sheen.addColorStop(1, 'rgba(15,23,42,0.025)');
+  g.fillStyle = sheen;
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = '#e2d9cb';
+  g.lineWidth = 1.5;
+  g.strokeRect(0.75, 0.75, 254.5, 254.5);
   const tex = canvasTexture(THREE, c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -141,7 +141,7 @@ export function build(THREE, ctx) {
     ctx.mat('floorTile', { map: tileTexture(THREE, ctx), repeat: [1 / 9.6, 1 / 9.6] }),
   );
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.02; // dưới sàn phòng (y = 0) 2 cm – như SHELL_FLOOR_Y của _lib/building.js: không z-fighting
+  floor.position.y = -0.08; // dưới sàn phòng (y = 0) 8 cm – như SHELL_FLOOR_Y của _lib/building.js: không z-fighting (Web & Unity)
   floor.receiveShadow = true;
   floor.name = 'shell-floor';
   group.add(floor);
@@ -164,19 +164,20 @@ export function build(THREE, ctx) {
     }
   });
 
-  // Tường Nam cũ giữa sảnh và dải phụ: vật cản bên trong
-  for (const [x0, x1] of SOUTH_WALLS) {
-    const a = at(x0, SOUTH_Z_PX);
-    const b = at(x1, SOUTH_Z_PX);
-    wall(a, b, WALL_H, WALL_T, wallMat);
-    wall(a, b, TRIM_H, WALL_T + 0.04, trimMat, WALL_H);
-    colliders.push({ x: (a[0] + b[0]) / 2, z: a[1], w: b[0] - a[0], d: WALL_T });
-  }
+  // Trần tĩnh cho chế độ xem riêng khung tầng (assembleFloor thay bằng auto-ceiling khoét lỗ các phòng)
+  const ceiling = new THREE.Mesh(
+    new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, z)))),
+    ctx.mat('ceiling', { color: '#F1F5F9' }),
+  );
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.y = CEILING_H;
+  ceiling.name = 'ceiling';
+  group.add(ceiling);
 
   // Cột
   for (const [px, py] of COLUMNS) {
     const [x, z] = at(px, py);
-    box(x, z, 0.75, 0.75, WALL_H + 0.4, ctx.mat('wallPaint', { color: '#d5d8dc' }));
+    box(x, z, 0.75, 0.75, CEILING_H, ctx.mat('wallPaint', { color: '#d5d8dc' }));
     colliders.push({ x, z, w: 0.75, d: 0.75 });
   }
 
@@ -196,23 +197,71 @@ export function build(THREE, ctx) {
   entranceSign.position.set(entranceX - 3, 3.6, at(130, 975)[1]);
   group.add(entranceSign);
 
-  // Khung ảnh trên tường
-  for (const f of meta.frames) {
-    const rad = (f.rot * Math.PI) / 180;
-    const nx = -Math.sin(rad);
-    const nz = Math.cos(rad);
-    const px = f.x * scale + nx * FRAME_LIFT;
-    const pz = f.z * scale + nz * FRAME_LIFT;
+  // Khung ảnh trên tường và standee (hỗ trợ layout.shellOverrides)
+  for (const f of meta.frames || []) {
+    const rot = f.rot || 0;
+    const rad = (rot * Math.PI) / 180;
     const rotY = -rad;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(f.w + 0.12, f.h + 0.12, 0.03), frameMat);
-    back.position.set(px, f.y, pz);
-    back.rotation.y = rotY;
-    group.add(back);
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h), toon('#ffffff'));
-    plate.name = 'frame:' + f.id;
-    plate.position.set(px + nx * 0.02, f.y, pz + nz * 0.02);
-    plate.rotation.y = rotY;
-    group.add(plate);
+    const px = f.x * scale;
+    const pz = f.z * scale;
+
+    if (f.kind === 'standee') {
+      const w = f.w || 0.8;
+      const h = f.h || 2;
+      const footW = Math.max(0.6, w + 0.2);
+      const footD = 0.45;
+      const y = typeof f.y === 'number' && Number.isFinite(f.y) ? f.y : 0.3 + h / 2;
+      const legH = Math.max(0.1, y - h / 2);
+      const nx = -Math.sin(rad);
+      const nz = Math.cos(rad);
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(footW, 0.06, footD), trimMat);
+      base.position.set(px, 0.03, pz);
+      base.rotation.y = rotY;
+      group.add(base);
+
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, legH, 0.06), frameMat);
+      leg.position.set(px - nx * 0.03, legH / 2, pz - nz * 0.03);
+      leg.rotation.y = rotY;
+      group.add(leg);
+
+      const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, h + 0.1, 0.04), trimMat);
+      back.position.set(px - nx * 0.03, y, pz - nz * 0.03);
+      back.rotation.y = rotY;
+      group.add(back);
+
+      const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.12, 0.06), toon(palette.red));
+      top.position.set(px - nx * 0.03, y + h / 2 + 0.08, pz - nz * 0.03);
+      top.rotation.y = rotY;
+      group.add(top);
+
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(w, h), toon('#ffffff'));
+      plate.name = 'frame:' + f.id;
+      plate.position.set(px, y, pz);
+      plate.rotation.y = rotY;
+      group.add(plate);
+
+      colliders.push({ x: px, z: pz, w: footW, d: footD, rot });
+    } else {
+      const y = typeof f.y === 'number' && Number.isFinite(f.y) ? f.y : 1.7;
+      const w = f.w || 1.6;
+      const h = f.h || 1.1;
+      const nx = -Math.sin(rad);
+      const nz = Math.cos(rad);
+      const fx = px + nx * FRAME_LIFT;
+      const fz = pz + nz * FRAME_LIFT;
+
+      const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, h + 0.12, 0.03), frameMat);
+      back.position.set(fx, y, fz);
+      back.rotation.y = rotY;
+      group.add(back);
+
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(w, h), toon('#ffffff'));
+      plate.name = 'frame:' + f.id;
+      plate.position.set(fx + nx * 0.02, y, fz + nz * 0.02);
+      plate.rotation.y = rotY;
+      group.add(plate);
+    }
   }
 
   // Thang máy: chỉ khai báo trong meta.elevators; cabin (cửa đôi, bảng số tầng, vật cản) do tour dựng

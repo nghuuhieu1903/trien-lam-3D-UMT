@@ -6,7 +6,9 @@ import {
   normalizeExhibits,
   normalizeImages,
   findInvalidId,
+  safeExternalUrl,
   TEXT_LIMITS,
+  REMOVED_ROOM_IDS,
 } from '../../lib/data/schema.js';
 import { fetchPublicData } from '../../lib/data/client.js';
 
@@ -42,11 +44,42 @@ describe('normalizeSite', () => {
 });
 
 describe('normalizeImages / exhibits', () => {
-  it('truncates caption and achievement', () => {
-    const r = normalizeImages({ items: { a: { title: 't', caption: 'x'.repeat(400), achievement: 'l1\nl2' + 'y'.repeat(2500) } } });
+  it('truncates tag, caption, description, credit, achievement, author, year and sanitizes link', () => {
+    const r = normalizeImages({
+      items: {
+        a: {
+          title: 't',
+          tag: 't'.repeat(100),
+          caption: 'x'.repeat(400),
+          description: 'd'.repeat(3500),
+          credit: 'c'.repeat(300),
+          achievement: 'l1\nl2' + 'y'.repeat(2500),
+          author: 'a'.repeat(200),
+          year: 'y'.repeat(100),
+          link: '  https://umt.edu.vn/du-an/1  ',
+        },
+        bad: {
+          title: 'bad',
+          link: 'javascript:alert(1)',
+        },
+      },
+    });
+    expect(r.items.a.tag).toHaveLength(TEXT_LIMITS.tag);
     expect(r.items.a.caption).toHaveLength(TEXT_LIMITS.caption);
+    expect(r.items.a.description).toHaveLength(TEXT_LIMITS.description);
+    expect(r.items.a.credit).toHaveLength(TEXT_LIMITS.credit);
     expect(r.items.a.achievement).toHaveLength(TEXT_LIMITS.achievement);
     expect(r.items.a.achievement.startsWith('l1\nl2')).toBe(true);
+    expect(r.items.a.author).toHaveLength(TEXT_LIMITS.author);
+    expect(r.items.a.year).toHaveLength(TEXT_LIMITS.year);
+    expect(r.items.a.link).toBe('https://umt.edu.vn/du-an/1');
+    expect(r.items.bad.tag).toBe('');
+    expect(r.items.bad.description).toBe('');
+    expect(r.items.bad.credit).toBe('');
+    expect(r.items.bad.link).toBe('');
+    expect(safeExternalUrl('http://example.com')).toBe('http://example.com');
+    expect(safeExternalUrl('data:text/html,hi')).toBe('');
+    expect(safeExternalUrl('not a url')).toBe('');
   });
   it('normalizes exhibits frames', () => {
     const e = normalizeExhibits({ frames: { atrium: { f1: { imageId: 'i', bad: 1 } } } });
@@ -67,7 +100,7 @@ describe('seed files', () => {
   it('has expected floors and rooms', () => {
     expect(seed('site').floors.map((f) => f.id)).toEqual(['1', '2', '3', '9']);
     const l = seed('layout').floors;
-    expect(l['1'].rooms).toHaveLength(7);
+    expect(l['1'].rooms).toHaveLength(6);
     expect(l['2'].rooms).toEqual([]);
     expect(l['3'].rooms).toHaveLength(4);
     expect(l['9'].rooms[0].id).toBe('auditorium');
@@ -76,13 +109,18 @@ describe('seed files', () => {
 
 describe('fetchPublicData', () => {
   afterEach(() => vi.unstubAllGlobals());
-  it('falls back to seeds on failure without throwing', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url) => {
+  it('falls back to seeds on failure without throwing and uses cache no-cache with AbortSignal', async () => {
+    const fetchMock = vi.fn(async (url) => {
       if (url.endsWith('site.json')) return { ok: true, json: async () => ({ revision: 7, startFloor: '3', floors: [] }) };
       if (url.endsWith('layout.json')) return { ok: false };
       throw new Error('net');
-    }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
     const d = await fetchPublicData({ base: 'http://x' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://x/data/images.json',
+      expect.objectContaining({ cache: 'no-cache', signal: expect.any(AbortSignal) }),
+    );
     expect(d.site.revision).toBe(7);
     expect(d.layout).toEqual(seed('layout'));
     expect(d.exhibits).toEqual(seed('exhibits'));
@@ -160,5 +198,122 @@ describe('fix round 1', () => {
     expect(/[\uD800-\uDBFF]$/.test(c)).toBe(false);
     const whole = 'a'.repeat(298) + '🏆';
     expect(normalizeImages({ items: { a: { caption: whole } } }).items.a.caption).toBe(whole);
+  });
+});
+
+describe('REMOVED_ROOM_IDS (lọc bỏ sanh3)', () => {
+  it('chứa sanh3', () => {
+    expect(REMOVED_ROOM_IDS.has('sanh3')).toBe(true);
+  });
+
+  it('normalizeLayout tự động loại bỏ sanh3 khỏi rooms, connections và roomOverrides nhưng giữ nguyên các phòng hợp lệ', () => {
+    const raw = {
+      revision: 2,
+      floors: {
+        '1': {
+          rooms: [
+            { id: 'atrium', x: 0, z: 0, rot: 0 },
+            { id: 'sanh3', x: 10, z: 20, rot: 90 },
+            { id: 'lobby1', x: 5, z: 5, rot: 180 },
+          ],
+          connections: [
+            { a: 'atrium.d1', b: 'lobby1.d1' },
+            { a: 'sanh3.d1', b: 'atrium.d2' },
+            { a: 'lobby1.d2', b: 'sanh3.d2' },
+          ],
+        },
+      },
+      roomOverrides: {
+        atrium: { doors: [] },
+        sanh3: { doors: [] },
+      },
+    };
+
+    const out = normalizeLayout(raw);
+    expect(out.floors['1'].rooms).toEqual([
+      { id: 'atrium', x: 0, z: 0, rot: 0 },
+      { id: 'lobby1', x: 5, z: 5, rot: 180 },
+    ]);
+    expect(out.floors['1'].connections).toEqual([
+      { a: 'atrium.d1', b: 'lobby1.d1' },
+    ]);
+    expect(out.roomOverrides?.atrium).toBeDefined();
+    expect(out.roomOverrides?.sanh3).toBeUndefined();
+  });
+
+  it('normalizeSite tự động loại bỏ node/hotspot sanh3 khỏi tour360 và xoá roomId: sanh3 trong settings.spawn / settings.waypoints', () => {
+    const rawSite = {
+      revision: 1,
+      floors: [{ id: '1', shell: '1' }],
+      tour360: {
+        startNodeId: 'sanh3',
+        nodes: [
+          {
+            id: 'node_atrium',
+            name: 'Atrium',
+            roomId: 'atrium',
+            hotspots: [
+              { targetId: 'node_lobby', label: 'Đi tới Sảnh' },
+              { targetId: 'sanh3', label: 'Đi tới Sảnh 3' },
+            ],
+          },
+          {
+            id: 'sanh3',
+            name: 'Sảnh 3',
+            roomId: 'sanh3',
+            hotspots: [{ targetId: 'node_atrium', label: 'Đi tới Atrium' }],
+          },
+          {
+            id: 'node_sanh3_room',
+            name: 'Điểm thuộc phòng sanh3',
+            roomId: 'sanh3',
+            hotspots: [],
+          },
+          {
+            id: 'node_lobby',
+            name: 'Lobby',
+            roomId: 'lobby1',
+            hotspots: [],
+          },
+        ],
+      },
+      settings: {
+        spawn: {
+          floorId: '1',
+          roomId: 'sanh3',
+          yawDeg: 90,
+          defaultViewMode: 'third',
+        },
+        waypoints: [
+          {
+            id: 'wp1',
+            label: 'Atrium Tour',
+            floorId: '1',
+            roomId: 'atrium',
+          },
+          {
+            id: 'wp2',
+            label: 'Sanh 3 Tour',
+            floorId: '1',
+            roomId: 'sanh3',
+          },
+        ],
+      },
+    };
+
+    const out = normalizeSite(rawSite);
+    // tour360: node sanh3 và node có roomId 'sanh3' bị loại bỏ
+    expect(out.tour360.nodes.map((n) => n.id)).toEqual(['node_atrium', 'node_lobby']);
+    // startNodeId sanh3 tự đổi về node đầu tiên còn lại
+    expect(out.tour360.startNodeId).toBe('node_atrium');
+    // hotspot trỏ tới sanh3 bị lọc
+    expect(out.tour360.nodes[0].hotspots).toEqual([
+      { targetId: 'node_lobby', label: 'Đi tới Sảnh', yaw: null, pitch: null },
+    ]);
+    // settings.spawn.roomId bị xoá về rỗng
+    expect(out.settings.spawn.roomId).toBe('');
+    expect(out.settings.spawn.floorId).toBe('1');
+    // settings.waypoints: waypoint thuộc sanh3 bị bỏ
+    expect(out.settings.waypoints.map((w) => w.id)).toEqual(['wp1']);
   });
 });

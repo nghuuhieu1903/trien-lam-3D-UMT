@@ -6,7 +6,7 @@ export const meta = {
   id: 'winlab',
   name: 'Phòng Lab Windows',
   floor: 3,
-  size: { w: 12.2, d: 14.8, h: 4.0 },
+  size: { w: 12.2, d: 14.8, h: 5.0 },
   doors: [
     // cửa kính ban công ở giữa vách kính -Z (điểm win-balcony-door)
     { id: 'main', wall: 'N', offset: -0.5, width: 2.0, height: 2.6 },
@@ -68,35 +68,21 @@ export const meta = {
     },
     {
       id: 'win-ceiling',
-      title: 'Khe Kỹ Thuật Trần, Đường Ống Bảo Ôn & Điều Hòa Cassette',
-      tag: 'Hệ thống Kỹ thuật Trần',
-      desc: 'Trần phòng Lab kết hợp các tấm thạch cao trắng gắn đèn LED thanh dài và các khe kỹ thuật lộ đường ống đồng bọc bảo ôn trắng uốn góc vuông, ống gió tôn kẽm, ống cứu hỏa đỏ và 2 máy lạnh Cassette 4 hướng.',
+      title: 'Hệ Trần Phẳng Sáng Đồng Bộ & Lưới Đèn LED Âm Trần',
+      tag: 'Hệ thống Trần Phòng Lab',
+      desc: 'Trần phòng Lab Windows được hoàn thiện phẳng đồng bộ tông sáng (#F1F5F9) ở độ cao 5.0m, tích hợp hệ lưới đèn tấm LED âm trần chiếu sáng đồng đều khắp các dãy bàn thực hành máy tính.',
       specs: [
-        { label: 'Làm mát', value: '2 Máy lạnh Cassette Âm trần' },
-        { label: 'Kỹ thuật trần', value: 'Ống bảo ôn trắng & PCCC đỏ' },
+        { label: 'Kiến trúc trần', value: 'Trần phẳng #F1F5F9 cao 5.0m' },
+        { label: 'Chiếu sáng', value: 'Lưới đèn tấm LED âm trần' },
       ],
-      x: -0.65, y: 3.65, z: -1.2, standX: -0.65, standZ: 1.2,
+      x: -0.65, y: 4.35, z: -1.2, standX: -0.65, standZ: 1.2,
     },
   ],
 };
 
-// Màn hình nền UMT Windows (drawWinLabScreenContent, chế độ 0, đang bật)
+// Màn hình nền UMT Windows (dùng hình nền logo UMT UNIVERSITY mới)
 function createScreenTexture(THREE, ctx) {
-  const canvas = ctx.createCanvas(512, 288);
-  const g = canvas.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 512, 288);
-  grad.addColorStop(0, '#38bdf8');
-  grad.addColorStop(1, '#bae6fd');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 512, 288);
-  g.fillStyle = '#0284c7';
-  g.font = '900 72px "Plus Jakarta Sans", sans-serif';
-  g.fillText('UMT', 36, 130);
-  g.fillStyle = '#ef4444';
-  g.fillRect(0, 210, 512, 20);
-  g.fillStyle = '#1d4ed8';
-  g.fillRect(0, 230, 512, 26);
-  return kit.canvasTexture(THREE, canvas);
+  return kit.createUmtWallpaperTexture(THREE, ctx);
 }
 
 const CHAIR_Z_LOCAL = 0.46; // gốc 0.52: kéo ghế sát bàn 0.06 m để dãn lối đi
@@ -112,7 +98,10 @@ function addStation(THREE, body, screens, x, z, rotY) {
   body.box(0.14, 0.16, 0.06, 0x111827, { pos: [0, 0.83, -0.16] });
   body.box(0.14, 0.05, 0.005, 0xcbd5e1, { pos: [0, 0.98, -0.158] }); // logo ASUS bạc sau lưng
   body.box(0.38, 0.02, 0.14, 0x0f172a, { pos: [0, 0.77, 0.12] });
-  body.box(0.46, 0.85, 0.46, 0x1e293b, { pos: [0, 0.42, CHAIR_Z_LOCAL] });
+  body.box(0.46, 0.05, 0.44, 0x1e293b, { pos: [0, 0.45, CHAIR_Z_LOCAL] });
+  body.box(0.44, 0.44, 0.05, 0x1e293b, { pos: [0, 0.68, CHAIR_Z_LOCAL + 0.2] });
+  body.box(0.06, 0.42, 0.06, 0x334155, { pos: [0, 0.22, CHAIR_Z_LOCAL] });
+  body.box(0.36, 0.03, 0.36, 0x0f172a, { pos: [0, 0.015, CHAIR_Z_LOCAL] });
   screens.add(new THREE.PlaneGeometry(0.52, 0.3), 0xffffff, { pos: [0, 0.98, -0.12] });
   screens.pop();
   body.pop();
@@ -126,11 +115,7 @@ export function build(THREE, ctx) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { color: 0x94a3b8 }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
-  group.add(
-    kit.createCeiling(THREE, ctx, W, L, H, {
-      leds: [-3.6, 0, 3.6].flatMap((x) => [-3.4, 3.0].map((z) => ({ x, z, w: 0.18, d: 3.2 }))),
-    }),
-  );
+  group.add(kit.createCeiling(THREE, ctx, W, L, H));
 
   // Tường: N là vách kính ban công, W/E/S tường trắng
   group.add(kit.buildWalls(THREE, ctx, meta, { color: 0xf1f5f9, glassWalls: ['N'] }).group);
@@ -163,12 +148,14 @@ export function build(THREE, ctx) {
     { x: 5.455, z: zc, w: 1.05, d: zd },
   );
 
-  // Bàn giảng viên, bảng từ, màn chiếu, 2 máy lạnh cassette
+  // Bàn giảng viên, bảng từ, màn chiếu
+  const isOpen = (w) => meta.walls?.[w]?.kind === 'open';
   const front = kit.parts(THREE);
   front.box(1.5, 0.76, 0.75, 0xf8fafc, { pos: [-2.5, 0.38, 5.8] });
-  front.box(4.2, 1.6, 0.05, 0xffffff, { pos: [-0.5, 2.0, L / 2 - 0.14] });
-  front.box(2.6, 1.75, 0.05, 0xf8fafc, { pos: [3.2, 2.15, L / 2 - 0.14] });
-  [-2.8, 2.8].forEach((x) => front.box(0.7, 0.06, 0.7, 0xe2e8f0, { pos: [x, H - 0.03, -1.0] }));
+  if (!isOpen('S')) {
+    front.box(4.2, 1.6, 0.05, 0xffffff, { pos: [-0.5, 2.0, L / 2 - 0.14] });
+    front.box(2.6, 1.75, 0.05, 0xf8fafc, { pos: [3.2, 2.15, L / 2 - 0.14] });
+  }
   group.add(front.mesh(ctx));
   colliders.push({ x: -2.5, z: 5.8, w: 1.5, d: 0.75 });
 

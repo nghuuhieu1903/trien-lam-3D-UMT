@@ -2,11 +2,14 @@
 // umt_3d_virtual_campus_tour_a_kh_ng_gian_3d.html, theo khuôn phòng (lib/rooms/contract.js).
 import * as kit from './_lib/umt-kit.js';
 
+const ORIG_W = 13.6;
+const ORIG_L = 15.2;
+
 export const meta = {
   id: 'studio',
   name: 'Phòng Studio UMT',
   floor: 3,
-  size: { w: 13.6, d: 15.2, h: 4.2 },
+  size: { w: 13.6, d: 15.2, h: 5.0 },
   doors: [
     // cửa kính "STUDIO" ở góc sau của tường +Z (x = -4.4), tại chỗ cửa trong bản gốc
     { id: 'main', wall: 'S', offset: 4.4, width: 2.0, height: 2.6 },
@@ -18,6 +21,8 @@ export const meta = {
     { id: 'f4', wall: 'E', offset: -3, y: 1.8, w: 1.2, h: 0.9 },
     { id: 'f5', wall: 'E', offset: 1, y: 1.8, w: 1.2, h: 0.9 },
     { id: 'f6', wall: 'E', offset: 4.5, y: 1.8, w: 1.2, h: 0.9 },
+    { id: 'backdrop-cyc', kind: 'standee', x: 0, y: 2.05, z: -7.394, rot: 0, w: 6.4, h: 3.6, standX: 0, standZ: -1.6 },
+    { id: 'sign-studio', kind: 'standee', x: -4.4, y: 3.1, z: 7.4, rot: 180, w: 1.8, h: 0.68, standX: 0.5, standZ: 3.6 },
   ],
   spawn: { x: 0.2, z: 1.8, facing: 'N' },
   points: [
@@ -78,19 +83,33 @@ export const meta = {
     },
     {
       id: 'stu-ceiling',
-      title: 'Hệ Trần Đèn LED, Máy Lạnh Cassette & Máy Chiếu Panasonic',
+      title: 'Trần Phẳng Đồng Bộ & Hệ Đèn LED Âm Trần Chuẩn Màu',
       tag: 'Trần Studio',
-      desc: 'Trần Studio gồm các tấm thạch cao trắng tích hợp dải đèn LED âm trần ánh sáng chuẩn (CRI > 90), các dàn lạnh âm trần Cassette 4 hướng, lưới hồi gió lớn và máy chiếu Panasonic phục vụ trình chiếu visual lên phông nền.',
+      desc: 'Trần Studio được thiết kế phẳng sáng đồng bộ (#F1F5F9) ở độ cao 5.0m, tích hợp hệ lưới đèn LED âm trần ánh sáng chuẩn (CRI > 90) phân bổ đều khắp khu vực trường quay và phông vô cực Cyclorama.',
       specs: [
-        { label: 'Điều hòa', value: 'Cassette âm trần + Lưới gió' },
-        { label: 'Trình chiếu', value: 'Máy chiếu Panasonic & Phông cuốn' },
+        { label: 'Kiến trúc trần', value: 'Trần phẳng đồng bộ & Đèn LED âm trần' },
+        { label: 'Ánh sáng nền', value: 'Lưới LED chuẩn màu CRI > 90' },
       ],
-      x: 0, y: 3.65, z: -1.8, standX: 0, standZ: 1.2,
+      x: 0, y: 4.35, z: -1.8, standX: 0, standZ: 1.2,
     },
   ],
   // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
   texts: {
     'sign.title': { label: 'Biển tên phòng', default: 'STUDIO', maxLength: 30 },
+  },
+  displayZones: {
+    'backdrop-cyc': {
+      label: 'Phông chụp chính Studio (Cyclorama)',
+      textKeys: [],
+      pointId: 'stu-cyc',
+      attachedWall: 'N',
+    },
+    'sign-studio': {
+      label: 'Biển cửa phòng Studio',
+      textKeys: [],
+      pointId: 'stu-curtain',
+      attachedWall: 'S',
+    },
   },
 };
 
@@ -109,22 +128,34 @@ export function build(THREE, ctx) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { color: 0x64748b }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
-  group.add(
-    kit.createCeiling(THREE, ctx, W, L, H, {
-      leds: [-3.6, 0, 3.6].flatMap((x) => [-4.0, 0.2, 4.2].map((z) => ({ x, z, w: 0.2, d: 2.6 }))),
-    }),
-  );
+  group.add(kit.createCeiling(THREE, ctx, W, L, H));
+  const isOpen = (w) => meta.walls?.[w]?.kind === 'open';
   group.add(kit.buildWalls(THREE, ctx, meta, { color: 0xd1d5db }).group);
-  group.add(kit.buildFrames(THREE, ctx, meta));
+  const hasFrame = (id) => (meta.frames || []).some((f) => f.id === id);
+  group.add(kit.buildFrames(THREE, ctx, { ...meta, frames: meta.frames.filter((f) => !meta.displayZones?.[f.id]) }));
 
   // 1. Phông vô cực (sàn + tường trắng, chế độ 0 của drawStudioBackdrop), ghế đẩu, balo, mascot
   const props = kit.parts(THREE);
   props.box(10.6, 0.06, 4.8, 0xf8fafc, { pos: [0, 0.03, -5.0] });
-  props.box(10.6, H - 0.2, 0.2, 0xf8fafc, { pos: [0, H / 2, -L / 2 + 0.1] });
   props.box(0.38, 0.65, 0.38, 0xd4a373, { pos: [0, 0.35, -5.0] });
   props.box(0.24, 0.28, 0.18, 0x0284c7, { pos: [0, 1.05, -4.82] });
   props.box(0.34, 0.42, 0.22, 0x0f172a, { pos: [-0.22, 0.25, -4.55] });
-  colliders.push({ x: 0, z: -L / 2 + 0.1, w: 10.6, d: 0.2 }, { x: 0, z: -5.0, w: 0.5, d: 0.5 });
+  colliders.push({ x: 0, z: -5.0, w: 0.5, d: 0.5 });
+  if (!isOpen('N')) {
+    props.box(10.6, H, 0.2, 0xf8fafc, { pos: [0, H / 2, -ORIG_L / 2 + 0.1] });
+    colliders.push({ x: 0, z: -ORIG_L / 2 + 0.1, w: 10.6, d: 0.2 });
+    if (hasFrame('backdrop-cyc')) {
+      const cycMat = ctx.toon(0xf8fafc, {
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      const cycPlate = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.6), cycMat);
+      cycPlate.name = 'frame:backdrop-cyc';
+      cycPlate.userData.keepWhenEmpty = true;
+      add(cycPlate, 0, 2.05, -ORIG_L / 2 + 0.206);
+    }
+  }
 
   const model = npc({ shirtColor: 0xf472b6, pantsColor: 0xf8fafc, longHair: true });
   add(model, 0, 0.15, -5.0);
@@ -146,17 +177,26 @@ export function build(THREE, ctx) {
   colliders.push({ x: 2.15, z: -1.45, w: 0.5, d: 0.5 });
 
   // 4. Rèm đen tiêu âm, tủ gỗ cao, khung cửa "STUDIO"
-  props.box(7.2, H - 0.2, 0.25, 0x0f172a, { pos: [1.2, H / 2, L / 2 - 0.2] });
-  props.box(1.2, 2.8, 0.85, 0xb45309, { pos: [5.6, 1.4, L / 2 - 0.8] });
-  [-5.45, -3.35].forEach((dx) => props.box(0.1, 2.7, 0.14, 0x111827, { pos: [dx, 1.35, L / 2 - 0.14] }));
-  props.box(2.2, 0.1, 0.14, 0x111827, { pos: [-4.4, 2.65, L / 2 - 0.14] });
+  props.box(1.2, 2.8, 0.85, 0xb45309, { pos: [5.6, 1.4, ORIG_L / 2 - 0.8] });
+  colliders.push({ x: 5.6, z: ORIG_L / 2 - 0.8, w: 1.2, d: 0.85 });
+  if (!isOpen('S')) {
+    props.box(7.2, H, 0.25, 0x0f172a, { pos: [1.2, H / 2, L / 2 - 0.2] });
+    [-5.45, -3.35].forEach((dx) => props.box(0.1, 2.7, 0.14, 0x111827, { pos: [dx, 1.35, L / 2 - 0.14] }));
+    props.box(2.2, 0.1, 0.14, 0x111827, { pos: [-4.4, 2.65, L / 2 - 0.14] });
+    colliders.push({ x: 1.2, z: L / 2 - 0.2, w: 7.2, d: 0.25 });
+  }
   group.add(props.mesh(ctx));
-  colliders.push({ x: 1.2, z: L / 2 - 0.2, w: 7.2, d: 0.25 }, { x: 5.6, z: L / 2 - 0.8, w: 1.2, d: 0.85 });
-  const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.8, 0.68),
-    ctx.toon(ctx.palette.white, { map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.title'), '', '#d946ef') }),
-  );
-  add(sign, -4.4, 3.1, L / 2 - 0.12, Math.PI);
+  if (!isOpen('S')) {
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.8, 0.68),
+      ctx.toon(ctx.palette.white, { map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.title'), '', '#d946ef') }),
+    );
+    if (hasFrame('sign-studio')) {
+      sign.name = 'frame:sign-studio';
+      sign.userData.keepWhenEmpty = true;
+    }
+    add(sign, -4.4, 3.1, L / 2 - 0.12, Math.PI);
+  }
 
   // Chuyển động tự chạy: mẫu quay đầu nhẹ, đạo diễn chỉ tay, đèn REC nhấp nháy
   const update = (dt, t) => {

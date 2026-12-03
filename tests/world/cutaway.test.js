@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { loadPiece, instantiatePiece } from '../../lib/rooms/loader.js';
+import { loadPiece, applyOverride, instantiatePiece } from '../../lib/rooms/loader.js';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
 import { validateMeta } from '../../lib/rooms/contract.js';
 import { assembleFloor } from '../../lib/world/assembleFloor.js';
@@ -91,6 +91,33 @@ describe('camera keeps a clear view of the player over room and shell walls', ()
     expect(cameraFits(cuts, 5.71, p, { x: 60, z: -8 })).toBe(true); // cùng phía
     expect(cameraFits(cuts, 5.71, { x: 69, z: -1.2 }, { x: 76, z: 3 })).toBe(true); // tia nhìn vòng qua đầu tường (x 50 → 70)
   });
+
+  it('openWalls: sight line and near-edge camera pass freely across open walls (while closed walls still block)', async () => {
+    const openCut = [
+      { key: 'room', height: 3.45, rect: { x: 0, z: 0, w: 10, d: 10, rot: 0 }, doors: [], openWalls: ['S'] },
+    ];
+    // Tia nhìn xuyên qua cạnh mở S (z = +5)
+    expect(cameraFits(openCut, 5.71, { x: 0, z: 0 }, { x: 0, z: 7.9 })).toBe(true);
+    // Camera đứng sát cạnh mở S (trong khoảng inset 0.3 m khi chưa cắt trần) không bị chặn
+    expect(cameraFits(openCut, 3.2, { x: 0, z: 0 }, { x: 0, z: 4.95 })).toBe(true);
+    expect(cameraFits(openCut, 3.2, { x: 0, z: 2 }, { x: 0, z: 5.1 })).toBe(true);
+    // Cạnh kín N (z = -5) và góc sát tường kín E vẫn chặn tia nhìn và near-edge
+    expect(cameraFits(openCut, 5.71, { x: 0, z: 0 }, { x: 0, z: -7.9 })).toBe(false);
+    expect(cameraFits(openCut, 3.2, { x: 0, z: 0 }, { x: 0, z: -4.95 })).toBe(false);
+    expect(cameraFits(openCut, 3.2, { x: 0, z: 0 }, { x: 0, z: -5.1 })).toBe(false);
+    expect(cameraFits(openCut, 3.2, { x: 0, z: 0 }, { x: 4.9, z: 4.9 })).toBe(false);
+
+    // Kiểm tra floorCuts xuất đúng openWalls từ meta.walls
+    const piece = await loadPiece(url('public', 'rooms', 'studio.js'), { expectedId: 'studio' });
+    const eff = applyOverride(piece, { walls: { N: { kind: 'open' }, E: { kind: 'open' } } });
+    const inst = instantiatePiece(THREE, createRoomCtx(THREE), eff, { id: 'studio' });
+    const fc = floorCuts({
+      shell: null,
+      rooms: { studio: inst },
+      floorLayout: { rooms: [{ id: 'studio', x: 0, z: 0, rot: 0 }] },
+    });
+    expect(fc[0].openWalls).toEqual(['N', 'E']);
+  });
 });
 
 describe('applyCutaway', () => {
@@ -174,7 +201,7 @@ describe('applyCutaway', () => {
       planes.set(c.key, plane);
       applyCutaway(c.key === 'shell' ? shell.group : rooms[c.key].group, plane, claimed);
     }
-    expect(cuts.find((c) => c.key === 'shell').height).toBeCloseTo(4.5 - CUT_MARGIN, 9);
+    expect(cuts.find((c) => c.key === 'shell').height).toBeCloseTo(5.0 - CUT_MARGIN, 9);
     expect(cuts.find((c) => c.key === 'studio').height).toBeCloseTo(rooms.studio.meta.size.h - CUT_MARGIN, 9);
     const owner = new Map();
     for (const [key, g] of [['shell', shell.group], ...Object.entries(rooms).map(([k, r]) => [k, r.group])]) {
@@ -192,10 +219,11 @@ describe('applyCutaway', () => {
 });
 
 describe('shell heights (meta.height)', () => {
-  it.each([['1', 3.4], ['2', 4.5], ['3', 4.5], ['9', 4.5]])('floor %s shell declares height %s', async (id, h) => {
+  it.each([['1', 5.0], ['2', 5.0], ['3', 5.0], ['9', 5.0]])('floor %s shell declares height %s', async (id, h) => {
     const piece = await loadPiece(url('public', 'floors', id, 'shell.js'), { isShell: true });
     expect(piece.errors).toEqual([]);
     expect(piece.meta.height).toBe(h);
+    expect(piece.meta.ceilingHeight).toBe(h);
   });
 
   it('validateMeta rejects a non-positive / non-numeric shell height', () => {
@@ -213,7 +241,7 @@ describe('shell heights (meta.height)', () => {
     expect(h).toBeGreaterThan(scr.y + scr.h / 2);
     expect(h).toBeGreaterThan(piece.meta.size.h - 0.45 + 0.35 / 2); // giàn truss: hộp 0,35 m, tâm 0,45 m dưới trần
     expect(h).toBeLessThan(piece.meta.size.h);
-    // camera mặc định (pitch 0,5, cách 9 m, nhìn vào 1,4 m) ở dưới mặt cắt hội trường: không cắt gì của phòng
-    expect(cutConstant(h, 1.4 + Math.sin(0.5) * 9)).toBe(NO_CUT);
+    // camera mặc định trong nhà (pitch 0,28, cách 6,8 m, nhìn vào 1,4 m → cao ~3,29 m) ở dưới mặt cắt hội trường: không cắt gì của phòng
+    expect(cutConstant(h, 1.4 + Math.sin(0.28) * 6.8)).toBe(NO_CUT);
   });
 });

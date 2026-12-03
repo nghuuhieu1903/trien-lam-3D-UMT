@@ -2,11 +2,14 @@
 // umt_3d_virtual_campus_tour_a_kh_ng_gian_3d.html, theo khuôn phòng (lib/rooms/contract.js).
 import * as kit from './_lib/umt-kit.js';
 
+const ORIG_W = 13.6;
+const ORIG_L = 12.4;
+
 export const meta = {
   id: 'library',
   name: 'Thư Viện UMT',
   floor: 1,
-  size: { w: 13.6, d: 12.4, h: 3.7 },
+  size: { w: 13.6, d: 12.4, h: 5.0 },
   doors: [
     // cửa kính phía trước bên phải có biển "EXIT LỐI THOÁT" ra hành lang nắng (pano_f_10, pano_r_10)
     { id: 'main', wall: 'N', offset: 2.05, width: 2.0, height: 2.6 },
@@ -16,6 +19,8 @@ export const meta = {
     { id: 'f2', wall: 'W', offset: -5.3, y: 1.7, w: 1.0, h: 0.9 },
     { id: 'f3', wall: 'S', offset: 5.6, y: 1.7, w: 1.2, h: 0.9 },
     { id: 'f4', wall: 'S', offset: -5.4, y: 1.7, w: 1.2, h: 0.9 },
+    { id: 'screen-opac', kind: 'standee', x: -1.35, y: 0.98, z: -2.39, rot: 180, w: 0.54, h: 0.32, standX: -1.35, standZ: -4.2 },
+    { id: 'sign-kiosk', kind: 'standee', x: -1.35, y: 0.98, z: -2.35, rot: 0, w: 0.58, h: 0.36, standX: -0.35, standZ: -0.85 },
   ],
   spawn: { x: 0.1, z: -0.2, facing: 'N' },
   points: [
@@ -43,7 +48,7 @@ export const meta = {
     },
     {
       id: 'lib-curved-shelves',
-      title: 'Hệ Kệ Sách Gỗ Sồi Uốn Cong Kịch Trần & Chữ "MAKE"',
+      title: 'Hệ Kệ Sách Gỗ Sồi Uốn Cong 6 Tầng & Chữ "MAKE"',
       tag: 'Kho Sách Mở & Trưng Bày',
       desc: 'Hệ thống kệ sách gỗ sồi 6 tầng thiết kế uốn cong mềm mại ôm theo vách kính lớn nhìn ra hàng cây xanh bên ngoài. Các khoang kệ trưng bày hàng ngàn đầu sách chuyên ngành có dán nhãn phân loại màu sắc, các kệ trưng bày bìa sách hướng ra ngoài, bộ chữ "MAKE" đỏ-trắng và bạn nam sinh viên UMT đang đứng đọc sách.',
       specs: [
@@ -67,7 +72,7 @@ export const meta = {
       id: 'lib-left-wall-shelves',
       title: 'Tường Kệ Sách Chuyên Ngành 6 Tầng, Bìa Hồ Sơ Màu & Tủ Gỗ Đôi',
       tag: 'Khu Lưu Trữ Sách Học Thuật',
-      desc: 'Dãy kệ gỗ sồi 6 tầng cao kịch trần chạy suốt bức tường bên trái với hàng ngàn cuốn sách gáy nhiều màu dán tem mã số phân loại Dewey, bảng hướng dẫn tra cứu ép plastic treo giữa kệ, cùng dãy bìa còng hồ sơ màu Vàng - Cam - Xanh dương nổi bật và tủ gỗ 2 cánh ở góc sau.',
+      desc: 'Dãy kệ gỗ sồi 6 tầng chạy suốt bức tường bên trái với hàng ngàn cuốn sách gáy nhiều màu dán tem mã số phân loại Dewey, bảng hướng dẫn tra cứu ép plastic treo giữa kệ, cùng dãy bìa còng hồ sơ màu Vàng - Cam - Xanh dương nổi bật và tủ gỗ 2 cánh ở góc sau.',
       specs: [
         { label: 'Phân loại', value: 'Hệ thống Dewey & Tem màu môn học' },
         { label: 'Góc lưu trữ', value: 'Bìa còng Vàng/Cam/Xanh & Tủ gỗ 2 cánh' },
@@ -85,6 +90,18 @@ export const meta = {
     'opac.cat1': { label: 'Màn hình tra cứu OPAC – danh mục 1', default: 'Kinh tế & Quản trị (330-338)', maxLength: 50 },
     'opac.cat2': { label: 'Màn hình tra cứu OPAC – danh mục 2', default: 'Khoa học Máy tính & AI (004-006)', maxLength: 50 },
     'opac.cat3': { label: 'Màn hình tra cứu OPAC – danh mục 3', default: 'Thiết kế Sáng tạo & Truyền thông', maxLength: 50 },
+  },
+  displayZones: {
+    'screen-opac': {
+      label: 'Màn hình tra cứu sách OPAC',
+      textKeys: [],
+      pointId: 'lib-search-pc',
+    },
+    'sign-kiosk': {
+      label: 'Bảng hướng dẫn máy tra cứu',
+      textKeys: [],
+      pointId: 'lib-search-pc',
+    },
   },
 };
 
@@ -162,6 +179,8 @@ function addMeshOfficeChair(p) {
   p.box(0.5, 0.05, 0.48, 0x0f172a, { pos: [0, 0.44, 0] });
   p.box(0.48, 0.62, 0.05, 0x111827, { pos: [0, 0.78, 0.22] });
   p.box(0.28, 0.16, 0.06, 0x0f172a, { pos: [0, 1.18, 0.22] });
+  p.cyl(0.03, 0.03, 0.42, 14, 0x334155, { pos: [0, 0.21, 0] });
+  p.cyl(0.24, 0.24, 0.03, 18, 0x0f172a, { pos: [0, 0.015, 0] });
 }
 
 export function build(THREE, ctx) {
@@ -174,50 +193,37 @@ export function build(THREE, ctx) {
     group.add(obj);
     return obj;
   };
-  const glow = (color) => new THREE.MeshBasicMaterial({ color }); // đèn tự phát sáng
   const m4 = new THREE.Matrix4();
-  const BACK_Z = L / 2 - 0.1 - 0.24; // tâm khoang kệ sau áp tường S
+  const BACK_Z = ORIG_L / 2 - 0.1 - 0.24; // tâm khoang kệ sau áp tường S
 
-  // 1. Sàn gạch kem 600×600 + nẹp điện chữ L trắng trên sàn, trần kem
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorTile', { map: kit.createCreamTileTexture(THREE, ctx) }));
+  // 1. Sàn gạch kem 600×600 + nẹp điện chữ L trắng trên sàn, trần phẳng đồng bộ + lưới đèn LED âm trần
+  const tileRepeat = [W / 2.4, L / 2.4];
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(W, L),
+    ctx.mat('floorTile', { map: kit.createCreamTileTexture(THREE, ctx, tileRepeat), repeat: tileRepeat }),
+  );
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0xede5d6));
-  ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.y = H;
-  group.add(ceiling);
+  group.add(kit.createCeiling(THREE, ctx, W, L, H));
   const flat = kit.parts(THREE);
   flat.box(0.045, 0.018, 2.35, 0xf8fafc, { pos: [-0.95, 0.01, -1.25] });
   flat.box(0.75, 0.018, 0.045, 0xf8fafc, { pos: [-0.6, 0.01, -0.1] });
-  flat.box(0.62, 0.02, 0.62, 0xede5d6, { pos: [-0.85, H - 0.015, 0.55] }); // nắp thăm trần
-  flat.box(0.28, 0.05, 0.18, 0xf8fafc, { pos: [-0.55, H - 0.03, 1.85] }); // Wi-Fi AP
   group.add(flat.mesh(ctx, { outlineColor: 0x94a3b8, outlineOpacity: 0.35 }));
 
-  // 2. Đèn LED âm trần (InstancedMesh) + 4 miệng gió dài
-  const ledPos = [];
-  [-4.2, -1.4, 1.4, 4.2].forEach((lx) => [-3.8, -1.0, 1.8, 4.2].forEach((lz) => ledPos.push([lx, lz])));
-  const leds = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.11, 0.025, 14), glow(0xffffff), ledPos.length);
-  ledPos.forEach(([x, z], i) => leds.setMatrixAt(i, m4.makeTranslation(x, H - 0.015, z)));
-  group.add(leds);
-  const vents = kit.parts(THREE);
-  [
-    { x: -3.2, z: -1.8, rotY: 0, len: 1.85 },
-    { x: 2.8, z: -2.2, rotY: 0, len: 1.85 },
-    { x: -1.8, z: 2.2, rotY: Math.PI / 2, len: 1.75 },
-    { x: 2.2, z: 2.2, rotY: Math.PI / 2, len: 1.75 },
-  ].forEach((v) => vents.box(0.24, 0.035, v.len, 0xffffff, { pos: [v.x, H - 0.02, v.z], rot: [0, v.rotY, 0] }));
-  group.add(vents.mesh(ctx, { map: kit.createLinearGrilleTexture(THREE, ctx), outline: false }));
-
   // 3. Tường: N, E là vách kính nhìn ra hàng cây; W, S tường vữa kem
+  const isOpen = (w) => meta.walls?.[w]?.kind === 'open';
   group.add(kit.buildWalls(THREE, ctx, meta, { color: 0xefe9dd, glassWalls: ['N', 'E'] }).group);
-  group.add(kit.buildFrames(THREE, ctx, meta));
+  const hasFrame = (id) => (meta.frames || []).some((f) => f.id === id);
+  group.add(kit.buildFrames(THREE, ctx, { ...meta, frames: meta.frames.filter((f) => !meta.displayZones?.[f.id]) }));
   // khung gỗ + biển xanh "EXIT LỐI THOÁT" trên cửa kính main
-  add(kit.box(THREE, ctx, 2.2, 0.12, 0.22, 0xd6a86e), 2.05, 2.66, -L / 2);
-  const exitSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.8, 0.3),
-    ctx.toon(ctx.palette.white, { map: kit.createDoorSignTexture(THREE, ctx, 'EXIT', 'LỐI THOÁT', '#16a34a') }),
-  );
-  add(exitSign, 2.05, 3.0, -L / 2 + 0.06);
+  if (!isOpen('N')) {
+    add(kit.box(THREE, ctx, 2.2, 0.12, 0.22, 0xd6a86e), 2.05, 2.66, -L / 2);
+    const exitSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.8, 0.3),
+      ctx.toon(ctx.palette.white, { map: kit.createDoorSignTexture(THREE, ctx, 'EXIT', 'LỐI THOÁT', '#16a34a') }),
+    );
+    add(exitSign, 2.05, 3.0, -L / 2 + 0.06);
+  }
 
   // 4. Kệ sách gỗ sồi 6 tầng: 3 khoang trước (lưng kính), 4 khoang cong bên phải (lưng kính),
   //    4 khoang tường trái, 2 khoang sau + 1 khoang hẹp cạnh cửa kính sau (lưng vữa)
@@ -235,7 +241,7 @@ export function build(THREE, ctx) {
     if (windowBack) glassBacks.pushTRS([x, 0, z], [0, rotY, 0]);
     kit.addBookshelfBay(
       { wood, books, backs: windowBack ? glassBacks : wood },
-      { h: H - 0.15, d: 0.44, w: 1.78, ...opts, backColor: windowBack ? 0xe0f2fe : 0xe5e0d5 },
+      { h: 3.55, d: 0.44, w: 1.78, ...opts, backColor: windowBack ? 0xe0f2fe : 0xe5e0d5 },
     );
     if (windowBack) glassBacks.pop();
     books.pop();
@@ -261,7 +267,7 @@ export function build(THREE, ctx) {
   // 2 khoang sau lùi sát tường S (gốc z = 4.65) để chừa lối ≥ 1.5 m tới góc tây nam
   [-1.75, -3.55].forEach((bx) => bay(backBooks, bx, BACK_Z, Math.PI, {}, false));
   colliders.push({ x: -2.65, z: BACK_Z, w: 3.58, d: 0.44 });
-  bay(backBooks, 1.48, 4.45, -Math.PI / 2, { w: 0.88, h: H - 0.2, d: 0.38 }, false);
+  bay(backBooks, 1.48, 4.45, -Math.PI / 2, { w: 0.88, h: 3.50, d: 0.38 }, false);
   colliders.push({ x: 1.48, z: 4.45, w: 0.4, d: 0.9 });
 
   // nhãn "MAKE" đỏ-trắng trên khoang trước phải, bảng hướng dẫn tra cứu treo giữa kệ trái
@@ -294,9 +300,24 @@ export function build(THREE, ctx) {
     opac.pop();
   });
   group.add(opac.mesh(ctx, { outlineColor: 0x94a3b8, outlineOpacity: 0.35 }));
-  add(kit.box(THREE, ctx, 0.58, 0.36, 0.03, 0xffffff, { map: createMonitorSignTexture(THREE, ctx) }), S.x, 0.98, S.z + 0.08);
+  if (hasFrame('sign-kiosk')) {
+    add(kit.box(THREE, ctx, 0.58, 0.36, 0.03, 0x1e293b), S.x, 0.98, S.z + 0.08);
+    const signPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.58, 0.36),
+      new THREE.MeshBasicMaterial({ map: createMonitorSignTexture(THREE, ctx) }),
+    );
+    signPlate.name = 'frame:sign-kiosk';
+    signPlate.userData.keepWhenEmpty = true;
+    add(signPlate, S.x, 0.98, S.z + 0.1);
+  } else {
+    add(kit.box(THREE, ctx, 0.58, 0.36, 0.03, 0xffffff, { map: createMonitorSignTexture(THREE, ctx) }), S.x, 0.98, S.z + 0.08);
+  }
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.32), new THREE.MeshBasicMaterial({ map: createOpacScreenTexture(THREE, ctx) }));
-  add(screen, S.x, 0.98, S.z + 0.062, Math.PI);
+  if (hasFrame('screen-opac')) {
+    screen.name = 'frame:screen-opac';
+    screen.userData.keepWhenEmpty = true;
+  }
+  add(screen, S.x, 0.98, S.z + 0.06, Math.PI);
   const searchStudent = kit.createCartoonPersonNPC(THREE, ctx, {
     shirtColor: 0x0d47a1,
     collarColor: 0xdc2626,
@@ -375,8 +396,9 @@ export function build(THREE, ctx) {
 
   // 7. Khu phía sau: cột tròn bê tông, tủ gỗ 2 cánh, cửa kính đôi treo 6 quạt giấy đỏ + biển EXIT,
   //    chậu cây, bàn chữ L gỗ sáng (hộc tủ, balo, khay hồ sơ, sách, laptop, giấy), 2 ghế lưới (pano_b_10)
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, H - 0.05, 28), ctx.toon(0xbec3c9));
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, H, 36), ctx.toon(0xbec3c9));
   kit.addOutline(THREE, ctx, column, 0x475569, 0.35);
+  kit.addColumnCap(THREE, column, 1.18, H / 2 - 0.255, 36);
   add(column, 0.25, H / 2, 4.55);
   colliders.push(...kit.circleColliders(0.25, 4.55, 1.18));
 

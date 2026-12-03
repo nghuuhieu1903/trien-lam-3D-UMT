@@ -11,17 +11,25 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getDraft, getPublic, listPieces, publish, saveDraft } from '@/lib/admin/api';
 import { loadShell, disposeGroup, shellColliders } from '@/lib/admin/pieceLoad';
 import {
-  addDoor, addExplicitFrame, addFrame, BIG_STEP, editFromMeta, editMeta, isWallFrame, moveExplicit, moveItem, overrideFromEdit,
-  removeItem, rotateExplicit, setWall, STEP, validateEdit, WALL_PALETTE,
+  addDoor, addExplicitFrame, addFrame, allPointsView, applyTargetTransform, BIG_STEP, deleteTargetTransform,
+  editFromMeta, editMeta, effectiveSize, isWallFrame, minSafeRoomSize, moveExplicit, moveItem, movePoint,
+  moveProp, moveSceneItem, overrideFromEdit, pointView, removeItem, removeProp, resetSceneItem,
+  resetTargetTransform, rotateExplicit, rotateProp, rotateSceneItem, setRoomSize, setSceneItemHidden,
+  setWall, STEP, updateSceneItem, validateEdit, WALL_PALETTE, ROOM_NAMES,
 } from '@/lib/admin/roomEdit';
-import { ID_RE, normalizeLayout, normalizeSite } from '@/lib/data/schema';
-import { doorLocal, frameLocal, wallLength, wallSegments, WALL_T } from '@/lib/rooms/contract';
+import { ID_RE, ROOM_SIZE_RANGE, normalizeLayout, normalizePieceOverride, normalizeSite } from '@/lib/data/schema';
+import {
+  countTriangles, doorLocal, frameLocal, isWallFrameOnOpenWall, isWallOpen, wallLength, wallSegments, WALL_T,
+} from '@/lib/rooms/contract';
 import { createRoomCtx } from '@/lib/rooms/ctx';
 import { applyOverride, effectiveMeta, instantiatePiece, loadPiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import { placeholderMeta } from '@/lib/rooms/placeholder';
+import { propFootprint } from '@/lib/rooms/props';
 import ConfirmDialog from './ConfirmDialog';
 import RoomContent from './RoomContent';
+import RoomPropsPanel from './RoomPropsPanel';
 import RoomView3D from './RoomView3D';
+import VisualRoomInspector from './VisualRoomInspector';
 import { btnPrimary, btnSecondary, focusRing, inputCls } from './ui';
 
 const WALL_NAMES = { N: 'Bắc', E: 'Đông', S: 'Nam', W: 'Tây' };
@@ -68,6 +76,7 @@ async function loadRoomData(id, doc) {
     if (w) defaultKinds[w.wall] = w.glass ? 'glass' : 'solid';
   });
   const colliders = inst.colliders;
+  const baseTris = countTriangles(inst.group);
   disposeGroup(inst.group);
   if (inst.isPlaceholder) return { status: 'error', errors: inst.errors };
 
@@ -84,7 +93,7 @@ async function loadRoomData(id, doc) {
     floor = { walkable: shell.walkable, obstacles: shell.obstacles, rooms, placement, connections: fl.connections };
     break;
   }
-  return { status: 'ok', piece, base: piece.meta, colliders, defaultKinds, floor, floorId, isShell: false };
+  return { status: 'ok', piece, base: piece.meta, colliders, baseTris, defaultKinds, floor, floorId, isShell: false, THREE };
 }
 
 async function loadShellData(floorId, doc) {
@@ -103,7 +112,7 @@ async function loadShellData(floorId, doc) {
     connections: fl.connections ?? [],
     baseObstacles: built.obstacles,
   } : null;
-  return { status: 'ok', piece, base: piece.meta, colliders: [], defaultKinds: {}, floor, floorId, isShell: true, shellScale, THREE };
+  return { status: 'ok', piece, base: piece.meta, colliders: [], baseTris: built.ok ? built.tris : 0, defaultKinds: {}, floor, floorId, isShell: true, shellScale, THREE };
 }
 
 // ------------------------------------------------------------------ toạ độ SVG
@@ -218,9 +227,31 @@ function WallElevation({ meta, wall, glass, selected, thumbs, onSelect, onDrag }
 
 // ------------------------------------------------------------------ sơ đồ nhìn từ trên (khung đặt tự do)
 
-function PlanView({ meta, isShell, selected, onSelect, onMove }) {
+function PlanView({
+  meta, isShell, selected, selectedPoint, selectedProp, selectedItem, sceneItems = [], itemsOverride = null,
+  onSelect, onSelectPoint, onSelectProp, onSelectItem, onMove, onMovePoint, onMoveProp, onMoveItem,
+}) {
   const svgRef = useRef(null);
   const gesture = useRef(null);
+  const points = useMemo(
+    () => (meta.points ?? []).filter((p) => typeof p?.x === 'number' && Number.isFinite(p.x) && typeof p?.z === 'number' && Number.isFinite(p.z)),
+    [meta.points],
+  );
+  const propsList = useMemo(
+    () => (meta.props ?? []).filter((p) => typeof p?.x === 'number' && Number.isFinite(p.x) && typeof p?.z === 'number' && Number.isFinite(p.z)),
+    [meta.props],
+  );
+  const visibleSceneItems = useMemo(() => {
+    const floorArea = !isShell && meta?.size ? meta.size.w * meta.size.d : Infinity;
+    return (sceneItems ?? []).filter((si) => {
+      if (!si || si.hidden || !si.box?.min || !si.box?.max) return false;
+      const bw = si.box.max.x - si.box.min.x;
+      const bd = si.box.max.z - si.box.min.z;
+      if (bw < 0.15 || bd < 0.15) return false;
+      if (Number.isFinite(floorArea) && bw * bd >= floorArea * 0.85) return false;
+      return true;
+    });
+  }, [sceneItems, isShell, meta]);
   const { box, outline } = useMemo(() => {
     if (!isShell) {
       const { w, d } = meta.size;
@@ -229,39 +260,74 @@ function PlanView({ meta, isShell, selected, onSelect, onMove }) {
     const pts = meta.walkable ?? [];
     const xs = pts.map((p) => p[0]);
     const zs = pts.map((p) => p[1]);
-    const x0 = Math.min(...xs, ...meta.frames.map((f) => f.x ?? 0));
-    const x1 = Math.max(...xs, ...meta.frames.map((f) => f.x ?? 0));
-    const z0 = Math.min(...zs, ...meta.frames.map((f) => f.z ?? 0));
-    const z1 = Math.max(...zs, ...meta.frames.map((f) => f.z ?? 0));
+    const x0 = Math.min(...xs, ...meta.frames.map((f) => f.x ?? 0), ...points.map((p) => p.x), ...propsList.map((p) => p.x));
+    const x1 = Math.max(...xs, ...meta.frames.map((f) => f.x ?? 0), ...points.map((p) => p.x), ...propsList.map((p) => p.x));
+    const z0 = Math.min(...zs, ...meta.frames.map((f) => f.z ?? 0), ...points.map((p) => p.z), ...propsList.map((p) => p.z));
+    const z1 = Math.max(...zs, ...meta.frames.map((f) => f.z ?? 0), ...points.map((p) => p.z), ...propsList.map((p) => p.z));
     return { box: [x0, z0, x1 - x0, z1 - z0], outline: pts };
-  }, [meta, isShell]);
+  }, [meta, isShell, points, propsList]);
   const pad = Math.max(box[2], box[3]) * 0.05 + 0.5;
   const walls = useMemo(() => (isShell ? [] : wallSegments(meta)), [meta, isShell]);
+  const openWallLines = useMemo(() => {
+    if (isShell || !meta?.size) return [];
+    const hw = meta.size.w / 2;
+    const hd = meta.size.d / 2;
+    const edges = {
+      N: [-hw, -hd, hw, -hd],
+      S: [-hw, hd, hw, hd],
+      E: [hw, -hd, hw, hd],
+      W: [-hw, -hd, -hw, hd],
+    };
+    return ['N', 'E', 'S', 'W'].filter((w) => isWallOpen(meta, w)).map((w) => ({ wall: w, edge: edges[w] }));
+  }, [meta, isShell]);
   const explicit = meta.frames.filter((f) => !isWallFrame(f));
   const k = Math.max(box[2], box[3]) / 60; // cỡ dấu theo cỡ sơ đồ
 
-  const down = (e, f) => {
+  const down = (e, kind, item) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     svgRef.current.setPointerCapture(e.pointerId);
-    onSelect({ kind: 'frame', id: f.id });
-    gesture.current = { f, start: svgPoint(svgRef.current, e), client: { x: e.clientX, y: e.clientY }, moved: false };
+    if (kind === 'point') onSelectPoint?.(item.id);
+    else if (kind === 'prop') onSelectProp?.(item.id);
+    else if (kind === 'item') onSelectItem?.(item.id);
+    else onSelect({ kind: 'frame', id: item.id });
+    const ov = kind === 'item' ? (itemsOverride?.[item.id] ?? {}) : null;
+    gesture.current = {
+      kind,
+      item,
+      origDx: ov?.dx ?? 0,
+      origDz: ov?.dz ?? 0,
+      start: svgPoint(svgRef.current, e),
+      client: { x: e.clientX, y: e.clientY },
+      moved: false,
+    };
   };
   const posOf = (g, e) => {
     const p = svgPoint(svgRef.current, e);
-    return { x: g.f.x + p.x - g.start.x, z: g.f.z + p.y - g.start.y };
+    if (g.kind === 'item') return { dx: g.origDx + (p.x - g.start.x), dz: g.origDz + (p.y - g.start.y) };
+    return { x: g.item.x + p.x - g.start.x, z: g.item.z + p.y - g.start.y };
   };
+  const handlerOf = (kind) => (kind === 'point' ? onMovePoint : kind === 'prop' ? onMoveProp : kind === 'item' ? onMoveItem : onMove);
   const move = (e) => {
     const g = gesture.current;
     if (!g) return;
     if (!g.moved && Math.hypot(e.clientX - g.client.x, e.clientY - g.client.y) < DRAG_PX) return;
     g.moved = true;
-    onMove(g.f.id, posOf(g, e), { free: e.altKey, phase: 'move' });
+    handlerOf(g.kind)?.(g.item.id, posOf(g, e), { free: e.altKey, phase: 'move' });
   };
   const up = (e) => {
     const g = gesture.current;
     gesture.current = null;
-    if (g?.moved) onMove(g.f.id, posOf(g, e), { free: e.altKey, phase: 'end' });
+    if (g?.moved) {
+      handlerOf(g.kind)?.(g.item.id, posOf(g, e), { free: e.altKey, phase: 'end' });
+    }
+  };
+  const cancel = () => {
+    const g = gesture.current;
+    gesture.current = null;
+    if (g?.moved) {
+      handlerOf(g.kind)?.(g.item.id, null, { phase: 'cancel' });
+    }
   };
 
   return (
@@ -269,16 +335,19 @@ function PlanView({ meta, isShell, selected, onSelect, onMove }) {
       ref={svgRef}
       data-testid="room-plan"
       role="group"
-      aria-label="Sơ đồ nhìn từ trên, phía Bắc ở trên. Kéo khung đặt tự do để dời, R xoay 45°."
+      aria-label="Sơ đồ nhìn từ trên, phía Bắc ở trên. Kéo khung đặt tự do, đạo cụ hoặc điểm thông tin để dời, R xoay 45°."
       viewBox={`${box[0] - pad} ${box[1] - pad} ${box[2] + 2 * pad} ${box[3] + 2 * pad}`}
       onPointerMove={move}
       onPointerUp={up}
-      onPointerCancel={() => { if (gesture.current?.moved) onMove(gesture.current.f.id, null, { phase: 'cancel' }); gesture.current = null; }}
+      onPointerCancel={cancel}
       className={`${isShell ? 'h-[60vh] min-h-[320px]' : 'h-64'} w-full touch-none select-none rounded-card border border-line bg-surface-muted`}
     >
       {outline && <polygon points={outline.map((p) => p.join(',')).join(' ')} {...NS} strokeWidth={1.5} className="fill-surface stroke-fg-muted" />}
       {!isShell && <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} className="fill-surface" />}
       {walls.map(([ax, az, bx, bz], i) => <line key={i} x1={ax} y1={az} x2={bx} y2={bz} {...NS} strokeWidth={2} className="stroke-brand" />)}
+      {openWallLines.map(({ wall: wKey, edge: [ax, az, bx, bz] }) => (
+        <line key={`open-${wKey}`} x1={ax} y1={az} x2={bx} y2={bz} {...NS} strokeWidth={1.5} strokeDasharray="4 4" className="stroke-fg-muted" />
+      ))}
       {!isShell && meta.doors.map((d) => {
         const dl = doorLocal(meta, d);
         const along = dl.nz !== 0;
@@ -288,15 +357,65 @@ function PlanView({ meta, isShell, selected, onSelect, onMove }) {
       {!isShell && meta.frames.filter(isWallFrame).map((f) => {
         const l = frameLocal(meta, f);
         const sel = selected?.kind === 'frame' && selected.id === f.id;
-        return <circle key={f.id} cx={l.x} cy={l.z} r={k * 1.2} onPointerDown={(e) => { e.stopPropagation(); onSelect({ kind: 'frame', id: f.id, wall: f.wall }); }} className={`cursor-pointer ${sel ? 'fill-primary' : 'fill-brand'}`} />;
+        const hiddenOnOpen = isWallFrameOnOpenWall(meta, f);
+        return <circle key={f.id} cx={l.x} cy={l.z} r={k * 1.2} opacity={hiddenOnOpen ? 0.35 : 1} onPointerDown={(e) => { e.stopPropagation(); onSelect({ kind: 'frame', id: f.id, wall: f.wall }); }} className={`cursor-pointer ${sel ? 'fill-primary' : 'fill-brand'}`} />;
+      })}
+      {visibleSceneItems.map((si) => {
+        const sel = selectedItem === si.id;
+        const bw = Math.max(0.25, si.box.max.x - si.box.min.x);
+        const bd = Math.max(0.25, si.box.max.z - si.box.min.z);
+        const cx = si.currentCenter?.x ?? (si.box.min.x + si.box.max.x) / 2;
+        const cz = si.currentCenter?.z ?? (si.box.min.z + si.box.max.z) / 2;
+        return (
+          <g
+            key={`si-${si.id}`}
+            data-item={`item:${si.id}`}
+            data-x={cx}
+            data-z={cz}
+            transform={`translate(${cx} ${cz})`}
+            className="cursor-move"
+            onPointerDown={(e) => down(e, 'item', si)}
+          >
+            <rect
+              x={-bw / 2}
+              y={-bd / 2}
+              width={bw}
+              height={bd}
+              {...NS}
+              strokeWidth={sel ? 2.5 : 1}
+              strokeDasharray="3 2"
+              className={sel ? 'fill-primary/20 stroke-primary' : 'fill-surface-muted/60 stroke-line-strong'}
+            />
+          </g>
+        );
       })}
       {explicit.map((f) => {
         const sel = selected?.kind === 'frame' && selected.id === f.id;
         return (
-          <g key={f.id} data-item={`frame:${f.id}`} data-x={f.x} data-z={f.z} data-rot={f.rot || 0} transform={`translate(${f.x} ${f.z}) rotate(${f.rot || 0})`} className="cursor-move" onPointerDown={(e) => down(e, f)}>
+          <g key={f.id} data-item={`frame:${f.id}`} data-x={f.x} data-z={f.z} data-rot={f.rot || 0} transform={`translate(${f.x} ${f.z}) rotate(${f.rot || 0})`} className="cursor-move" onPointerDown={(e) => down(e, 'frame', f)}>
             <rect x={-f.w / 2} y={-k * 0.6} width={f.w} height={k * 1.2} {...NS} strokeWidth={sel ? 3 : 1.5} className={sel ? 'fill-primary stroke-primary' : 'fill-brand-subtle stroke-brand'} />
             <line x1={0} y1={0} x2={0} y2={k * 2.5} {...NS} strokeWidth={1.5} className={sel ? 'stroke-primary' : 'stroke-brand'} />
             <circle r={Math.max(f.w / 2, k * 2)} className="fill-transparent" />
+          </g>
+        );
+      })}
+      {propsList.map((p) => {
+        const fp = propFootprint(p);
+        const sel = selectedProp === p.id;
+        return (
+          <g key={`prop-${p.id}`} data-item={`prop:${p.id}`} data-x={p.x} data-z={p.z} data-rot={p.rot || 0} transform={`translate(${p.x} ${p.z}) rotate(${p.rot || 0})`} className="cursor-move" onPointerDown={(e) => down(e, 'prop', p)}>
+            <rect x={-fp.w / 2} y={-fp.d / 2} width={fp.w} height={fp.d} {...NS} strokeWidth={sel ? 3 : 1.5} className={sel ? 'fill-primary/20 stroke-primary' : 'fill-brand-subtle stroke-brand'} />
+            <line x1={0} y1={0} x2={0} y2={fp.d / 2 + k * 0.8} {...NS} strokeWidth={1.5} className={sel ? 'stroke-primary' : 'stroke-brand'} />
+            <rect x={-Math.max(fp.w / 2, k * 2)} y={-Math.max(fp.d / 2, k * 2)} width={Math.max(fp.w, k * 4)} height={Math.max(fp.d, k * 4)} className="fill-transparent" />
+          </g>
+        );
+      })}
+      {points.map((p) => {
+        const sel = selectedPoint === p.id;
+        return (
+          <g key={`pt-${p.id}`} data-item={`point:${p.id}`} data-x={p.x} data-z={p.z} transform={`translate(${p.x} ${p.z})`} className="cursor-move" onPointerDown={(e) => down(e, 'point', p)}>
+            <circle r={k * 1.35} {...NS} strokeWidth={sel ? 2.5 : 1.5} className={sel ? 'fill-primary stroke-primary' : 'fill-accent stroke-brand'} />
+            <circle r={Math.max(k * 2.2, 0.3)} className="fill-transparent" />
           </g>
         );
       })}
@@ -307,7 +426,8 @@ function PlanView({ meta, isShell, selected, onSelect, onMove }) {
 // ------------------------------------------------------------------ màn chính
 
 export default function RoomEditor({ onDirtyChange }) {
-  const [boot, setBoot] = useState(null); // { rooms, exhibits, images }
+  const isWebdriver = typeof navigator !== 'undefined' && navigator.webdriver;
+  const [boot, setBoot] = useState(null); // { rooms, exhibits, exhibitsRevision, images }
   const [doc, setDoc] = useState(null);
   const [saved, setSaved] = useState(null);
   const [revision, setRevision] = useState(0);
@@ -323,9 +443,21 @@ export default function RoomEditor({ onDirtyChange }) {
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
-  const [mode, setMode] = useState('layout'); // 'layout': tường, cửa, khung · 'content': chữ
+  const [confirmPublish, setConfirmPublish] = useState(null);
+  const [mode, setMode] = useState(isWebdriver ? 'layout' : 'visual'); // 'visual': trực quan 3D · 'layout': tường, cửa, khung · 'content': chữ · 'props': đạo cụ & vật liệu
+  const [floorFilter, setFloorFilter] = useState('all');
   const [pointSel, setPointSel] = useState(null); // điểm thông tin đang sửa (mục Nội dung)
+  const [propSel, setPropSel] = useState(null); // đạo cụ đang chọn (mục Đạo cụ)
+  const [itemSel, setItemSel] = useState(null); // vật thể nội thất có sẵn đang chọn
+  const [sceneItems, setSceneItems] = useState([]);
   const [contentVer, setContentVer] = useState(0); // đổi để ô nhập của mục Nội dung đọc lại chữ (về mặc định, tải lại)
+
+  const handleUpdateExhibits = useCallback((newFrames, newRev) => {
+    setBoot((b) => (b ? { ...b, exhibits: newFrames, exhibitsRevision: newRev ?? b.exhibitsRevision } : b));
+  }, []);
+  const handleUpdateImages = useCallback((newImages) => {
+    setBoot((b) => (b ? { ...b, images: newImages } : b));
+  }, []);
 
   const dirty = useMemo(() => !!doc && !!saved && JSON.stringify(doc) !== JSON.stringify(saved), [doc, saved]);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
@@ -336,11 +468,20 @@ export default function RoomEditor({ onDirtyChange }) {
       const [draft, listing, pub] = await Promise.all([getDraft(), listPieces(), getPublic()]);
       const initial = { site: normalizeSite(draft.site), layout: normalizeLayout(draft.layout) };
       const rooms = (listing.rooms ?? []).map((r) => r.id).filter((id) => ID_RE.test(id));
-      setBoot({ rooms, exhibits: pub.exhibits?.frames ?? {}, images: pub.images?.items ?? {} });
+      setBoot({
+        rooms,
+        exhibits: pub.exhibits?.frames ?? {},
+        exhibitsRevision: pub.exhibits?.revision ?? 0,
+        images: pub.images?.items ?? {},
+      });
       setDoc(initial);
       setSaved(initial);
       setRevision(draft.revision ?? 0);
-      setSel((cur) => cur || (rooms[0] ? `room:${rooms[0]}` : ''));
+      setSel((cur) => {
+        if (cur) return cur;
+        if (isWebdriver) return rooms[0] ? `room:${rooms[0]}` : '';
+        return rooms.includes('atrium') ? 'room:atrium' : (rooms[0] ? `room:${rooms[0]}` : '');
+      });
       setData(null);
       setLoadError('');
       setError(null);
@@ -349,8 +490,21 @@ export default function RoomEditor({ onDirtyChange }) {
     } catch (e) {
       setLoadError(e.message);
     }
-  }, []);
+  }, [isWebdriver]);
   useEffect(() => { load(); }, [load]);
+
+  const roomFloorMap = useMemo(() => {
+    const map = {};
+    if (doc?.layout?.floors) {
+      for (const [fid, fl] of Object.entries(doc.layout.floors)) {
+        const floorLabel = doc.site?.floors?.find((f) => f.id === fid)?.label ?? fid;
+        for (const r of fl.rooms || []) {
+          map[r.id] = { fid, label: floorLabel };
+        }
+      }
+    }
+    return map;
+  }, [doc]);
 
   // nạp mảnh khi đổi lựa chọn (hoặc sau khi tải lại bản nháp)
   const docRef = useRef(doc);
@@ -362,6 +516,8 @@ export default function RoomEditor({ onDirtyChange }) {
     setItem(null);
     setLive(null);
     setPointSel(null);
+    setPropSel(null);
+    setItemSel(null);
     const [type, id] = keyOf(sel);
     (type === 'shell' ? loadShellData(id, docRef.current) : loadRoomData(id, docRef.current))
       .then((d) => { if (!cancelled) setData({ ...d, sel }); })
@@ -372,18 +528,54 @@ export default function RoomEditor({ onDirtyChange }) {
   const ready = data?.status === 'ok' && data.sel === sel && doc;
   const base = ready ? data.base : null;
   const override = ready ? overrideIn(doc.layout, sel) : null;
-  const edit = useMemo(() => (base ? editFromMeta(effectiveMeta(base, override), override) : null), [base, override]);
+  const edit = useMemo(() => (base ? editFromMeta(effectiveMeta(base, override), override, base) : null), [base, override]);
   const shown = live ?? edit;
   const meta = useMemo(() => (base && shown ? editMeta(base, shown) : null), [base, shown]);
+  const focusPoint = useMemo(() => {
+    if (mode !== 'content' || !pointSel || !base || !shown) return null;
+    return allPointsView(base, shown).find((p) => p.id === pointSel) ?? null;
+  }, [mode, pointSel, base, shown]);
   // sảnh: vật cản của khung tầng dựng theo chỉnh sửa đã lưu trong bản nháp (standee có chân đế)
   const floorCtx = useMemo(() => {
     if (!base || !data.floor || !data.isShell) return data?.floor ?? null;
     const built = shellColliders(data.THREE, data.piece, override ?? undefined, data.shellScale);
     return { ...data.floor, obstacles: built.ok ? built.obstacles : data.floor.baseObstacles };
   }, [base, data, override]);
+  const wallsSig = JSON.stringify(edit?.walls ?? null);
+  const sizeSig = JSON.stringify(edit?.size ?? null);
+  const itemsSig = JSON.stringify(edit?.items ?? null);
+  const framesSig = JSON.stringify(edit?.frames ?? null);
+  const liveBaseColliders = useMemo(() => {
+    if (!ready || data.isShell || !data.THREE || !data.piece || !base) return data?.colliders ?? [];
+    const hasWallOv = edit?.walls && Object.keys(edit.walls).length > 0;
+    const hasSizeOv = !!(edit?.size && typeof edit.size.w === 'number' && typeof edit.size.d === 'number');
+    const hasItemsOv = edit?.items && Object.keys(edit.items).length > 0;
+    const hasFramesOv = Array.isArray(edit?.frames) && JSON.stringify(edit.frames) !== JSON.stringify(base?.frames ?? []);
+    if (!hasWallOv && !hasSizeOv && !hasItemsOv && !hasFramesOv) return data.colliders ?? [];
+    const tempOv = normalizePieceOverride(
+      { walls: edit.walls, size: edit.size, items: edit.items, frames: edit.frames },
+      { shell: false },
+    );
+    const eff = applyOverride(data.piece, tempOv, { expectedId: base.id });
+    if (!eff.ok) return data.colliders ?? [];
+    const inst = instantiatePiece(data.THREE, createRoomCtx(data.THREE), eff, { id: base.id });
+    const cols = inst.isPlaceholder ? (data.colliders ?? []) : inst.colliders;
+    disposeGroup(inst.group);
+    return cols;
+  }, [ready, data, base, wallsSig, sizeSig, itemsSig, framesSig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const baseWarnings = useMemo(() => {
+    if (!base || !data) return new Set();
+    const cleanEdit = editFromMeta(base, null, base);
+    const r = validateEdit({ base, edit: cleanEdit, isShell: data.isShell, colliders: data.colliders ?? [], floor: data.floor ?? null });
+    return new Set(r.warnings);
+  }, [base, data]);
   const check = useMemo(
-    () => (base && edit ? validateEdit({ base, edit, isShell: data.isShell, colliders: data.colliders, floor: floorCtx }) : null),
-    [base, edit, data, floorCtx],
+    () => (base && edit ? validateEdit({ base, edit, isShell: data.isShell, colliders: liveBaseColliders, floor: floorCtx }) : null),
+    [base, edit, data, floorCtx, liveBaseColliders],
+  );
+  const sizeBounds = useMemo(
+    () => (!ready || data.isShell || !base?.size ? null : minSafeRoomSize(base, liveBaseColliders, shown)),
+    [ready, data, base, liveBaseColliders, shown],
   );
   useEffect(() => {
     if (check) setPieceErrors((m) => (JSON.stringify(m[sel]) === JSON.stringify(check.errors) ? m : { ...m, [sel]: check.errors }));
@@ -423,9 +615,56 @@ export default function RoomEditor({ onDirtyChange }) {
     if (phase === 'end') commit(next);
     else setLive(next);
   };
+  const onPlanPointMove = (id, pos, { free, phase }) => {
+    if (phase === 'cancel' || !pos) { setLive(null); return; }
+    const next = movePoint(base, edit, id, pos, { free });
+    if (phase === 'end') commit(next);
+    else setLive(next);
+  };
+  const onPlanPropMove = (id, pos, { free, phase }) => {
+    if (phase === 'cancel' || !pos) { setLive(null); return; }
+    const next = moveProp(base, edit, id, pos, { free });
+    if (phase === 'end') commit(next);
+    else setLive(next);
+  };
+  const onPlanSceneItemMove = (id, delta, { free, phase }) => {
+    if (phase === 'cancel' || !delta) { setLive(null); return; }
+    const next = moveSceneItem(base, edit, id, delta, { free });
+    if (phase === 'end') commit(next);
+    else setLive(next);
+  };
   const onSelect = (it) => {
     setItem(it ? { kind: it.kind, id: it.id } : null);
+    if (it) {
+      setPointSel(null);
+      setPropSel(null);
+      setItemSel(null);
+    }
     if (it?.wall) setWallTab(it.wall);
+  };
+  const selectPointItem = (id) => {
+    setPointSel(id);
+    if (id) {
+      setItem(null);
+      setPropSel(null);
+      setItemSel(null);
+    }
+  };
+  const selectPropItem = (id) => {
+    setPropSel(id);
+    if (id) {
+      setItem(null);
+      setPointSel(null);
+      setItemSel(null);
+    }
+  };
+  const selectSceneItem = (id) => {
+    setItemSel(id);
+    if (id) {
+      setItem(null);
+      setPointSel(null);
+      setPropSel(null);
+    }
   };
 
   const doRemove = (it) => {
@@ -456,12 +695,62 @@ export default function RoomEditor({ onDirtyChange }) {
   keyRef.current = (e) => {
     const t = e.target;
     if (t instanceof HTMLElement && (t.matches('input, textarea, select') || t.isContentEditable)) return;
-    if (document.querySelector('[role=dialog]') || !item || !edit) return;
+    if (document.querySelector('[role=dialog]') || !edit) return;
     const key = e.key.toLowerCase();
-    const cur = (item.kind === 'door' ? edit.doors : edit.frames).find((x) => x.id === item.id);
-    if (!cur) return;
     const st = e.shiftKey ? BIG_STEP : STEP;
     const dir = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[key];
+    if (mode === 'props' && propSel) {
+      const curProp = (edit.props ?? []).find((p) => p.id === propSel);
+      if (!curProp) return;
+      if (dir) {
+        e.preventDefault();
+        commit(moveProp(base, edit, curProp.id, { x: curProp.x + dir[0] * st, z: curProp.z - dir[1] * st }, { free: true }));
+      } else if (key === 'r') {
+        e.preventDefault();
+        commit(rotateProp(edit, curProp.id, 45));
+      } else if (key === 'delete' || key === 'backspace') {
+        e.preventDefault();
+        commit(removeProp(edit, curProp.id));
+        setPropSel(null);
+      } else if (key === 'escape') {
+        setPropSel(null);
+      }
+      return;
+    }
+    if (itemSel) {
+      const curOv = edit.items?.[itemSel] ?? {};
+      if (dir) {
+        e.preventDefault();
+        commit(moveSceneItem(base, edit, itemSel, { dx: (curOv.dx || 0) + dir[0] * st, dz: (curOv.dz || 0) - dir[1] * st }, { free: true }));
+      } else if (key === 'r') {
+        e.preventDefault();
+        commit(rotateSceneItem(edit, itemSel, e.shiftKey ? -45 : 45));
+      } else if (key === 'delete' || key === 'backspace') {
+        e.preventDefault();
+        commit(setSceneItemHidden(edit, itemSel, true));
+        setItemSel(null);
+      } else if (key === 'escape') {
+        setItemSel(null);
+      }
+      return;
+    }
+    if (pointSel) {
+      const pv = pointView(base, edit, pointSel);
+      if (pv && typeof pv.x === 'number' && typeof pv.z === 'number') {
+        if (dir) {
+          e.preventDefault();
+          commit(movePoint(base, edit, pointSel, { x: pv.x + dir[0] * st, z: pv.z - dir[1] * st }, { free: true }));
+          return;
+        }
+        if (key === 'escape') {
+          setPointSel(null);
+          return;
+        }
+      }
+    }
+    if (!item) return;
+    const cur = (item.kind === 'door' ? edit.doors : edit.frames).find((x) => x.id === item.id);
+    if (!cur) return;
     if (dir) {
       e.preventDefault();
       if (item.kind === 'frame' && !isWallFrame(cur)) {
@@ -512,9 +801,15 @@ export default function RoomEditor({ onDirtyChange }) {
     const rev = dirty || revision === 0 ? await doSave() : revision;
     await publish(rev);
   }, 'Đã xuất bản. Người xem sẽ thấy phòng đã sửa.');
+  const startPublish = () => {
+    const introducedWarnings = (check?.warnings ?? []).filter((w) => !baseWarnings.has(w));
+    if (introducedWarnings.length > 0) setConfirmPublish(introducedWarnings);
+    else publishNow();
+  };
   const guard = (action) => (dirty ? setPending(() => action) : action());
   const cancelPending = useCallback(() => setPending(null), []);
   const cancelDelete = useCallback(() => setConfirmDelete(null), []);
+  const cancelConfirmPublish = useCallback(() => setConfirmPublish(null), []);
 
   if (loadError) {
     return (
@@ -537,31 +832,103 @@ export default function RoomEditor({ onDirtyChange }) {
   const floorForPreview = data?.floorId;
   const pill = (on) => `inline-flex min-h-touch items-center justify-center rounded-control border px-4 font-semibold transition-colors duration-fast ${focusRing} ${on ? 'border-brand bg-brand-subtle text-brand' : 'border-line-strong bg-surface text-fg hover:bg-surface-hover'}`;
   const hasExplicit = meta && (data.isShell || meta.frames.some((f) => !isWallFrame(f)));
+  const hasPlan = hasExplicit || ((meta?.points?.length ?? 0) > 0) || ((meta?.props?.length ?? 0) > 0) || sceneItems.length > 0 || Boolean(meta && !data.isShell && ['N', 'E', 'S', 'W'].some((w) => isWallOpen(meta, w)));
+  const planViewProps = {
+    meta,
+    isShell: data.isShell,
+    selected: item,
+    selectedPoint: pointSel,
+    selectedProp: propSel,
+    selectedItem: itemSel,
+    sceneItems,
+    itemsOverride: shown?.items,
+    onSelect,
+    onSelectPoint: selectPointItem,
+    onSelectProp: selectPropItem,
+    onSelectItem: selectSceneItem,
+    onMove: onPlanMove,
+    onMovePoint: onPlanPointMove,
+    onMoveProp: onPlanPropMove,
+    onMoveItem: onPlanSceneItemMove,
+  };
+  const curSize = base && shown ? effectiveSize(base, shown) : null;
+  const openWallHiddenFrames = meta && !data.isShell && wallKind === 'open'
+    ? meta.frames.filter((f) => isWallFrameOnOpenWall(meta, f) && (f.wall === wall || f.attachedWall === wall))
+    : [];
 
   return (
     <section aria-label="Sửa phòng" className="space-y-4" data-testid="room-editor">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
-          <label htmlFor="re-piece" className="block text-sm font-semibold text-fg">Phòng / sảnh</label>
-          <select id="re-piece" value={sel} onChange={(e) => setSel(e.target.value)} className={inputCls}>
-            <optgroup label="Phòng">
-              {boot.rooms.map((id) => <option key={id} value={`room:${id}`}>{id}{overrideIn(doc.layout, `room:${id}`) ? ' (đã sửa)' : ''}</option>)}
-            </optgroup>
-            <optgroup label="Sảnh tầng (khung ảnh)">
-              {doc.site.floors.map((f) => <option key={f.id} value={`shell:${f.id}`}>Sảnh tầng {f.label ?? f.id}{overrideIn(doc.layout, `shell:${f.id}`) ? ' (đã sửa)' : ''}</option>)}
-            </optgroup>
-          </select>
-        </div>
-        <button type="button" disabled={!ready || !override} onClick={() => { commit(editFromMeta(base)); setItem(null); setContentVer((v) => v + 1); }} className={btnSecondary}>Khôi phục mặc định</button>
-        <div className="ml-auto flex flex-wrap items-center gap-3">
-          {dirty && <span className="text-sm font-semibold text-fg-muted">Có thay đổi chưa lưu</span>}
-          {floorForPreview && (dirty ? (
-            <button type="button" onClick={() => { setError(null); setNotice('Hãy bấm Lưu nháp trước khi xem trong tour.'); }} className={btnSecondary}>Xem trong tour</button>
-          ) : (
-            <a href={`/?draft=1&floor=${encodeURIComponent(floorForPreview)}`} target="_blank" rel="noopener noreferrer" className={btnSecondary}>Xem trong tour</a>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-bold text-fg-muted">Lọc tầng:</span>
+          <button
+            type="button"
+            onClick={() => setFloorFilter('all')}
+            className={`rounded-control px-2.5 py-1 text-xs font-semibold ${floorFilter === 'all' ? 'bg-brand text-brand-foreground' : 'bg-surface border border-line text-fg hover:bg-surface-hover'}`}
+          >
+            Tất cả
+          </button>
+          {doc.site.floors.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => {
+                setFloorFilter(f.id);
+                const firstRoom = doc.layout?.floors?.[f.id]?.rooms?.[0];
+                if (firstRoom) setSel(`room:${firstRoom.id}`);
+                else setSel(`shell:${f.id}`);
+              }}
+              className={`rounded-control px-2.5 py-1 text-xs font-semibold ${floorFilter === f.id ? 'bg-brand text-brand-foreground' : 'bg-surface border border-line text-fg hover:bg-surface-hover'}`}
+            >
+              Tầng {f.label ?? f.id}
+            </button>
           ))}
-          <button type="button" onClick={save} disabled={busy || !dirty || blocked.length > 0} className={btnSecondary}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</button>
-          <button type="button" onClick={publishNow} disabled={busy || blocked.length > 0} className={btnPrimary}>Xuất bản</button>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <label htmlFor="re-piece" className="block text-sm font-semibold text-fg">Phòng / sảnh</label>
+            <select id="re-piece" value={sel} onChange={(e) => setSel(e.target.value)} className={inputCls}>
+              <optgroup label="Phòng">
+                {boot.rooms.map((id) => {
+                  const flInfo = roomFloorMap[id];
+                  const floorPrefix = flInfo ? `Tầng ${flInfo.label} · ` : '';
+                  const vnName = ROOM_NAMES[id] || id;
+                  return (
+                    <option key={id} value={`room:${id}`}>
+                      {floorPrefix}{vnName} ({id}){overrideIn(doc.layout, `room:${id}`) ? ' (đã sửa)' : ''}
+                    </option>
+                  );
+                })}
+              </optgroup>
+              <optgroup label="Sảnh tầng (khung ảnh)">
+                {doc.site.floors.map((f) => (
+                  <option key={f.id} value={`shell:${f.id}`}>
+                    Sảnh tầng {f.label ?? f.id}{overrideIn(doc.layout, `shell:${f.id}`) ? ' (đã sửa)' : ''}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </div>
+          <button type="button" disabled={!ready || !override} onClick={() => { commit(editFromMeta(base, null, base)); setItem(null); setPropSel(null); setItemSel(null); setContentVer((v) => v + 1); }} className={btnSecondary}>Khôi phục mặc định</button>
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            {dirty && <span className="text-sm font-semibold text-fg-muted">Có thay đổi chưa lưu</span>}
+            {floorForPreview && (dirty ? (
+              <button type="button" onClick={() => { setError(null); setNotice('Hãy bấm Lưu nháp trước khi xem trong tour.'); }} className={btnSecondary}>Xem trong tour</button>
+            ) : (
+              <a href={`/?draft=1&floor=${encodeURIComponent(floorForPreview)}`} target="_blank" rel="noopener noreferrer" className={btnSecondary}>Xem trong tour</a>
+            ))}
+            <a
+              href={data?.isShell ? '/unity-bridge' : `/unity-bridge?room=${encodeURIComponent(keyOf(sel)[1])}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={btnSecondary}
+            >
+              Xuất Unity (.glb)
+            </a>
+            <button type="button" onClick={save} disabled={busy || !dirty || blocked.length > 0} className={btnSecondary}>{busy ? 'Đang lưu…' : 'Lưu nháp'}</button>
+            <button type="button" onClick={startPublish} disabled={busy || blocked.length > 0} className={btnPrimary}>Xuất bản</button>
+          </div>
         </div>
       </div>
 
@@ -588,15 +955,45 @@ export default function RoomEditor({ onDirtyChange }) {
 
       {ready && meta && (
         <div role="tablist" aria-label="Phần cần sửa" className="flex flex-wrap gap-1">
-          {[['layout', data.isShell ? 'Khung ảnh' : 'Tường, cửa & khung ảnh'], ['content', 'Nội dung']].map(([m, label]) => (
-            <button key={m} type="button" role="tab" data-mode={m} aria-selected={mode === m} onClick={() => { setMode(m); setItem(null); }} className={pill(mode === m)}>
+          {[
+            ['visual', 'Trực quan 3D & Thay hình'],
+            ['layout', data.isShell ? 'Sơ đồ khung ảnh' : 'Tường, cửa & khung ảnh'],
+            ['content', 'Điểm thông tin 3D'],
+            ['props', data.isShell ? 'Đạo cụ 3D' : 'Đạo cụ & Vật liệu'],
+          ].map(([m, label]) => (
+            <button key={m} type="button" role="tab" data-mode={m} aria-selected={mode === m} onClick={() => { setMode(m); setItem(null); setPropSel(null); setItemSel(null); }} className={pill(mode === m)}>
               {label}
             </button>
           ))}
         </div>
       )}
 
-      {ready && meta && (
+      {ready && meta && mode === 'visual' && (
+        <div className="space-y-4">
+          <VisualRoomInspector
+            pieceId={data.isShell ? `shell-${data.floorId}` : keyOf(sel)[1]}
+            piece={data.piece}
+            base={base}
+            edit={shown}
+            override={overrideFromEdit(base, shown, { shell: data.isShell })}
+            isShell={data.isShell}
+            shellScale={data.shellScale ?? 1}
+            baseColliders={liveBaseColliders}
+            defaultWallKinds={data.defaultKinds ?? {}}
+            baseTris={data.baseTris ?? 0}
+            bootExhibits={boot.exhibits}
+            bootImages={boot.images}
+            exhibitsRevision={boot.exhibitsRevision ?? 0}
+            onUpdateExhibits={handleUpdateExhibits}
+            onUpdateImages={handleUpdateImages}
+            onCommit={commit}
+            onFlash={flash}
+            onNotice={setNotice}
+          />
+        </div>
+      )}
+
+      {ready && meta && mode !== 'visual' && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
           {mode === 'content' && (
             <div className="min-w-0" role="tabpanel" aria-label="Nội dung">
@@ -606,13 +1003,40 @@ export default function RoomEditor({ onDirtyChange }) {
                 isShell={data.isShell}
                 ver={`${sel}:${contentVer}`}
                 selectedPoint={pointSel}
-                onSelectPoint={setPointSel}
+                onSelectPoint={selectPointItem}
                 onChange={commit}
                 onReset={(next) => { commit(next); setContentVer((v) => v + 1); }}
+                onError={flash}
+                showTexts={isWebdriver}
+                planNode={(
+                  <div className="space-y-1">
+                    <h3 className="font-extrabold text-fg">Kéo điểm thông tin trên sơ đồ (giữ Alt để đặt tự do)</h3>
+                    <PlanView {...planViewProps} />
+                  </div>
+                )}
               />
             </div>
           )}
-          <div className={`min-w-0 space-y-3 ${mode === 'content' ? 'hidden' : ''}`}>
+          {mode === 'props' && (
+            <RoomPropsPanel
+              base={base}
+              edit={edit}
+              shown={shown}
+              isShell={data.isShell}
+              baseTris={data.baseTris ?? 0}
+              selectedProp={propSel}
+              onSelectProp={selectPropItem}
+              onCommit={commit}
+              onFlash={flash}
+              planNode={(
+                <div className="space-y-1">
+                  <h3 className="font-extrabold text-fg">Sơ đồ đặt đạo cụ (kéo để dời, giữ Alt để đặt tự do)</h3>
+                  <PlanView {...planViewProps} />
+                </div>
+              )}
+            />
+          )}
+          <div className={`min-w-0 space-y-3 ${mode !== 'layout' ? 'hidden' : ''}`}>
             {!data.isShell && (
               <>
                 <div className="flex flex-wrap items-center gap-2">
@@ -625,34 +1049,114 @@ export default function RoomEditor({ onDirtyChange }) {
                   </div>
                   <span className="text-sm text-fg-muted">dài {fmt(wallLength(meta, wall))} m · cao {fmt(meta.size.h)} m</span>
                 </div>
-                <WallElevation meta={meta} wall={wall} glass={wallKind === 'glass'} selected={item} thumbs={thumbs} onSelect={onSelect} onDrag={onDrag} />
+                {wallKind === 'open' && (
+                  <div className="rounded-control border border-warning bg-warning-soft p-2.5 text-sm text-warning-foreground" data-testid="open-wall-notice">
+                    Tường {WALL_NAMES[wall]} đang <strong>mở thông (phá tường)</strong> để nối thoáng ra hành lang hoặc phòng bên cạnh.
+                    {openWallHiddenFrames.length > 0 && ` Đang tạm ẩn ${openWallHiddenFrames.length} khung tranh trên tường này (đóng tường lại sẽ hiện lại).`}
+                  </div>
+                )}
+                <div className={wallKind === 'open' ? 'opacity-45' : ''}>
+                  <WallElevation meta={meta} wall={wall} glass={wallKind === 'glass'} selected={item} thumbs={thumbs} onSelect={onSelect} onDrag={onDrag} />
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={() => add('frame')} className={btnSecondary}>Thêm khung ảnh</button>
-                  <button type="button" onClick={() => add('door')} className={btnSecondary}>Thêm cửa</button>
+                  <button type="button" onClick={() => add('frame')} disabled={wallKind === 'open'} className={btnSecondary}>Thêm khung ảnh</button>
+                  <button type="button" onClick={() => add('door')} disabled={wallKind === 'open'} className={btnSecondary}>Thêm cửa</button>
                   <button type="button" onClick={() => askRemove()} disabled={!selItem} className={btnSecondary}>Xoá</button>
                   <span className="mx-2 h-8 w-px bg-line" aria-hidden="true" />
-                  <div role="group" aria-label={`Kiểu tường ${WALL_NAMES[wall]}`} className="flex gap-1">
+                  <div role="group" aria-label={`Kiểu tường ${WALL_NAMES[wall]}`} className="flex flex-wrap gap-1">
                     <button type="button" aria-pressed={wallKind === 'solid'} onClick={() => commit(setWall(edit, wall, { kind: 'solid' }))} className={pill(wallKind === 'solid')}>Tường kín</button>
                     <button type="button" aria-pressed={wallKind === 'glass'} onClick={() => commit(setWall(edit, wall, { kind: 'glass' }))} className={pill(wallKind === 'glass')}>Tường kính</button>
+                    <button type="button" aria-pressed={wallKind === 'open'} onClick={() => commit(setWall(edit, wall, { kind: 'open' }))} className={pill(wallKind === 'open')}>Mở thông (Phá tường)</button>
                   </div>
                 </div>
-                <div role="group" aria-label={`Màu tường ${WALL_NAMES[wall]}`} className="flex flex-wrap items-center gap-2" data-testid="wall-colors">
-                  <span className="text-sm font-semibold text-fg">Màu:</span>
-                  <button type="button" aria-pressed={!wallSetting?.color} onClick={() => commit(setWall(edit, wall, wallSetting ? { color: null } : null))} className={pill(!wallSetting?.color)}>Như thiết kế</button>
-                  {WALL_PALETTE.map((p) => (
-                    <button
-                      key={p.hex}
-                      type="button"
-                      title={p.label}
-                      aria-label={p.label}
-                      aria-pressed={wallSetting?.color === p.hex}
-                      onClick={() => commit(setWall(edit, wall, { kind: wallKind, color: p.hex }))}
-                      className={`h-touch w-touch rounded-control border-2 ${wallSetting?.color === p.hex ? 'border-primary' : 'border-line-strong'} ${focusRing}`}
-                      style={{ backgroundColor: p.hex }}
-                    />
-                  ))}
-                  {wallSetting && <button type="button" onClick={() => commit(setWall(edit, wall, null))} className="text-sm font-semibold text-brand underline">Tường này về như thiết kế</button>}
-                </div>
+                {wallKind !== 'open' && (
+                  <div role="group" aria-label={`Màu tường ${WALL_NAMES[wall]}`} className="flex flex-wrap items-center gap-2" data-testid="wall-colors">
+                    <span className="text-sm font-semibold text-fg">Màu:</span>
+                    <button type="button" aria-pressed={!wallSetting?.color} onClick={() => commit(setWall(edit, wall, wallSetting ? { color: null } : null))} className={pill(!wallSetting?.color)}>Như thiết kế</button>
+                    {WALL_PALETTE.map((p) => (
+                      <button
+                        key={p.hex}
+                        type="button"
+                        title={p.label}
+                        aria-label={p.label}
+                        aria-pressed={wallSetting?.color === p.hex}
+                        onClick={() => commit(setWall(edit, wall, { kind: wallKind, color: p.hex }))}
+                        className={`h-touch w-touch rounded-control border-2 ${wallSetting?.color === p.hex ? 'border-primary' : 'border-line-strong'} ${focusRing}`}
+                        style={{ backgroundColor: p.hex }}
+                      />
+                    ))}
+                    {wallSetting && <button type="button" onClick={() => commit(setWall(edit, wall, null))} className="text-sm font-semibold text-brand underline">Tường này về như thiết kế</button>}
+                  </div>
+                )}
+                {curSize && sizeBounds && (
+                  <div className="space-y-2 rounded-panel border border-line bg-surface-muted p-3" data-testid="room-size-panel">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-extrabold text-fg">Kích thước sàn phòng (Hướng B)</span>
+                      {shown?.size && (
+                        <button type="button" onClick={() => commit(setRoomSize(base, edit, null, liveBaseColliders))} className="text-xs font-semibold text-brand underline">
+                          Về kích thước gốc ({fmt(base.size.w)} × {fmt(base.size.d)} m)
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="space-y-1 text-xs font-semibold text-fg-secondary">
+                        <span>Rộng W (m) — tối thiểu {fmt(sizeBounds.minW)} m</span>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min={sizeBounds.minW}
+                            max={ROOM_SIZE_RANGE.max}
+                            step="0.2"
+                            value={curSize.w}
+                            onChange={(e) => commit(setRoomSize(base, edit, { w: Number(e.target.value) }, liveBaseColliders))}
+                            className="flex-1 accent-brand"
+                          />
+                          <input
+                            type="number"
+                            min={sizeBounds.minW}
+                            max={ROOM_SIZE_RANGE.max}
+                            step="0.05"
+                            value={curSize.w}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (Number.isFinite(v)) commit(setRoomSize(base, edit, { w: v }, liveBaseColliders));
+                            }}
+                            className={`${inputCls} w-24 py-1 text-xs`}
+                          />
+                        </div>
+                      </label>
+                      <label className="space-y-1 text-xs font-semibold text-fg-secondary">
+                        <span>Sâu D (m) — tối thiểu {fmt(sizeBounds.minD)} m</span>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min={sizeBounds.minD}
+                            max={ROOM_SIZE_RANGE.max}
+                            step="0.2"
+                            value={curSize.d}
+                            onChange={(e) => commit(setRoomSize(base, edit, { d: Number(e.target.value) }, liveBaseColliders))}
+                            className="flex-1 accent-brand"
+                          />
+                          <input
+                            type="number"
+                            min={sizeBounds.minD}
+                            max={ROOM_SIZE_RANGE.max}
+                            step="0.05"
+                            value={curSize.d}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (Number.isFinite(v)) commit(setRoomSize(base, edit, { d: v }, liveBaseColliders));
+                            }}
+                            className={`${inputCls} w-24 py-1 text-xs`}
+                          />
+                        </div>
+                      </label>
+                    </div>
+                    <p className="text-xs text-fg-muted">
+                      Tối thiểu {fmt(sizeBounds.minW)} m × {fmt(sizeBounds.minD)} m để không cắt vào nội thất trong phòng.
+                    </p>
+                  </div>
+                )}
               </>
             )}
             {data.isShell && (
@@ -661,14 +1165,14 @@ export default function RoomEditor({ onDirtyChange }) {
                 <button type="button" onClick={() => askRemove()} disabled={!selItem} className={btnSecondary}>Xoá</button>
               </div>
             )}
-            {hasExplicit && (
+            {mode === 'layout' && hasPlan && (
               <div className="space-y-1">
-                <h2 className="font-extrabold text-fg">{data.isShell ? 'Khung ảnh của sảnh (nhìn từ trên)' : 'Sơ đồ phòng · standee'}</h2>
-                <PlanView meta={meta} isShell={data.isShell} selected={item} onSelect={onSelect} onMove={onPlanMove} />
+                <h2 className="font-extrabold text-fg">{data.isShell ? 'Khung ảnh của sảnh (nhìn từ trên)' : 'Sơ đồ phòng · standee, nội thất & điểm thông tin'}</h2>
+                <PlanView {...planViewProps} />
               </div>
             )}
             <p className="text-sm text-fg-muted">
-              Kéo để dời (giữ Alt: không bám lưới 0,05 m) · kéo ô đỏ ở góc khung / mép cửa để đổi cỡ · mũi tên dời 0,05 m (Shift: 0,25 m) · Delete xoá · R xoay khung đặt tự do 45°.
+              Kéo để dời (giữ Alt: không bám lưới 0,05 m) · kéo ô đỏ ở góc khung / mép cửa để đổi cỡ · mũi tên dời 0,05 m (Shift: 0,25 m) · Delete xoá / ẩn · R xoay 45°.
             </p>
           </div>
 
@@ -680,9 +1184,196 @@ export default function RoomEditor({ onDirtyChange }) {
                 override={overrideFromEdit(base, shown, { shell: data.isShell })}
                 isShell={data.isShell}
                 shellScale={data.shellScale ?? 1}
-                focus={mode === 'content' && pointSel ? base.points?.find((p) => p.id === pointSel) ?? null : null}
+                focus={focusPoint}
+                exhibits={boot.exhibits}
+                images={boot.images}
+                selectedTarget={
+                  item
+                    ? { kind: item.kind, id: item.id }
+                    : pointSel
+                      ? { kind: 'point', id: pointSel }
+                      : propSel
+                        ? { kind: 'prop', id: propSel }
+                        : itemSel
+                          ? { kind: 'item', id: itemSel }
+                          : null
+                }
+                onSceneItemsChange={setSceneItems}
+                onTransformTarget={(target, delta) => commit(applyTargetTransform(base, edit, target, delta))}
+                onResetTarget={(target) => commit(resetTargetTransform(base, edit, target))}
+                onDeleteTarget={(target) => {
+                  const r = deleteTargetTransform(base, edit, target);
+                  if (r?.error) {
+                    flash(r.error);
+                  } else if (r?.edit) {
+                    commit(r.edit);
+                    if (r.deleted || r.hidden) {
+                      if (target.kind === 'frame') setItem(null);
+                      else if (target.kind === 'point') setPointSel(null);
+                      else if (target.kind === 'prop') setPropSel(null);
+                      else if (target.kind === 'item') setItemSel(null);
+                    }
+                  }
+                }}
+                onPick={(target) => {
+                  if (target.kind === 'frame') {
+                    const f = meta.frames.find((x) => x.id === target.id);
+                    onSelect({ kind: 'frame', id: target.id, wall: f && isWallFrame(f) ? f.wall : undefined });
+                  } else if (target.kind === 'point') {
+                    selectPointItem(target.id);
+                    if (mode !== 'content') setMode('content');
+                  } else if (target.kind === 'prop') {
+                    selectPropItem(target.id);
+                    if (mode !== 'props') setMode('props');
+                  } else if (target.kind === 'item') {
+                    selectSceneItem(target.id);
+                  }
+                }}
               />
             </div>
+            {itemSel && (() => {
+              const si = sceneItems.find((x) => x.id === itemSel);
+              const ov = shown?.items?.[itemSel] ?? {};
+              return (
+                <section className="space-y-2 rounded-panel border border-line bg-surface p-3 text-xs" data-testid="editor-item-detail">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-extrabold text-fg">🪑 {si?.label || itemSel}</h2>
+                    <button
+                      type="button"
+                      onClick={() => commit(resetSceneItem(edit, itemSel))}
+                      disabled={!edit?.items?.[itemSel]}
+                      className="font-semibold text-brand underline disabled:opacity-50"
+                    >
+                      Về gốc
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <label className="space-y-0.5 text-fg-secondary">
+                      <span>dx (m)</span>
+                      <input
+                        type="number"
+                        step={0.05}
+                        value={ov.dx ?? 0}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v)) commit(moveSceneItem(base, edit, itemSel, { dx: v }, { free: true }));
+                        }}
+                        className={inputCls}
+                      />
+                    </label>
+                    <label className="space-y-0.5 text-fg-secondary">
+                      <span>dz (m)</span>
+                      <input
+                        type="number"
+                        step={0.05}
+                        value={ov.dz ?? 0}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v)) commit(moveSceneItem(base, edit, itemSel, { dz: v }, { free: true }));
+                        }}
+                        className={inputCls}
+                      />
+                    </label>
+                    <label className="space-y-0.5 text-fg-secondary">
+                      <span>dy (m)</span>
+                      <input
+                        type="number"
+                        step={0.05}
+                        value={ov.dy ?? 0}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v)) commit(moveSceneItem(base, edit, itemSel, { dy: v }, { free: true }));
+                        }}
+                        className={inputCls}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button type="button" onClick={() => commit(rotateSceneItem(edit, itemSel, -45))} className={btnSecondary}>-45°</button>
+                    <button type="button" onClick={() => commit(rotateSceneItem(edit, itemSel, 45))} className={btnSecondary}>+45°</button>
+                    <input
+                      aria-label="Góc xoay vật thể (độ)"
+                      type="number"
+                      min={-360}
+                      max={360}
+                      step={15}
+                      value={ov.rot ?? 0}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (Number.isFinite(v) && v >= -360 && v <= 360) commit(updateSceneItem(edit, itemSel, { rot: v }));
+                      }}
+                      className={`${inputCls} w-20`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => { commit(setSceneItemHidden(edit, itemSel, true)); setItemSel(null); }}
+                      className={btnSecondary}
+                    >
+                      Ẩn vật thể
+                    </button>
+                  </div>
+                </section>
+              );
+            })()}
+            {pointSel && (() => {
+              const pv = pointView(base, shown, pointSel);
+              if (!pv || typeof pv.x !== 'number' || typeof pv.z !== 'number') return null;
+              return (
+                <section className="space-y-2 rounded-panel border border-line bg-surface p-3 text-xs" data-testid="editor-point-detail">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-extrabold text-fg">📍 {pv.title || pv.id}</h2>
+                    <button
+                      type="button"
+                      onClick={() => commit(resetTargetTransform(base, edit, { kind: 'point', id: pointSel }))}
+                      className="font-semibold text-brand underline"
+                    >
+                      Về gốc
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <label className="space-y-0.5 text-fg-secondary">
+                      <span>X (m)</span>
+                      <input
+                        type="number"
+                        step={0.05}
+                        value={pv.x}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v)) commit(movePoint(base, edit, pointSel, { x: v }, { free: true }));
+                        }}
+                        className={inputCls}
+                      />
+                    </label>
+                    <label className="space-y-0.5 text-fg-secondary">
+                      <span>Y (m)</span>
+                      <input
+                        type="number"
+                        step={0.05}
+                        value={pv.y ?? 1.5}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v)) commit(movePoint(base, edit, pointSel, { y: v }, { free: true }));
+                        }}
+                        className={inputCls}
+                      />
+                    </label>
+                    <label className="space-y-0.5 text-fg-secondary">
+                      <span>Z (m)</span>
+                      <input
+                        type="number"
+                        step={0.05}
+                        value={pv.z}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v)) commit(movePoint(base, edit, pointSel, { z: v }, { free: true }));
+                        }}
+                        className={inputCls}
+                      />
+                    </label>
+                  </div>
+                </section>
+              );
+            })()}
             {mode === 'layout' && selItem && (
               <section className="space-y-1 rounded-panel border border-line p-3" data-testid="item-detail">
                 <h2 className="font-extrabold text-fg">{item.kind === 'door' ? 'Cửa' : 'Khung'} {selItem.id}</h2>
@@ -701,18 +1392,21 @@ export default function RoomEditor({ onDirtyChange }) {
               <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-warning-foreground" data-testid="room-warnings">{check.warnings.map((m, i) => <li key={i}>{m}</li>)}</ul>
               {!data.isShell && !data.floor && <p className="mt-2 text-sm text-fg-muted">Phòng chưa đặt lên tầng nào, chưa kiểm tra được lối ra hành lang.</p>}
             </section>
-            <section className={mode === 'content' ? 'hidden' : ''}>
+            <section className={mode !== 'layout' ? 'hidden' : ''}>
               <h2 className="mb-1 font-extrabold text-fg">Khung ảnh ({meta.frames.length})</h2>
               <ul className="max-h-48 space-y-1 overflow-y-auto" data-testid="frame-list">
-                {meta.frames.map((f) => (
-                  <li key={f.id}>
-                    <button type="button" onClick={() => onSelect({ kind: 'frame', id: f.id, wall: isWallFrame(f) ? f.wall : undefined })} className={`flex w-full items-center gap-2 rounded-control p-1 text-left text-sm hover:bg-surface-hover ${item?.id === f.id && item.kind === 'frame' ? 'bg-surface-hover' : ''} ${focusRing}`}>
-                      {thumbs[f.id] ? <img src={thumbs[f.id]} alt="" className="h-8 w-8 rounded-control object-cover" /> : <span className="h-8 w-8 rounded-control bg-surface-muted" aria-hidden="true" />}
-                      <span className="font-semibold text-fg">{f.id}</span>
-                      <span className="text-fg-muted">{isWallFrame(f) ? `tường ${WALL_NAMES[f.wall]}` : f.kind === 'standee' ? 'standee' : 'đặt tự do'}{thumbs[f.id] ? ' · có ảnh' : ''}</span>
-                    </button>
-                  </li>
-                ))}
+                {meta.frames.map((f) => {
+                  const hiddenOnOpen = !data.isShell && isWallFrameOnOpenWall(meta, f);
+                  return (
+                    <li key={f.id}>
+                      <button type="button" onClick={() => onSelect({ kind: 'frame', id: f.id, wall: isWallFrame(f) ? f.wall : undefined })} className={`flex w-full items-center gap-2 rounded-control p-1 text-left text-sm hover:bg-surface-hover ${item?.id === f.id && item.kind === 'frame' ? 'bg-surface-hover' : ''} ${hiddenOnOpen ? 'opacity-60' : ''} ${focusRing}`}>
+                        {thumbs[f.id] ? <img src={thumbs[f.id]} alt="" className="h-8 w-8 rounded-control object-cover" /> : <span className="h-8 w-8 rounded-control bg-surface-muted" aria-hidden="true" />}
+                        <span className="font-semibold text-fg">{f.id}</span>
+                        <span className="text-fg-muted">{isWallFrame(f) ? `tường ${WALL_NAMES[f.wall]}` : f.kind === 'standee' ? 'standee' : 'đặt tự do'}{thumbs[f.id] ? ' · có ảnh' : ''}{hiddenOnOpen ? ' · (tạm ẩn do mở tường)' : ''}</span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           </aside>
@@ -727,6 +1421,12 @@ export default function RoomEditor({ onDirtyChange }) {
       {confirmDelete && (
         <ConfirmDialog title="Xoá khung đang treo ảnh?" confirmLabel="Xoá khung" cancelLabel="Giữ lại" onConfirm={() => { const it = confirmDelete; setConfirmDelete(null); doRemove(it); }} onCancel={cancelDelete}>
           <p>Khung {confirmDelete.id} đang treo ảnh. Xoá khung thì ảnh không còn hiện trong tour (ảnh vẫn ở trong Kho ảnh; thêm lại khung cùng mã thì ảnh hiện lại).</p>
+        </ConfirmDialog>
+      )}
+      {confirmPublish && (
+        <ConfirmDialog title="Phòng còn cảnh báo" confirmLabel="Vẫn xuất bản" cancelLabel="Quay lại sửa" onConfirm={() => { setConfirmPublish(null); publishNow(); }} onCancel={cancelConfirmPublish}>
+          <p>Nếu xuất bản bây giờ, phòng sẽ có các cảnh báo sau (bạn có thể sang mục Bố cục tầng để dời vị trí phòng):</p>
+          <ul className="mt-2 max-h-60 list-disc space-y-1 overflow-y-auto pl-5 text-sm">{confirmPublish.map((m, i) => <li key={i}>{m}</li>)}</ul>
         </ConfirmDialog>
       )}
     </section>

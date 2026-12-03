@@ -18,6 +18,10 @@ describe('framePlanShapes', () => {
     expect(f2.z).toBe(-4);
     expect(f2.kind).toBe('wall');
     expect(f2.w).toBe(1.6);
+    expect(f2.rot).toBe(0);
+    expect(typeof f2.y).toBe('number');
+    expect(typeof f2.offset).toBe('number');
+    expect(f2.explicit).toBe(false);
   });
 
   it('standee: số khung standee bằng số phần tử kind standee', () => {
@@ -43,6 +47,22 @@ describe('framePlanShapes', () => {
     expect(p.polygon).toEqual(meta.walkable);
     expect(p.doors).toEqual([]);
     expect(p.frames[0]).toMatchObject({ id: 's1', kind: 'wall', x: -9, z: -5, w: 1.2 });
+  });
+
+  it('bảo vệ phòng thủ trên khung tầng (không có size): bỏ qua khung hỏng thiếu z hoặc z = NaN thay vì văng TypeError', () => {
+    const brokenShellMeta = {
+      id: 'floor1',
+      walkable: [[-10, -5], [10, -5], [10, 7], [-10, 7]],
+      frames: [
+        { id: 's1', x: -9, z: -5, w: 1.2, h: 0.9, rot: 0 },
+        { id: 'bad-nan', x: 2, z: Number.NaN, w: 1.2, h: 0.9, rot: 0 },
+        { id: 'bad-undef', x: 2, z: undefined, w: 1.2, h: 0.9, rot: 0 },
+      ],
+    };
+    expect(() => framePlanShapes(brokenShellMeta)).not.toThrow();
+    const p = framePlanShapes(brokenShellMeta);
+    expect(p.frames).toHaveLength(1);
+    expect(p.frames[0].id).toBe('s1');
   });
 });
 

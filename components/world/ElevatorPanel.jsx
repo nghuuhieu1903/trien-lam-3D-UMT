@@ -76,7 +76,7 @@ export default function ElevatorPanel({ floors, currentId, onSelect, targetId = 
                   soon
                     ? 'border-line bg-surface-muted text-fg-subtle opacity-50 cursor-not-allowed'
                     : lit
-                      ? 'border-primary bg-primary text-white shadow-glow-sm'
+                      ? 'border-primary bg-primary text-primary-foreground shadow-glow-sm'
                       : 'border-line-strong bg-surface text-fg hover:bg-surface-hover'
                 }`}
               >

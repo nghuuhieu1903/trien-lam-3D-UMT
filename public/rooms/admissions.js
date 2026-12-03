@@ -2,11 +2,14 @@
 // trong umt_3d_virtual_campus_tour_a_kh_ng_gian_3d.html, theo khuôn phòng (lib/rooms/contract.js).
 import * as kit from './_lib/umt-kit.js';
 
+const ORIG_W = 14.0;
+const ORIG_L = 12.0;
+
 export const meta = {
   id: 'admissions',
   name: 'Phòng Tuyển Sinh',
   floor: 1,
-  size: { w: 14.0, d: 12.0, h: 3.7 },
+  size: { w: 14.0, d: 12.0, h: 5.0 },
   doors: [
     // cửa kính đôi "EXIT LỐI THOÁT" ở vách kính bên trái (-X), thông ra hành lang Sảnh Tầng 1
     { id: 'main', wall: 'W', offset: 2.45, width: 2.0, height: 2.6 },
@@ -16,6 +19,8 @@ export const meta = {
     { id: 'f2', wall: 'E', offset: -4.75, y: 1.7, w: 1.4, h: 1.0 },
     { id: 'f3', wall: 'E', offset: -2.6, y: 1.7, w: 1.4, h: 1.0 },
     { id: 'f4', wall: 'E', offset: -0.45, y: 1.7, w: 1.4, h: 1.0 },
+    { id: 'board-journey', kind: 'standee', x: -5.02, y: 1.15, z: 1.35, rot: -90, w: 1.35, h: 0.92, standX: -0.8, standZ: 0.25 },
+    { id: 'art-lotus', kind: 'standee', x: -4.92, y: 1.08, z: -1.05, rot: -96.9, w: 1.48, h: 0.96, standX: -0.8, standZ: -0.8 },
   ],
   spawn: { x: -0.3, z: -0.2, facing: 'N' },
   points: [
@@ -65,14 +70,14 @@ export const meta = {
     },
     {
       id: 'adm-curved-beam',
-      title: 'Dầm Vòm Trần Màu Đồng Cam Đất, Miệng Gió Xoáy & Nơ Hồng',
+      title: 'Dầm Vòm Trần Màu Đồng Cam Đất, Trần LED Phẳng & Nơ Hồng',
       tag: 'Kiến Trúc Trần & Lối Ra Sảnh',
-      desc: 'Trên trần nổi bật với dải dầm vòm cong mềm mại sơn hiệu ứng màu nâu đồng/cam đất có hắt sáng LED ấm áp, kết hợp các miệng gió điều hòa khuếch tán tròn xoáy treo nơ hồng lớn rực rỡ. Cửa kính đôi bên trái có biển "EXIT LỐI THOÁT" dẫn thẳng ra hành lang Sảnh Tầng 1 và ONE UMT HUB.',
+      desc: 'Trên hệ trần phẳng sáng đồng bộ gắn đèn LED âm trần nổi bật dải dầm vòm cong mềm mại sơn hiệu ứng màu nâu đồng/cam đất ấm áp kết hợp đôi nơ hồng lớn rực rỡ. Cửa kính đôi bên trái có biển "EXIT LỐI THOÁT" dẫn thẳng ra hành lang Sảnh Tầng 1 và ONE UMT HUB.',
       specs: [
         { label: 'Điểm nhấn trần', value: 'Dầm vòm cong Cam đất & Nơ hồng' },
         { label: 'Kết nối', value: 'Cửa kính thông ra Sảnh Tầng 1' },
       ],
-      x: -0.5, y: 3.25, z: -0.5, standX: -0.8, standZ: 0.5,
+      x: -0.5, y: 4.35, z: -0.5, standX: -0.8, standZ: 0.5,
     },
   ],
   // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
@@ -95,25 +100,21 @@ export const meta = {
     'cert.thanks.title': { label: 'Khung thư cảm ơn – tiêu đề', default: 'THƯ CẢM ƠN', maxLength: 30 },
     'cert.team': { label: 'Khung giấy khen / thư cảm ơn – tên đội', default: 'Team Tuyển Sinh', maxLength: 40 },
   },
+  displayZones: {
+    'board-journey': {
+      label: 'Bảng sơ đồ Hành trình Tân sinh viên',
+      textKeys: ['board.title', 'board.step1', 'board.step2', 'board.step3'],
+      pointId: 'adm-consult-table',
+    },
+    'art-lotus': {
+      label: 'Giá vẽ Tranh Hoa Sen',
+      textKeys: [],
+      pointId: 'adm-consult-table',
+    },
+  },
 };
 
 // ------------------------------------------------------------------ texture riêng của phòng
-
-// Miệng gió điều hòa tròn nhiều vòng xoáy (createRoundSwirlDiffuserTexture)
-function createRoundSwirlDiffuserTexture(THREE, ctx) {
-  const canvas = ctx.createCanvas(256, 256);
-  const g = canvas.getContext('2d');
-  g.fillStyle = '#f8fafc';
-  g.fillRect(0, 0, 256, 256);
-  [110, 88, 66, 44, 22].forEach((r, idx) => {
-    g.beginPath();
-    g.arc(128, 128, r, 0, Math.PI * 2);
-    g.strokeStyle = idx % 2 === 0 ? '#334155' : '#94a3b8';
-    g.lineWidth = idx === 0 ? 6 : 5;
-    g.stroke();
-  });
-  return kit.canvasTexture(THREE, canvas);
-}
 
 // Tranh hoa sen (mode 0) / sơ đồ hành trình tân sinh viên (mode 1) – drawAdmissionsLotusArt
 function createAdmissionsArtTexture(THREE, ctx, mode = 0) {
@@ -296,7 +297,6 @@ export function build(THREE, ctx) {
     group.add(obj);
     return obj;
   };
-  const glow = (color) => new THREE.MeshBasicMaterial({ color }); // đèn tự phát sáng
   const glass = (w, h, d, opacity = 0.28) =>
     kit.box(THREE, ctx, w, h, d, 0xe0f2fe, { transparent: true, opacity, outlineOpacity: 0.3 });
   const plant = (x, z, s) => {
@@ -304,65 +304,54 @@ export function build(THREE, ctx) {
     colliders.push({ x, z, w: 0.7, d: 0.7 });
   };
 
-  // 1. Sàn thảm ô xám be, trần kem
+  // 1. Sàn thảm ô xám be, trần phẳng đồng bộ + lưới đèn LED âm trần
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { map: kit.createOneHubCarpetTexture(THREE, ctx), repeat: [W / 1.2, L / 1.2] }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0xeae2d3));
-  ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.y = H;
-  group.add(ceiling);
+  group.add(kit.createCeiling(THREE, ctx, W, L, H));
 
-  // 2. Dầm vòm cong cam đất (22 đoạn), miệng gió xoáy, đèn LED âm trần
+  // 2. Dầm vòm cong cam đất (22 đoạn) & đôi nơ hồng treo trần
   const beam = kit.parts(THREE);
   for (let i = 0; i < 22; i++) {
     const angle = -Math.PI * 0.15 + (i / 21) * Math.PI * 1.15;
-    beam.box(0.92, 0.26, 0.34, 0xb85d2e, {
-      pos: [Math.cos(angle) * 4.8 - 0.5, H - 0.13, Math.sin(angle) * 4.2 - 0.8],
+    beam.box(0.92, 0.22, 0.34, 0xb85d2e, {
+      pos: [Math.cos(angle) * 4.8 - 0.5, H - 0.11, Math.sin(angle) * 4.2 - 0.8],
       rot: [0, -angle, 0],
     });
   }
   group.add(beam.mesh(ctx, { outlineColor: 0x7c2d12, outlineOpacity: 0.32 }));
 
   const swirls = [
-    { x: 0.4, z: -3.2 },
-    { x: -3.6, z: -2.2, bow: true }, // nơ hồng trên lối cửa kính
-    { x: -3.6, z: 1.8 },
-    { x: 2.2, z: 2.4, bow: true }, // nơ hồng trên dãy bàn sau
-    { x: 3.4, z: -0.6 },
+    { x: -3.6, z: -2.2 }, // nơ hồng trên lối cửa kính
+    { x: 2.2, z: 2.4 }, // nơ hồng trên dãy bàn sau
   ];
-  const diffusers = kit.parts(THREE);
-  swirls.forEach((sp) => diffusers.cyl(0.34, 0.34, 0.03, 24, 0xffffff, { pos: [sp.x, H - 0.02, sp.z] }));
-  group.add(diffusers.mesh(ctx, { map: createRoundSwirlDiffuserTexture(THREE, ctx), outline: false }));
-  const bows = swirls
-    .filter((sp) => sp.bow)
-    .map((sp) => add(createPinkCeilingBow(THREE, ctx), sp.x, H - 0.26, sp.z, sp.x < 0 ? Math.PI / 2 : Math.PI));
-
-  const ledPos = [];
-  [-4.5, -1.8, 0.8, 3.5].forEach((lx) => [-3.8, -1.0, 1.8, 4.0].forEach((lz) => ledPos.push([lx, lz])));
-  const leds = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.12, 0.025, 14), glow(0xffffff), ledPos.length);
-  const m4 = new THREE.Matrix4();
-  ledPos.forEach(([x, z], i) => leds.setMatrixAt(i, m4.makeTranslation(x, H - 0.015, z)));
-  group.add(leds);
+  const bows = swirls.map((sp) => add(createPinkCeilingBow(THREE, ctx), sp.x, H - 0.26, sp.z, sp.x < 0 ? Math.PI / 2 : Math.PI));
 
   // 3. Tường: vữa xám be; W là vách kính có cửa đôi; mảng màu tường sau (S) và tường phải (E)
+  const isOpen = (w) => meta.walls?.[w]?.kind === 'open';
   group.add(kit.buildWalls(THREE, ctx, meta, { color: 0xd6d1c7, glassWalls: ['W'] }).group);
-  group.add(kit.buildFrames(THREE, ctx, meta));
+  group.add(kit.buildFrames(THREE, ctx, { ...meta, frames: meta.frames.filter((f) => !meta.displayZones?.[f.id]) }));
   const paint = kit.parts(THREE);
   const inS = L / 2 - 0.104;
-  paint.box(4.1, H, 0.008, 0xb45309, { pos: [4.85, H / 2, inS] }); // cam đất
-  paint.box(4.5, H, 0.008, 0xd98282, { pos: [0.55, H / 2, inS] }); // hồng san hô
-  paint.box(5.2, H, 0.008, 0xc4c4c0, { pos: [-4.3, H / 2, inS] }); // xám bê tông
-  paint.box(0.008, H, 5.5, 0xb85d2e, { pos: [W / 2 - 0.104, H / 2, 3.15] }); // tường phải cam đất
-  group.add(paint.mesh(ctx, { outline: false }));
-  const exitSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.9, 0.34),
-    ctx.toon(ctx.palette.white, { map: kit.createDoorSignTexture(THREE, ctx, 'EXIT', 'LỐI THOÁT', '#16a34a') }),
-  );
-  add(exitSign, -W / 2 + 0.13, 2.95, -2.45, kit.FACING_ROT.W);
+  if (!isOpen('S') && meta.walls?.S?.kind !== 'glass') {
+    paint.box(4.1, H, 0.008, 0xb45309, { pos: [4.85, H / 2, inS] }); // cam đất
+    paint.box(4.5, H, 0.008, 0xd98282, { pos: [0.55, H / 2, inS] }); // hồng san hô
+    paint.box(5.2, H, 0.008, 0xc4c4c0, { pos: [-4.3, H / 2, inS] }); // xám bê tông
+  }
+  if (!isOpen('E') && meta.walls?.E?.kind !== 'glass') {
+    paint.box(0.008, H, 5.5, 0xb85d2e, { pos: [W / 2 - 0.104, H / 2, 3.15] }); // tường phải cam đất
+  }
+  if (!paint.empty) group.add(paint.mesh(ctx, { outline: false }));
+  if (!isOpen('W')) {
+    const exitSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.9, 0.34),
+      ctx.toon(ctx.palette.white, { map: kit.createDoorSignTexture(THREE, ctx, 'EXIT', 'LỐI THOÁT', '#16a34a') }),
+    );
+    add(exitSign, -W / 2 + 0.13, 2.95, -2.45, kit.FACING_ROT.W);
+  }
 
   // 4. Góc trước trái (áp tường N): chậu cây, hộc tủ trắng, tủ gỗ + máy in Brother (pano_f_8)
-  const NZ = -L / 2 + 0.4;
+  const NZ = -ORIG_L / 2 + 0.4;
   plant(-4.25, NZ + 0.05, 1.08);
   const front = kit.parts(THREE);
   front.box(0.54, 0.62, 0.56, 0xf8fafc, { pos: [-3.45, 0.31, NZ] });
@@ -372,8 +361,8 @@ export function build(THREE, ctx) {
   colliders.push({ x: -2.825, z: NZ, w: 1.8, d: 0.6 });
 
   // 5. Phòng kính Quản lý (x -1.6…4.8, z -3.55…-5.9): decal hộp quà, 4 ghế màu, bàn + quản lý, flipchart
-  add(glass(6.4, H - 0.2, 0.06), 1.6, (H - 0.2) / 2, -3.55);
-  add(glass(0.06, H - 0.2, 2.35), -1.6, (H - 0.2) / 2, -4.72);
+  add(glass(6.4, H, 0.06), 1.6, H / 2, -3.55);
+  add(glass(0.06, H, 2.35), -1.6, H / 2, -4.72);
   colliders.push({ x: 1.6, z: -3.55, w: 6.4, d: 0.12 }, { x: -1.6, z: -4.72, w: 0.12, d: 2.35 });
   front.box(0.06, 1.65, 0.06, 0xd4a373, { pos: [2.75, 1.05, -3.5] }); // tay nắm cửa kính
   const gifts = kit.parts(THREE);
@@ -478,8 +467,9 @@ export function build(THREE, ctx) {
   colliders.push({ x: 2.85, z: 0.95, w: 0.45, d: 1.9 });
 
   // Cột tròn bê tông xám lớn phía sau phải (pano_r_8)
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, H - 0.05, 28), ctx.toon(0xbec3c9));
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, H, 36), ctx.toon(0xbec3c9));
   kit.addOutline(THREE, ctx, column, 0x475569, 0.35);
+  kit.addColumnCap(THREE, column, 1.15, H / 2 - 0.255, 36);
   add(column, 4.85, H / 2, 2.35);
   colliders.push(...kit.circleColliders(4.85, 2.35, 1.15));
 
@@ -493,7 +483,12 @@ export function build(THREE, ctx) {
   [0.85, -0.15].forEach((vz) => {
     consult.box(0.48, 0.05, 0.48, 0x334155, { pos: [-1.58, 0.44, vz] });
     consult.box(0.05, 0.54, 0.46, 0xcbd5e1, { pos: [-1.35, 0.72, vz] });
-    consult.cyl(0.03, 0.28, 0.42, 10, 0x0f172a, { pos: [-1.58, 0.21, vz] });
+    consult.cyl(0.03, 0.03, 0.41, 14, 0x334155, { pos: [-1.58, 0.21, vz] });
+    consult.cyl(0.24, 0.24, 0.03, 18, 0x0f172a, { pos: [-1.58, 0.015, vz] });
+    consult.box(0.46, 0.05, 0.46, 0x1e293b, { pos: [-3.08, 0.44, vz] });
+    consult.box(0.05, 0.5, 0.44, 0x1e293b, { pos: [-3.29, 0.7, vz] });
+    consult.cyl(0.03, 0.03, 0.41, 14, 0x334155, { pos: [-3.08, 0.21, vz] });
+    consult.cyl(0.22, 0.22, 0.03, 18, 0x0f172a, { pos: [-3.08, 0.015, vz] });
   });
   group.add(consult.mesh(ctx));
   colliders.push({ x: -2.35, z: 0.35, w: 1.05, d: 2.2 });
@@ -556,8 +551,19 @@ export function build(THREE, ctx) {
   easels.box(0.35, 1.45, 0.85, 0xf8fafc, { pos: [-5.12, 0.72, -1.05] }); // giá tranh hoa sen
   group.add(easels.mesh(ctx, { outlineColor: 0x78350f, outlineOpacity: 0.3 }));
 
-  const mindmap = kit.box(THREE, ctx, 0.05, 0.92, 1.35, 0xffffff, { map: createAdmissionsArtTexture(THREE, ctx, 1), outlineColor: 0xd4a373 });
-  add(mindmap, -5.05, 1.15, 1.35);
+  const hasFrame = (id) => (meta.frames || []).some((f) => f.id === id);
+  if (hasFrame('board-journey')) {
+    add(kit.box(THREE, ctx, 0.05, 0.92, 1.35, 0x1e293b, { outlineColor: 0xd4a373 }), -5.05, 1.15, 1.35);
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.35, 0.92),
+      new THREE.MeshBasicMaterial({ map: createAdmissionsArtTexture(THREE, ctx, 1) }),
+    );
+    plate.name = 'frame:board-journey';
+    plate.userData.keepWhenEmpty = true;
+    add(plate, -5.02, 1.15, 1.35, Math.PI / 2);
+  } else {
+    add(kit.box(THREE, ctx, 0.05, 0.92, 1.35, 0xffffff, { map: createAdmissionsArtTexture(THREE, ctx, 1), outlineColor: 0xd4a373 }), -5.05, 1.15, 1.35);
+  }
   colliders.push({ x: -5.07, z: 1.35, w: 0.3, d: 1.4 });
 
   const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.04, 32), ctx.toon('#ffffff', { map: createLuckyWheelTexture(THREE, ctx) }));
@@ -565,8 +571,18 @@ export function build(THREE, ctx) {
   add(wheel, -5.02, 1.62, 0.15);
   colliders.push({ x: -5.05, z: 0.15, w: 0.3, d: 0.95 });
 
-  const lotus = kit.box(THREE, ctx, 0.05, 0.96, 1.48, 0xffffff, { map: createAdmissionsArtTexture(THREE, ctx, 0) });
-  add(lotus, -4.95, 1.08, -1.05, 0.12);
+  if (hasFrame('art-lotus')) {
+    add(kit.box(THREE, ctx, 0.05, 0.96, 1.48, 0x1e293b), -4.95, 1.08, -1.05, 0.12);
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.48, 0.96),
+      new THREE.MeshBasicMaterial({ map: createAdmissionsArtTexture(THREE, ctx, 0) }),
+    );
+    plate.name = 'frame:art-lotus';
+    plate.userData.keepWhenEmpty = true;
+    add(plate, -4.92, 1.08, -1.05, Math.PI / 2 + 0.12);
+  } else {
+    add(kit.box(THREE, ctx, 0.05, 0.96, 1.48, 0xffffff, { map: createAdmissionsArtTexture(THREE, ctx, 0) }), -4.95, 1.08, -1.05, 0.12);
+  }
   colliders.push(kit.rotCollider(-5.03, -1.05, 0.45, 1.5, 0.12));
 
   // chậu cây cạnh cửa kính đôi (dời sát vách kính, phía nam lối cửa)

@@ -46,6 +46,15 @@ describe('ctx.mat(kind)', () => {
     expect(ctx.mat('glass').roughness).toBeLessThan(0.2);
     expect(ctx.mat('floorCarpet').roughness).toBeGreaterThan(ctx.mat('floorTile').roughness);
   });
+  it('ceiling surface uses #F1F5F9 colour and emissive #F1F5F9 @ 0.32 in high quality', () => {
+    setSurfaceQuality(null);
+    const ctx = createRoomCtx(THREE);
+    const ceil = ctx.mat('ceiling');
+    expect(ceil).toBeInstanceOf(THREE.MeshStandardMaterial);
+    expect(ceil.color.getHexString()).toBe('f1f5f9');
+    expect(ceil.emissive.getHexString()).toBe('f1f5f9');
+    expect(ceil.emissiveIntensity).toBeCloseTo(0.32, 5);
+  });
   it('caches by kind + colour, gives a fresh material when other options are passed', () => {
     const ctx = createRoomCtx(THREE);
     const a = ctx.mat('fabric', { color: '#1d4ed8' });
@@ -164,6 +173,11 @@ describe('low quality (software GL) fallback', () => {
       // ảnh màu của loại vẫn giữ (sàn gỗ không thành trắng trơn), uv theo mét
       expect(ctx.mat('floorWood').map).toBeTruthy();
       expect(ctx.mat('floorWood').userData.worldUV).toBe(true);
+      const ceil = ctx.mat('ceiling');
+      expect(ceil).toBeInstanceOf(THREE.MeshLambertMaterial);
+      expect(ceil.color.getHexString()).toBe('f1f5f9');
+      expect(ceil.emissive.getHexString()).toBe('f1f5f9');
+      expect(ceil.emissiveIntensity).toBeCloseTo(0.32, 5);
     } finally {
       setSurfaceQuality(null);
     }

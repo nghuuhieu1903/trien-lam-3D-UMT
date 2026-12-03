@@ -4,10 +4,22 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { getSession, logout as apiLogout, setUnauthorizedHandler } from '@/lib/admin/api';
 import LoginForm from './LoginForm';
 
-// Cổng đăng nhập: chỉ vẽ `children` khi đã có phiên. children có thể là hàm nhận { logout }.
+// Cổng đăng nhập Gentelella v4: chỉ vẽ `children` khi đã có phiên.
 export default function AdminGate({ children }) {
   const [state, setState] = useState('loading'); // loading | login | in | error
   const [message, setMessage] = useState('');
+  const [theme, setTheme] = useState('dark');
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('umt_admin_theme');
+      if (saved === 'light' || saved === 'dark') {
+        setTheme(saved);
+      }
+    } catch {
+      // Bỏ qua lỗi truy cập localStorage
+    }
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -33,24 +45,46 @@ export default function AdminGate({ children }) {
     try {
       await apiLogout();
     } catch {
-      // dù lỗi vẫn quay về form đăng nhập
+      // Dù lỗi mạng vẫn quay về form đăng nhập
     }
     setMessage('');
     setState('login');
   }, []);
 
+  const wrapperCls = `admin-gentelella ${theme === 'dark' ? 'dark' : ''}`;
+
   if (state === 'loading') {
-    return <main className="flex min-h-screen items-center justify-center bg-surface-muted text-fg-muted" role="status">Đang tải…</main>;
-  }
-  if (state === 'error') {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-surface-muted p-6">
-        <p role="alert" className="rounded-panel bg-surface px-6 py-4 font-semibold text-fg shadow-xl">{message}</p>
-      </main>
+      <div className={wrapperCls}>
+        <main className="flex min-h-screen items-center justify-center bg-canvas text-fg-muted" role="status">
+          <div className="flex items-center gap-3 font-medium">
+            <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-success border-t-transparent" aria-hidden="true" />
+            <span>Đang tải thông tin phiên…</span>
+          </div>
+        </main>
+      </div>
     );
   }
-  if (state === 'login') {
-    return <LoginForm notice={message} onSuccess={() => { setMessage(''); setState('in'); }} />;
+
+  if (state === 'error') {
+    return (
+      <div className={wrapperCls}>
+        <main className="flex min-h-screen items-center justify-center bg-canvas p-6">
+          <div role="alert" className="w-full max-w-md rounded-panel border border-line bg-surface p-6 shadow-xl">
+            <p className="font-semibold text-fg">{message}</p>
+          </div>
+        </main>
+      </div>
+    );
   }
+
+  if (state === 'login') {
+    return (
+      <div className={wrapperCls}>
+        <LoginForm notice={message} onSuccess={() => { setMessage(''); setState('in'); }} />
+      </div>
+    );
+  }
+
   return typeof children === 'function' ? children({ logout }) : children;
 }

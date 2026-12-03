@@ -17,6 +17,49 @@ html, body {
   to { transform: translateX(0); opacity: 1; }
 }
 
+@keyframes popIn {
+  from { transform: scale(0.95) translateY(10px); opacity: 0; }
+  to { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+/* Giao diện quản trị Gentelella v4 (chỉ dùng biến token từ tokens.css, không ảnh hưởng Tour 3D) */
+.admin-gentelella {
+  --color-brand: var(--primitive-color-emerald-600);
+  --color-brand-subtle: var(--primitive-color-emerald-50);
+  --color-canvas: var(--primitive-color-gslate-100);
+  --color-surface: var(--primitive-color-neutral-0);
+  --color-surface-hover: var(--primitive-color-gslate-50);
+  --color-surface-muted: var(--primitive-color-gslate-100);
+  --color-fg: var(--primitive-color-gslate-900);
+  --color-fg-secondary: var(--primitive-color-gslate-700);
+  --color-fg-muted: var(--primitive-color-gslate-500);
+  --color-fg-subtle: var(--primitive-color-gslate-400);
+  --color-line: var(--primitive-color-gslate-200);
+  --color-line-strong: var(--primitive-color-gslate-300);
+}
+
+.admin-gentelella.dark {
+  color-scheme: dark;
+  --color-brand: var(--primitive-color-emerald-400);
+  --color-brand-subtle: var(--primitive-color-emerald-900);
+  --color-success: var(--primitive-color-emerald-500);
+  --color-success-hover: var(--primitive-color-emerald-400);
+  --color-success-soft: var(--primitive-color-emerald-900);
+  --color-success-strong: var(--primitive-color-emerald-400);
+  --color-canvas: var(--primitive-color-gslate-950);
+  --color-surface: var(--primitive-color-gslate-850);
+  --color-surface-hover: var(--primitive-color-gslate-800);
+  --color-surface-muted: var(--primitive-color-gslate-900);
+  --color-fg: var(--primitive-color-gslate-100);
+  --color-fg-secondary: var(--primitive-color-gslate-300);
+  --color-fg-muted: var(--primitive-color-gslate-400);
+  --color-fg-subtle: var(--primitive-color-gslate-500);
+  --color-line: var(--primitive-color-gslate-800);
+  --color-line-strong: var(--primitive-color-gslate-700);
+  --color-warning-soft: var(--primitive-color-navy-900);
+  --color-warning-foreground: var(--primitive-color-amber-400);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }

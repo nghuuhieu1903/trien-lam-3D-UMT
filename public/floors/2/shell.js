@@ -4,10 +4,10 @@
 // tường trắng có dải màu chân tường, cửa sổ, trần đèn, tường đầu phòng có màn chiếu, bảng và chữ nổi "VINH DANH".
 // Hình học chung của toà nhà (đường bao, cột, lõi, thang máy, hiệu chỉnh px → m) nằm ở ../_lib/building.js.
 import {
-  P, walkable, CORE_X, ELEVATOR, ELEVATOR_WAIT, buildBuilding, buildWallFrames, buildHallWalls, buildCeiling, drawTexture, poseMatrix, frameRun,
+  P, walkable, CORE_X, ELEVATOR, ELEVATOR_WAIT, buildBuilding, buildWallFrames, buildStandees, buildHallWalls, buildCeiling, drawTexture, poseMatrix, frameRun,
 } from '../_lib/building.js';
 
-const HEIGHT = 4.5;
+const HEIGHT = 5.0;
 const WALL_T = 0.25; // bề dày tường bao (buildHallWalls); cửa sổ trên cao từ 2,8 m, tường đặc bên dưới treo khung ảnh
 
 // Tường bao khối phòng, đo trên bản vẽ (px): Tây x 205, Bắc y 100, Nam y 864; góc Tây Bắc vát
@@ -77,6 +77,7 @@ export const meta = {
   id: 'floor2',
   name: 'Tầng 2 – Phòng Vinh Danh',
   height: HEIGHT, // tường + trần sảnh: tour cắt ngay dưới mức này khi camera ở cao hơn
+  ceilingHeight: HEIGHT,
   walkable: walkable(),
   elevators: [{ ...ELEVATOR }],
   anchors: {
@@ -101,8 +102,8 @@ export function build(THREE, ctx) {
   // Tường bao khối phòng: tường đặc (hoặc tường thấp + cửa sổ trên cao), dải màu chân tường hai mặt
   colliders.push(...buildHallWalls(THREE, ctx, kit, HALL_WALLS, { height: HEIGHT, thick: WALL_T }));
 
-  // Trần sảnh
-  buildCeiling(THREE, ctx, kit, [[WEST_X, NORTH_Z], [CORE_X, NORTH_Z], [CORE_X, SOUTH_Z], [WEST_X, SOUTH_Z]], HEIGHT);
+  // Trần toàn bộ đường bao đi được (sảnh, hành lang, sảnh thang máy)
+  buildCeiling(THREE, ctx, kit, walkable(), HEIGHT);
 
   // Tường đầu phòng: màn chiếu, hai bảng trắng, bảng chữ nổi "VINH DANH"
   const face = W_FACE * s;
@@ -144,29 +145,9 @@ export function build(THREE, ctx) {
 
   // Khung ảnh tường + standee lấy từ meta.frames (không phải WALL_FRAMES / STANDEES): trang quản trị có thể thay
   // danh sách khung (layout.shellOverrides)
-  const standees = meta.frames.filter((f) => f.kind === 'standee');
-  buildWallFrames(THREE, ctx, group, meta.frames.filter((f) => f.kind !== 'standee'));
-
-  // Standee: chân đế, tấm lưng, dải đỏ trên đầu (gộp InstancedMesh), tấm ảnh 'frame:tN' riêng
-  const { w, h, footW, footD } = STANDEE;
-  const y = 0.3 + h / 2;
-  const parts = [
-    [new THREE.BoxGeometry(footW, 0.06, footD), toon(palette.navy), 0.03, 0],
-    [new THREE.BoxGeometry(w + 0.1, h + 0.1, 0.04), toon(palette.navy), y, -0.03],
-    [new THREE.BoxGeometry(w + 0.1, 0.12, 0.06), toon(palette.red), 0.3 + h + 0.1, -0.03],
-    [new THREE.BoxGeometry(0.06, 0.3, 0.06), toon('#3b4252'), 0.15, -0.03],
-  ].map(([geo, mat, py, pz]) => ({ mesh: new THREE.InstancedMesh(geo, mat, standees.length), py, pz }));
-  const plateMat = toon('#ffffff');
-  standees.forEach((f, i) => {
-    const [px, pz] = kit.at(f.x, f.z);
-    for (const p of parts) p.mesh.setMatrixAt(i, poseMatrix(THREE, px, pz, f.rot, { out: p.pz, y: p.py }));
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(w, h), plateMat);
-    plate.name = 'frame:' + f.id;
-    plate.applyMatrix4(poseMatrix(THREE, px, pz, f.rot, { y }));
-    group.add(plate);
-    colliders.push({ x: px, z: pz, w: footW, d: footD, rot: f.rot });
-  });
-  for (const p of parts) if (standees.length) kit.add(p.mesh);
+  const standees = (meta.frames || []).filter((f) => f.kind === 'standee');
+  buildWallFrames(THREE, ctx, group, meta.frames);
+  buildStandees(THREE, ctx, group, colliders, standees);
 
   // Thảm tròn dưới mỗi cụm standee
   const rugs = new THREE.InstancedMesh(new THREE.CircleGeometry(RING_R + 0.9, 40), toon('#dbe4f0'), CLUSTERS.length);

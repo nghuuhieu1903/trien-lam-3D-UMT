@@ -10,9 +10,9 @@ export const GET = route(async (request) => {
 
   const store = getStore();
   const draft = await store.readJson('layout.draft');
-  if (draft) return json(draft);
+  if (draft) return json({ ...draft, site: normalizeSite(draft.site), layout: normalizeLayout(draft.layout) });
   const [site, layout] = await Promise.all([store.readJson('site'), store.readJson('layout')]);
-  return json({ revision: 0, site, layout });
+  return json({ revision: 0, site: normalizeSite(site), layout: normalizeLayout(layout) });
 });
 
 export const PUT = route(async (request) => {

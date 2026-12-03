@@ -1,12 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import {
+  CEILING_CAM_CLEARANCE,
   EYE_HEIGHT,
   FIRST_PERSON,
   LOOK_PITCH_MAX,
+  THIRD_CAM_DEFAULT,
+  THIRD_DIST_RANGE,
   THIRD_PERSON,
+  THIRD_PITCH_RANGE,
   VIEW_STORAGE_KEY,
   cameraMode,
   clampLookPitch,
+  clampThirdCamY,
   dragLook,
   firstPersonPose,
   isFirstPerson,
@@ -155,5 +160,38 @@ describe('markerFade – quả cầu sáng sát mắt mờ dần (góc nhìn th�
   });
   it('đứng xem điểm (cách ~1,8 m) thì quả cầu đã mờ bớt', () => {
     expect(markerFade(1.8)).toBeLessThan(0.6);
+  });
+});
+
+describe('camera góc nhìn thứ ba trong nhà (Phương án A)', () => {
+  it('hằng số mặc định, dải pitch/dist và khoảng hở trần đúng đặc tả', () => {
+    expect(THIRD_CAM_DEFAULT).toEqual({ pitch: 0.28, dist: 6.8 });
+    expect(THIRD_PITCH_RANGE).toEqual({ min: 0.06, max: 0.48 });
+    expect(THIRD_DIST_RANGE).toEqual({ min: 3.2, max: 9.5 });
+    expect(CEILING_CAM_CLEARANCE).toBe(0.45);
+  });
+
+  it('độ cao mặc định nằm thoải mái dưới trần 5,0 m và không bị cắt bởi clampThirdCamY', () => {
+    const defY = 1.4 + Math.sin(THIRD_CAM_DEFAULT.pitch) * THIRD_CAM_DEFAULT.dist;
+    expect(defY).toBeGreaterThan(2.5);
+    expect(defY).toBeLessThan(5.0 - CEILING_CAM_CLEARANCE);
+    expect(clampThirdCamY(defY, 5.0)).toBeCloseTo(defY, 9);
+  });
+
+  it('kẹp độ cao camera tối đa xuống trần trừ khoảng hở (4,55 m với trần 5,0 m)', () => {
+    const maxRawY = 1.4 + Math.sin(THIRD_PITCH_RANGE.max) * THIRD_DIST_RANGE.max;
+    expect(clampThirdCamY(maxRawY, 5.0)).toBeCloseTo(4.55, 6);
+  });
+
+  it('fallback về trần 5,0 m khi ceilingHeight là null, undefined, NaN hoặc <= 2,6; giữ nguyên khi thấp hơn trần', () => {
+    expect(clampThirdCamY(6.2, null)).toBeCloseTo(4.55, 6);
+    expect(clampThirdCamY(6.2, undefined)).toBeCloseTo(4.55, 6);
+    expect(clampThirdCamY(6.2)).toBeCloseTo(4.55, 6);
+    expect(clampThirdCamY(6.2, Number.NaN)).toBeCloseTo(4.55, 6);
+    expect(clampThirdCamY(6.2, Number.POSITIVE_INFINITY)).toBeCloseTo(4.55, 6);
+    expect(clampThirdCamY(6.2, 2.6)).toBeCloseTo(4.55, 6);
+    expect(clampThirdCamY(6.2, 1.8)).toBeCloseTo(4.55, 6);
+    expect(clampThirdCamY(2.2, 5.0)).toBe(2.2);
+    expect(clampThirdCamY(6.2, 4.0)).toBeCloseTo(4.0 - CEILING_CAM_CLEARANCE, 6);
   });
 });

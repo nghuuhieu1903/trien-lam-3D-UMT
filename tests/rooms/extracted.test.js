@@ -99,6 +99,20 @@ describe('umt-kit', () => {
     expect(src).not.toMatch(/\bdocument\./);
   });
 
+  it('createUmtWallpaperTexture: asset tồn tại và trả về CanvasTexture sRGB anisotropy 8', async () => {
+    const assetPath = path.resolve('public', 'rooms', '_assets', 'umt-screen-wallpaper.png');
+    expect(fs.existsSync(assetPath)).toBe(true);
+    const stat = fs.statSync(assetPath);
+    expect(stat.size).toBeGreaterThan(10 * 1024);
+
+    const kit = await import(url('public', 'rooms', '_lib', 'umt-kit.js'));
+    const ctx = createRoomCtx(THREE);
+    const tex = kit.createUmtWallpaperTexture(THREE, ctx);
+    expect(tex).toBeInstanceOf(THREE.CanvasTexture);
+    expect(tex.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(tex.anisotropy).toBe(8);
+  });
+
   it('buildWalls: các mảng tường liền khối khớp điểm đầu/cuối và độ dài wallSegments', async () => {
     const kit = await import(url('public', 'rooms', '_lib', 'umt-kit.js'));
     const { meta } = await import(url('public', 'rooms', 'lobby1.js'));
@@ -135,6 +149,40 @@ describe('umt-kit', () => {
       if (o.isMesh && o.userData.wallPiece) wallMeshes++;
     });
     expect(wallMeshes).toBe(pieces.length);
+  });
+
+  it('ceilingLedGrid & createCeiling: sinh lưới đèn cân đối theo W × L, đèn gộp thành BufferGeometry quay xuống dưới mặt trần PlaneGeometry', async () => {
+    const kit = await import(url('public', 'rooms', '_lib', 'umt-kit.js'));
+    const ctx = createRoomCtx(THREE);
+
+    expect(kit.FLOOR_H).toBe(5.0);
+    expect(kit.CEILING_COLOR).toBe('#F1F5F9');
+
+    const small = kit.ceilingLedGrid(10, 10);
+    const large = kit.ceilingLedGrid(28, 28);
+    expect(small.length).toBeGreaterThanOrEqual(4);
+    expect(large.length).toBeGreaterThan(small.length * 3);
+    for (const l of large) {
+      expect(Math.abs(l.x) + l.w / 2).toBeLessThanOrEqual(14 - 1.0);
+      expect(Math.abs(l.z) + l.d / 2).toBeLessThanOrEqual(14 - 1.0);
+    }
+    const meanX = large.reduce((s, l) => s + l.x, 0) / large.length;
+    const meanZ = large.reduce((s, l) => s + l.z, 0) / large.length;
+    expect(meanX).toBeCloseTo(0, 6);
+    expect(meanZ).toBeCloseTo(0, 6);
+
+    const g = kit.createCeiling(THREE, ctx, 12, 10, 5.0);
+    const meshes = g.children.filter((c) => c.isMesh);
+    expect(meshes).toHaveLength(2);
+    expect(meshes[0].geometry.type).toBe('PlaneGeometry');
+    expect(meshes[0].position.y).toBe(5.0);
+    expect(meshes[0].rotation.x).toBeCloseTo(Math.PI / 2, 6);
+    expect(meshes[0].material.userData.surface).toBe('ceiling');
+    expect(meshes[1].geometry.type).toBe('BufferGeometry');
+    expect(meshes[1].material.polygonOffset).toBe(true);
+
+    const noLedMeshes = kit.createCeiling(THREE, ctx, 12, 10, 5.0, { leds: [] }).children.filter((c) => c.isMesh);
+    expect(noLedMeshes).toHaveLength(1);
   });
 });
 

@@ -5,9 +5,9 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { loadPiece, instantiatePiece } from '../../lib/rooms/loader.js';
 import { createRoomCtx } from '../../lib/rooms/ctx.js';
-import { validateBuild, doorLocal } from '../../lib/rooms/contract.js';
+import { validateBuild } from '../../lib/rooms/contract.js';
 import { assembleFloor } from '../../lib/world/assembleFloor.js';
-import { toWorld, pointInPolygon } from '../../lib/geometry/rect.js';
+import { pointInPolygon } from '../../lib/geometry/rect.js';
 import { cutHeightOf } from '../../lib/world/cutaway.js';
 
 const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
@@ -37,6 +37,7 @@ describe('floor 1 shell', () => {
     const built = piece.build(THREE, ctx);
     const v = validateBuild(piece.meta, built, THREE);
     expect(v.errors).toEqual([]);
+    expect(v.warnings).toEqual([]);
   });
 
   it('declares one elevator, the anchors and about 12 frames', async () => {
@@ -62,7 +63,9 @@ describe('floor 1 shell', () => {
     }
   });
 
-  it('fits all 7 rooms of the seed layout with no OUTSIDE/OVERLAP', async () => {
+  it('fits all 6 rooms of the seed layout with no placeholder or OUTSIDE/OVERLAP', async () => {
+    expect(ROOM_IDS).toHaveLength(6);
+    expect(ROOM_IDS).not.toContain('sanh3');
     const piece = await loadShell();
     const ctx = makeCtx();
     const shell = instantiatePiece(THREE, ctx, piece, { id: 'floor1' });
@@ -73,7 +76,7 @@ describe('floor 1 shell', () => {
     }
     expect(floor1.shellScale).toBe(SCALE);
     const a = assembleFloor(THREE, ctx, { floorId: '1', shell, rooms, floorLayout: floor1 });
-    expect(a.placeholderRooms).toEqual(['sanh3']);
+    expect(a.placeholderRooms).toEqual([]);
     const bad = a.issues.filter((i) => i.code === 'OUTSIDE' || i.code === 'OVERLAP');
     expect(bad).toEqual([]);
   });
@@ -114,27 +117,20 @@ describe('floor 1 shell', () => {
     expect(inRooms).toBeGreaterThan(100);
     expect(open, 'hall points without ceiling').toEqual([]);
     expect(covered, 'room points under the auto ceiling').toEqual([]);
-    // the south corridor and east area (no room) are covered
-    for (const [px, py] of [[900, 1800], [1450, 1100]]) expect(hasCeiling(((px - 850) / 40) * SCALE, ((py - 810) / 40) * SCALE)).toBe(true);
+    // the hall and elevator area (no room) are covered
+    for (const [px, py] of [[860, 975], [1490, 720]]) expect(hasCeiling(((px - 850) / 40) * SCALE, ((py - 810) / 40) * SCALE)).toBe(true);
   });
 
-  it('snaps lobby1.hub to onehub.main (doors face each other)', async () => {
-    const con = floor1.connections.find((c) => c.a === 'lobby1.hub' && c.b === 'onehub.main');
-    expect(con).toBeTruthy();
-    const metaOf = async (id) => (await loadPiece(url('public', 'rooms', `${id}.js`), { expectedId: id })).meta;
-    const lobby = await metaOf('lobby1');
-    const hub = await metaOf('onehub');
-    const plOf = (id) => floor1.rooms.find((r) => r.id === id);
-    const world = (meta, doorId, pl) => {
-      const dl = doorLocal(meta, meta.doors.find((d) => d.id === doorId));
-      const [x, z] = toWorld([dl.x, dl.z], pl);
-      const [nx, nz] = toWorld([dl.nx, dl.nz], { x: 0, z: 0, rot: pl.rot });
-      return { x, z, nx, nz };
-    };
-    const a = world(lobby, 'hub', plOf('lobby1'));
-    const b = world(hub, 'main', plOf('onehub'));
-    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.3);
-    expect(a.nx + b.nx).toBeCloseTo(0, 6);
-    expect(a.nz + b.nz).toBeCloseTo(0, 6);
+  it('places elevator against east wall facing west into the hall', async () => {
+    const piece = await loadShell();
+    const ctx = makeCtx();
+    const shell = instantiatePiece(THREE, ctx, piece, { id: 'floor1' });
+    const a = assembleFloor(THREE, ctx, { floorId: '1', shell, rooms: {}, floorLayout: floor1 });
+    expect(a.elevators).toHaveLength(1);
+    const elev = a.elevators[0];
+    expect(elev.rot).toBe(270);
+    expect(a.anchors.elevator).toBeTruthy();
+    expect(a.anchors.elevator.x).toBeLessThan(elev.x);
+    expect(a.anchors.elevator.z).toBeCloseTo(elev.z, 2);
   });
 });

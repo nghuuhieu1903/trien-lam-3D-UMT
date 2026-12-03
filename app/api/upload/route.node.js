@@ -42,13 +42,29 @@ export const POST = route(async (request) => {
 
   const store = getStore();
   const id = newImageId();
+  await saveImagePair(store.uploadsDir, id, large, small);
+  if (form.get('assetOnly') === '1') {
+    return json({
+      imageId: id,
+      largeUrl: `/uploads/${id}-1600.webp`,
+      smallUrl: `/uploads/${id}-512.webp`,
+      w: sizeField(form, 'w'),
+      h: sizeField(form, 'h'),
+    });
+  }
+
   const { items } = normalizeImages({
     items: {
       [id]: {
         title: textField(form, 'title'),
+        tag: textField(form, 'tag'),
         caption: textField(form, 'caption'),
+        description: textField(form, 'description'),
         credit: textField(form, 'credit'),
         achievement: textField(form, 'achievement'),
+        author: textField(form, 'author'),
+        year: textField(form, 'year'),
+        link: textField(form, 'link'),
         w: sizeField(form, 'w'),
         h: sizeField(form, 'h'),
         createdAt: new Date().toISOString(),
@@ -56,7 +72,6 @@ export const POST = route(async (request) => {
     },
   });
 
-  await saveImagePair(store.uploadsDir, id, large, small);
   try {
     const { revision } = await store.update('images', (cur) => ({
       ...cur,

@@ -109,12 +109,15 @@ describe('createExhibitManager', () => {
     return { m, filled, gone, empty, shared, requested, tick: (ms) => (t += ms) };
   };
 
-  it('pick chỉ trả khung có ảnh; khung trống và ảnh đã xoá trả null', () => {
+  it('pick chỉ trả khung có ảnh; khung trống và ảnh đã xoá trả null; list trả danh sách theo khu vực', () => {
     const { m, filled, gone, empty } = setup();
     expect(m.pick(filled.mesh)).toBe(filled);
     expect(m.pick(gone.mesh)).toBeNull();
     expect(m.pick(empty.mesh)).toBeNull();
     expect(m.pick(new THREE.Object3D())).toBeNull();
+    expect(m.list('shell-1')).toHaveLength(1);
+    expect(m.list('shell-1')[0]).toMatchObject({ key: 'shell-1', frameId: 's1', imageId: 'a', url: '/uploads/a-1600.webp' });
+    expect(m.list('other')).toEqual([]);
     m.dispose();
   });
 

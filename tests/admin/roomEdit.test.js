@@ -9,6 +9,7 @@ import { createRoomCtx } from '../../lib/rooms/ctx.js';
 import {
   SNAP, snap, editFromMeta, editMeta, overrideFromEdit, fits, moveItem, addFrame, addDoor, removeItem,
   moveExplicit, rotateExplicit, setWall, validateEdit, WALL_PALETTE, isWallFrame,
+  minSafeRoomSize, setRoomSize, addProp,
 } from '../../lib/admin/roomEdit.js';
 
 const url = (...p) => decodeURI(pathToFileURL(path.resolve(...p)).href);
@@ -255,5 +256,73 @@ describe('vòng sửa 1: kiểm tra trên dữ liệu máy chủ sẽ lưu, sả
     const e = moveExplicit(piece.meta, editFromMeta(piece.meta), 't1', { x: front.x, z: front.z }, { free: true });
     const v = validateEdit({ base: piece.meta, edit: e, isShell: true, floor: floorFor(e) });
     expect(v.errors).toContain('Lối trước cửa thang máy bị chắn');
+  });
+});
+
+describe('Upgrade B: Mở thông tường (kind: "open") & Đổi kích thước sàn phòng Hướng B (size)', () => {
+  it('setWall kind: "open" cho phép xoá cửa cuối cùng và validateEdit đạt errors = []', () => {
+    let e = setWall(editFromMeta(base), 'N', { kind: 'open' });
+    const removed = removeItem(e, 'door', 'main');
+    expect(removed.error).toBeUndefined();
+    expect(removed.edit.doors).toEqual([]);
+    const v = validateEdit({ base, edit: removed.edit });
+    expect(v.errors).toEqual([]);
+    expect(overrideFromEdit(base, removed.edit)).toEqual({
+      doors: [],
+      walls: { N: { kind: 'open' } },
+    });
+  });
+
+  it('minSafeRoomSize không bao giờ đòi lớn hơn base.size trên phòng thật (studio, coffee1) và setRoomSize kẹp [minSafe, 40], làm tròn r3, khôi phục null khi về gốc', async () => {
+    for (const roomId of ['studio', 'coffee1', 'admissions', 'library']) {
+      const piece = await loadPiece(url('public', 'rooms', `${roomId}.js`), { expectedId: roomId });
+      const { colliders } = instantiatePiece(THREE, createRoomCtx(THREE), piece, { id: roomId });
+      const { minW, minD } = minSafeRoomSize(piece.meta, colliders, editFromMeta(piece.meta));
+      expect(minW, `${roomId} minW`).toBeLessThanOrEqual(piece.meta.size.w);
+      expect(minD, `${roomId} minD`).toBeLessThanOrEqual(piece.meta.size.d);
+
+      // Mở rộng rồi trả lại kích thước gốc -> edit.size = null
+      const expanded = setRoomSize(piece.meta, editFromMeta(piece.meta), { w: 22.1234, d: 24.5678 }, colliders);
+      expect(expanded.size).toEqual({ w: 22.123, d: 24.568 });
+      const reset1 = setRoomSize(piece.meta, expanded, { w: piece.meta.size.w, d: piece.meta.size.d }, colliders);
+      expect(reset1.size).toBeNull();
+      const reset2 = setRoomSize(piece.meta, expanded, null, colliders);
+      expect(reset2.size).toBeNull();
+    }
+
+    // Kẹp trên ở 40 m và giữ bao trọn đạo cụ mới đặt ở vùng mở rộng
+    let e = setRoomSize(base, editFromMeta(base), { w: 60, d: 55 });
+    expect(e.size).toEqual({ w: 40, d: 40 });
+    e = addProp(base, e, 'block-box', { x: 11, z: 0 }).edit;
+    const { minW } = minSafeRoomSize(base, [], e);
+    expect(minW).toBeGreaterThan(22);
+    const shrunk = setRoomSize(base, e, { w: 8, d: 8 });
+    expect(shrunk.size.w).toBeGreaterThanOrEqual(minW);
+  });
+
+  it('validateEdit đưa vấn đề bố cục tầng phát sinh do đổi edit.size vào warnings (không khoá Lưu nháp), còn thêm cửa chắn vào phòng bên cạnh vẫn là errors', () => {
+    const floor = {
+      walkable: [[-20, -20], [20, -20], [20, 20], [-20, 20]],
+      obstacles: [],
+      rooms: [{ id: 'other', x: 0, z: -10, rot: 0, meta: { ...base, id: 'other' } }],
+      placement: { id: 'r', x: 0, z: 0, rot: 0 },
+      connections: [],
+    };
+    // Khi chưa sửa (d = 8, other ở z = -10, d = 8 => khoảng cách biên = 2 m >= 1.5 m): 0 lỗi, 0 cảnh báo
+    const clean = validateEdit({ base, edit: editFromMeta(base), floor });
+    expect(clean.errors).toEqual([]);
+    expect(clean.warnings).toEqual([]);
+
+    // Nới sâu d từ 8 lên 14 m khiến mép Bắc đè vào phòng "other": phải vào warnings (errors = []) để admin Lưu nháp được
+    const resized = setRoomSize(base, editFromMeta(base), { w: 10, d: 14 });
+    const vResize = validateEdit({ base, edit: resized, floor });
+    expect(vResize.errors).toEqual([]);
+    expect(vResize.warnings.some((m) => m.includes('chồng lên') || m.includes('quá sát'))).toBe(true);
+
+    // Ngược lại, thêm cửa mới ở tường Bắc sát sát phòng "other" (z = -9) vẫn là errors
+    const tightFloor = { ...floor, rooms: [{ ...floor.rooms[0], z: -9 }] };
+    const addedDoor = addDoor(base, editFromMeta(base), 'N').edit;
+    const vDoor = validateEdit({ base, edit: addedDoor, floor: tightFloor });
+    expect(vDoor.errors.some((m) => m.includes('bị chắn'))).toBe(true);
   });
 });

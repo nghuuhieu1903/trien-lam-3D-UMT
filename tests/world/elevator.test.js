@@ -243,6 +243,7 @@ describe('smoke fixture hall-elevator', () => {
     const f1 = await assemble(['public', 'floors', '1', 'shell.js'], 1.75);
     expect(Math.abs(hall.elevators[0].x - f1.elevators[0].x)).toBeLessThanOrEqual(0.01);
     expect(Math.abs(hall.elevators[0].z - f1.elevators[0].z)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(hall.anchors.elevator.x - f1.anchors.elevator.x)).toBeLessThanOrEqual(0.01);
     expect(Math.abs(hall.anchors.elevator.z - f1.anchors.elevator.z)).toBeLessThanOrEqual(0.01);
   });
 

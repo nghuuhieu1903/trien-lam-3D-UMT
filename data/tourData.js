@@ -56,7 +56,6 @@ export const TOUR_DATA = {
         { targetId: 'coffee', label: 'Khu Coffee' },
         { targetId: 'sanh1', label: 'Hành lang ONE UMT Hub' },
         { targetId: 'tuyensinh', label: 'Phòng Tuyển sinh' },
-        { targetId: 'sanh3', label: 'Sảnh UMT+ Shop' },
       ],
     },
     {
@@ -154,28 +153,14 @@ export const TOUR_DATA = {
       initialYaw: 0,
       hotspots: [{ targetId: 'sanh2', label: 'Ra sảnh chính', yaw: -64, pitch: -6 }],
     },
-    {
-      id: 'sanh3',
-      label3D: 'left', // vị trí nhãn so với chấm trên bản đồ của mô hình 3D
-      roomId: 'sanh3', // phòng chứa điểm này trong mô hình 3D
-      description: 'Sảnh thang máy và cửa hàng UMT+ Shop bán đồ lưu niệm, đồng phục của trường.',
-      name: 'Sảnh UMT+ Shop',
-      category: 'Cửa tường Nam',
-      folder: '/panos/sanh3',
-      mapPos: { x: 46, y: 96 },
-      heading: 188,
-      initialYaw: 0,
-      hotspots: [
-        { targetId: 'sanh2', label: 'Về sảnh chính', yaw: 172, pitch: -6 },
-        { targetId: 'tuyensinh', label: 'Phòng Tuyển sinh', yaw: 90, pitch: -6 },
-      ],
-    },
   ],
 };
 
 /* ---------------- Hàm tiện ích ---------------- */
 
-export const getNode = (id) => TOUR_DATA.nodes.find((n) => n.id === id);
+export const getNodeFrom = (tour, id) => (tour?.nodes ?? TOUR_DATA.nodes).find((n) => n.id === id);
+
+export const getNode = (id) => getNodeFrom(TOUR_DATA, id);
 
 /** Chuẩn hoá góc về khoảng (-180, 180] */
 export const normDeg = (d) => {
@@ -184,32 +169,82 @@ export const normDeg = (d) => {
 };
 
 /** Hướng (độ, 0 = phía trên sơ đồ, theo chiều kim đồng hồ) từ điểm a tới điểm b trên sơ đồ */
-export const bearingOnMap = (a, b) => {
-  const k = TOUR_DATA.floorplan.aspect; // đổi % sang cùng một đơn vị
+export const bearingOnMap = (a, b, aspect = TOUR_DATA.floorplan.aspect) => {
+  const k = Number.isFinite(aspect) && aspect > 0 ? aspect : TOUR_DATA.floorplan.aspect; // đổi % sang cùng một đơn vị
   const dx = (b.x - a.x) * k;
   const dy = b.y - a.y;
   return (Math.atan2(dx, -dy) * 180) / Math.PI;
 };
 
 /** Hotspot đã có đủ yaw/pitch/label (tự tính yaw theo sơ đồ nếu không ghi) */
-export const resolveHotspots = (node) =>
-  (node.hotspots || [])
+export const resolveHotspotsFrom = (tour, node) => {
+  const aspect = tour?.floorplan?.aspect ?? TOUR_DATA.floorplan.aspect;
+  return (node?.hotspots || [])
     .map((h) => {
-      const target = getNode(h.targetId);
+      const target = getNodeFrom(tour, h.targetId);
       if (!target) return null;
       let yaw = h.yaw;
       if (yaw == null) {
-        yaw = node.heading != null ? normDeg(bearingOnMap(node.mapPos, target.mapPos) - node.heading) : 0;
+        yaw = node.heading != null ? normDeg(bearingOnMap(node.mapPos, target.mapPos, aspect) - node.heading) : 0;
       }
       return { ...h, yaw, pitch: h.pitch ?? -8, label: h.label ?? target.name };
     })
     .filter(Boolean);
+};
+
+export const resolveHotspots = (node) => resolveHotspotsFrom(TOUR_DATA, node);
+
+/** Ảnh đại diện thu nhỏ của một trạm 360° */
+export const getNodeThumb = (node) =>
+  node?.thumbUrl || (node?.folder ? `${node.folder}/thumb.jpg` : (node?.panoUrl || '/panos/so-do.jpg'));
+
+/** Gộp cấu hình động `site.tour360` và `site.settings` (từ CMS `/admin`) lên dữ liệu mặc định `TOUR_DATA`. */
+export function resolveTourData(site) {
+  const t360 = site?.tour360 && typeof site.tour360 === 'object' ? site.tour360 : null;
+  const settings = site?.settings && typeof site.settings === 'object' ? site.settings : null;
+  const nodes = Array.isArray(t360?.nodes) && t360.nodes.length > 0 ? t360.nodes : TOUR_DATA.nodes;
+  const startNodeId = t360?.startNodeId && nodes.some((n) => n.id === t360.startNodeId)
+    ? t360.startNodeId
+    : nodes.some((n) => n.id === TOUR_DATA.startNodeId)
+      ? TOUR_DATA.startNodeId
+      : (nodes[0]?.id ?? TOUR_DATA.startNodeId);
+  const fp = t360?.floorplan && typeof t360.floorplan === 'object' ? t360.floorplan : {};
+  const floorplan = {
+    image: fp.image || TOUR_DATA.floorplan.image,
+    aspect: Number.isFinite(fp.aspect) && fp.aspect > 0 ? fp.aspect : TOUR_DATA.floorplan.aspect,
+    labels: Array.isArray(fp.labels) ? fp.labels : TOUR_DATA.floorplan.labels,
+  };
+  const logos = {
+    ...TOUR_DATA.logos,
+    ...(settings?.branding?.logoUrl ? { primary: settings.branding.logoUrl } : {}),
+  };
+  const characters = Array.isArray(settings?.characters) && settings.characters.length > 0
+    ? settings.characters
+    : TOUR_DATA.characters;
+
+  return {
+    ...TOUR_DATA,
+    logos,
+    floorplan,
+    startNodeId,
+    nodes,
+    characters,
+    branding: settings?.branding ?? null,
+    environment: settings?.environment ?? null,
+    spawn: settings?.spawn ?? null,
+    audio: settings?.audio ?? null,
+    graphics: settings?.graphics ?? null,
+    waypoints: Array.isArray(settings?.waypoints) ? settings.waypoints : [],
+  };
+}
 
 /** Ảnh chụp thường của trạm: mặc định dùng 4 mặt ngang của cubemap (mỗi mặt là ảnh góc 90°) */
 export const getPhotos = (node) =>
-  node.photos2D ?? [
-    { title: `${node.name} – hướng chính`, url: `${node.folder}/pano_f.jpg` },
-    { title: `${node.name} – bên phải`, url: `${node.folder}/pano_r.jpg` },
-    { title: `${node.name} – phía sau`, url: `${node.folder}/pano_b.jpg` },
-    { title: `${node.name} – bên trái`, url: `${node.folder}/pano_l.jpg` },
-  ];
+  node.photos2D ?? (node.folder
+    ? [
+        { title: `${node.name} – hướng chính`, url: `${node.folder}/pano_f.jpg` },
+        { title: `${node.name} – bên phải`, url: `${node.folder}/pano_r.jpg` },
+        { title: `${node.name} – phía sau`, url: `${node.folder}/pano_b.jpg` },
+        { title: `${node.name} – bên trái`, url: `${node.folder}/pano_l.jpg` },
+      ]
+    : (node.panoUrl ? [{ title: node.name, url: node.panoUrl }] : []));

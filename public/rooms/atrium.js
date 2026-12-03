@@ -6,7 +6,7 @@ export const meta = {
   id: 'atrium',
   name: 'Sảnh Chính & Cầu Thang Thư Viện',
   floor: 1,
-  size: { w: 24.0, d: 22.0, h: 6.2 },
+  size: { w: 24.0, d: 22.0, h: 5.0 },
   doors: [
     // cửa kính "LỐI VÀO" ở vách kính bên trái (-X), giữa hai cột bê tông
     { id: 'main', wall: 'W', offset: -0.8, width: 2.0, height: 2.6 },
@@ -19,6 +19,16 @@ export const meta = {
     { id: 'f5', wall: 'E', offset: 3.5, y: 2.0, w: 2.0, h: 1.4 },
     { id: 'f6', wall: 'E', offset: 6.5, y: 2.0, w: 2.0, h: 1.4 },
     { id: 'f7', wall: 'E', offset: 9.3, y: 2.0, w: 2.0, h: 1.4 },
+    { id: 'stage-vnpr', kind: 'standee', x: -7.839, y: 1.38, z: -3.777, rot: -39.6, w: 5.6, h: 2.75, standX: -5.2, standZ: -1.8 },
+    { id: 'sign-tower', kind: 'standee', x: -7.871, y: 3.28, z: -3.815, rot: -39.6, w: 2.4, h: 0.92, standX: -5.2, standZ: -1.8 },
+    { id: 'pod-1', kind: 'standee', x: 2.215, y: 1.52, z: 2.438, rot: 129.6, w: 1.38, h: 2.12, standX: 0.85, standZ: 1.45 },
+    { id: 'pod-2', kind: 'standee', x: 0.356, y: 1.52, z: 4.202, rot: 147.6, w: 1.38, h: 2.12, standX: 0.85, standZ: 1.45 },
+    { id: 'pod-3', kind: 'standee', x: -1.714, y: 1.52, z: 5.687, rot: 158.4, w: 1.38, h: 2.12, standX: 0.85, standZ: 1.45 },
+    { id: 'pod-4', kind: 'standee', x: 3.687, y: 1.52, z: 0.786, rot: 111.6, w: 1.38, h: 2.12, standX: 0.85, standZ: 1.45 },
+    { id: 'pod-5', kind: 'standee', x: 4.977, y: 1.52, z: -0.977, rot: 99, w: 1.38, h: 2.12, standX: 0.85, standZ: 1.45 },
+    { id: 'pod-6', kind: 'standee', x: 6.175, y: 1.52, z: -2.739, rot: 86.4, w: 1.38, h: 2.12, standX: 0.85, standZ: 1.45 },
+    { id: 'railing-library', kind: 'standee', x: -0.35, y: 3.18, z: -7.705, rot: 0, w: 5.6, h: 0.85, standX: -0.2, standZ: -0.8 },
+    { id: 'sign-bookstore', kind: 'standee', x: 7.541, y: 2.85, z: -6.718, rot: 18.33, w: 3.4, h: 0.52, standX: 3.4, standZ: -2.2 },
   ],
   spawn: { x: 0.0, z: 1.4, facing: 'N' },
   points: [
@@ -26,7 +36,7 @@ export const meta = {
       id: 'atr-grand-stairs',
       title: 'Cầu Thang Khán Đài Thư Viện ("UMT+ LIBRARY") & Cột "STUDENT COMMUNITY"',
       tag: 'Trung tâm Sảnh Chính',
-      desc: 'Cầu thang lớn dẫn lên Sảnh Thư Viện UMT được thiết kế gồm 2 lối bậc gỗ sồi có đèn LED hắt sáng hai bên và khán đài bậc thang màu xanh da trời (#53C8E9) ở chính giữa nơi sinh viên ngồi đọc sách, trò chuyện. Phía trên đỉnh cầu thang là dải kính xanh navy "UMT+ LIBRARY", vòm trần lam gỗ hình elip và cột trụ bê tông tròn lớn khắc dòng chữ dọc "STUDENT COMMUNITY".',
+      desc: 'Cầu thang lớn dẫn lên Sảnh Thư Viện UMT được thiết kế gồm 2 lối bậc gỗ sồi có đèn LED hắt sáng hai bên và khán đài bậc thang màu xanh da trời (#53C8E9) ở chính giữa nơi sinh viên ngồi đọc sách, trò chuyện. Phía trên đỉnh cầu thang là dải kính xanh navy "UMT+ LIBRARY", hệ trần sáng phẳng gắn đèn LED âm trần và cột trụ bê tông tròn lớn khắc dòng chữ dọc "STUDENT COMMUNITY".',
       specs: [
         { label: 'Kiến trúc', value: 'Khán đài Xanh Cyan + 2 Cầu thang gỗ' },
         { label: 'Kết nối', value: 'Dẫn thẳng lên Sảnh Thư Viện Tầng 2' },
@@ -73,7 +83,7 @@ export const meta = {
       desc: 'Từ phía bên trái chân cầu thang Thư viện, không gian mở thông suốt sang khu vực Coffee Tầng 1 với khối vòm trụ gỗ tròn treo trần đặc trưng và khu sofa thư giãn.',
       specs: [
         { label: 'Liên thông', value: 'Coffee Tầng 1 & Student Lounge' },
-        { label: 'Trần sảnh', value: 'Đèn ray đen & Vòm lam gỗ' },
+        { label: 'Trần sảnh', value: 'Trần phẳng sáng & Đèn LED âm trần' },
       ],
       x: -7.2, y: 1.65, z: -6.5, standX: -3.6, standZ: -2.5, // gốc -3.2: sát bậc thang đầu, lùi ra để lối ≥ 1.5 m
     },
@@ -110,6 +120,70 @@ export const meta = {
     'sign.bookstore': { label: 'Biển nhà sách', default: 'UMT BOOKSTORE', maxLength: 40 },
     'sign.tower.title': { label: 'Biển cạnh sân khấu – tên', default: 'UMT CREATIVE TOWER', maxLength: 40 },
     'sign.tower.sub': { label: 'Biển cạnh sân khấu – dòng phụ', default: '6 SCHOOLS • 18 PROGRAMS', maxLength: 60 },
+  },
+  displayZones: {
+    'stage-vnpr': {
+      label: 'Phông sân khấu VNPR Awards 2025',
+      textKeys: ['stage.badge', 'stage.kicker', 'stage.title', 'stage.subtitle'],
+      pointId: 'atr-vnpr-stage',
+    },
+    'sign-tower': {
+      label: 'Biển UMT Creative Tower (trên sân khấu)',
+      textKeys: ['sign.tower.title', 'sign.tower.sub'],
+      pointId: 'atr-vnpr-stage',
+    },
+    'pod-1': {
+      label: 'Trụ triển lãm 1 – Quản trị kinh doanh',
+      textKeys: ['business.line1', 'business.line2'],
+      pointId: 'atr-exhibition-pods',
+    },
+    'pod-2': {
+      label: 'Trụ triển lãm 2 – Thể dục thể thao',
+      textKeys: ['sports.line1', 'sports.line2'],
+      pointId: 'atr-exhibition-pods',
+    },
+    'pod-3': {
+      label: 'Trụ triển lãm 3 – Happiness & Success',
+      textKeys: [],
+      pointId: 'atr-exhibition-pods',
+    },
+    'pod-4': {
+      label: 'Trụ triển lãm 4 – Câu lạc bộ UMT',
+      textKeys: [
+        'clubs.title',
+        'clubs.subtitle',
+        'clubs.1',
+        'clubs.2',
+        'clubs.3',
+        'clubs.4',
+        'clubs.5',
+        'clubs.6',
+        'clubs.7',
+        'clubs.8',
+        'clubs.9',
+      ],
+      pointId: 'atr-exhibition-pods',
+    },
+    'pod-5': {
+      label: 'Trụ triển lãm 5 – Học bổng Global',
+      textKeys: ['scholarship.line1', 'scholarship.line2'],
+      pointId: 'atr-exhibition-pods',
+    },
+    'pod-6': {
+      label: 'Trụ triển lãm 6 – Công nghệ thông tin',
+      textKeys: ['it.line1', 'it.line2', 'it.screen1', 'it.screen2'],
+      pointId: 'atr-exhibition-pods',
+    },
+    'railing-library': {
+      label: 'Dải biển kính cầu thang UMT Library',
+      textKeys: ['railing.title'],
+      pointId: 'atr-grand-stairs',
+    },
+    'sign-bookstore': {
+      label: 'Biển hiệu UMT Bookstore',
+      textKeys: ['sign.bookstore'],
+      pointId: 'atr-bookstore',
+    },
   },
 };
 
@@ -367,7 +441,11 @@ export function build(THREE, ctx) {
   const glow = (color) => new THREE.MeshBasicMaterial({ color }); // đèn / hộp đèn tự phát sáng
 
   // 1. Sàn gạch kem, thảm terrazzo bán nguyệt trước cầu thang, thảm xám chân cầu thang phải
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorTile', { map: kit.createCreamTileTexture(THREE, ctx) }));
+  const tileRepeat = [W / 2.4, L / 2.4];
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(W, L),
+    ctx.mat('floorTile', { map: kit.createCreamTileTexture(THREE, ctx, tileRepeat), repeat: tileRepeat }),
+  );
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
   const flat = kit.parts(THREE);
@@ -375,34 +453,13 @@ export function build(THREE, ctx) {
   flat.box(1.55, 0.015, 0.82, 0x475569, { pos: [3.85, 0.01, -3.45] });
   group.add(flat.mesh(ctx, { outline: false }));
 
-  // 2. Trần thạch cao, vòm lam gỗ elip trên cầu thang, ray đèn đen + bóng đèn
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0xede8df));
-  ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.y = H;
-  group.add(ceiling);
-  const ceil = kit.parts(THREE);
-  ceil.pushTRS([-0.2, H - 0.12, -5.8]);
-  ceil.add(new THREE.TorusGeometry(4.2, 0.12, 8, 40), 0xd6cfc2, { rot: [Math.PI / 2, 0, 0], scale: [1.05, 1.35, 1] });
-  for (let sx = -3.8; sx <= 3.8; sx += 0.28) {
-    const len = Math.sqrt(Math.max(0.2, 1 - (sx / 4.1) * (sx / 4.1))) * 9.6;
-    ceil.box(0.07, 0.16, len, 0xb4692c, { pos: [sx, 0, 0] });
-  }
-  ceil.pop();
-  const trackX = [-6.8, -3.4, 0.0, 3.4, 6.8];
-  trackX.forEach((tx) => ceil.box(0.16, 0.05, L - 1.5, 0x18181b, { pos: [tx, H - 0.03, 0] }));
-  group.add(ceil.mesh(ctx, { outline: false }));
-  const bulbPos = [];
-  trackX.forEach((tx) => {
-    for (let tz = -8.5; tz <= 8.5; tz += 2.4) bulbPos.push([tx, tz]);
-  });
-  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.065, 8, 6), glow(0xffffff), bulbPos.length);
-  const m4 = new THREE.Matrix4();
-  bulbPos.forEach(([x, z], i) => bulbs.setMatrixAt(i, m4.makeTranslation(x, H - 0.06, z)));
-  group.add(bulbs);
+  // 2. Trần phẳng đồng bộ + lưới đèn LED âm trần
+  group.add(kit.createCeiling(THREE, ctx, W, L, H));
 
   // 3. Tường: vách kính hai tầng ở trái (W) và sau (S), tường kem ở N, E
   group.add(kit.buildWalls(THREE, ctx, meta, { color: ctx.palette.wall, glassWalls: ['S', 'W'] }).group);
-  group.add(kit.buildFrames(THREE, ctx, meta));
+  const hasFrame = (id) => (meta.frames || []).some((f) => f.id === id);
+  group.add(kit.buildFrames(THREE, ctx, { ...meta, frames: meta.frames.filter((f) => !meta.displayZones?.[f.id]) }));
 
   // 4. Cầu thang khán đài "UMT+ LIBRARY" (gốc ở z = -3.6, như stairGroup bản gốc)
   const SZ = -3.6;
@@ -423,20 +480,34 @@ export function build(THREE, ctx) {
   [-4.28, 4.26].forEach((bx) => stair.box(0.22, 1.85, 4.5, 0xc88a4b, { pos: [bx, 1.45, -1.95], rot: [0.48, 0, 0] }));
   stair.box(9.2, 0.28, 2.2, 0xe5d3b8, { pos: [0, 2.64, -4.85] });
   [-0.65, 0.58].forEach((bx) => stair.box(0.28, 0.34, 0.2, 0x0f172a, { pos: [bx, 0.62, -0.58] })); // 2 balo
-  stair.cyl(0.48, 0.48, 3.6, 24, 0x0891b2, { pos: [-3.15, 4.2, -3.55] }); // cột teal phía trên
+  stair.cyl(0.48, 0.48, H - 2.4, 24, 0x0891b2, { pos: [-3.15, 2.4 + (H - 2.4) / 2, -3.55] }); // cột teal phía trên
+  stair.cyl(0.476, 0.476, 0.01, 24, 0x0891b2, { pos: [-3.15, H - 0.26, -3.55] });
   stair.pop();
   glowStrips.pop();
   group.add(stair.mesh(ctx));
   group.add(new THREE.Mesh(glowStrips.geometry(), glow(0xfde047)));
   colliders.push({ x: 0, z: -6.5, w: 8.8, d: 6.3 });
 
-  add(kit.box(THREE, ctx, 5.6, 0.85, 0.08, 0xffffff, { map: createLibraryRailingTexture(THREE, ctx) }), -0.35, 3.18, SZ - 4.15);
+  const railBack = kit.box(THREE, ctx, 5.6, 0.85, 0.08, 0x1e293b);
+  railBack.name = 'zone-group:railing-library';
+  add(railBack, -0.35, 3.18, SZ - 4.15);
+  if (hasFrame('railing-library')) {
+    const railPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.6, 0.85),
+      new THREE.MeshBasicMaterial({ map: createLibraryRailingTexture(THREE, ctx) }),
+    );
+    railPlate.name = 'frame:railing-library';
+    railPlate.userData.keepWhenEmpty = true;
+    railPlate.position.set(0, 0, 0.045);
+    railBack.add(railPlate);
+  }
 
   const commCol = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.64, 0.64, H - 0.1, 32),
+    new THREE.CylinderGeometry(0.64, 0.64, H, 36),
     ctx.toon('#ffffff', { map: createStudentCommunityColumnTexture(THREE, ctx) }),
   );
   kit.addOutline(THREE, ctx, commCol, 0x475569, 0.35);
+  kit.addColumnCap(THREE, commCol, 0.64, H / 2 - 0.255, 36);
   add(commCol, 1.55, H / 2, SZ - 0.25);
   colliders.push(...kit.circleColliders(1.55, SZ - 0.25, 0.64));
 
@@ -480,11 +551,21 @@ export function build(THREE, ctx) {
   group.add(bookstore);
   const bsHeader = kit.box(THREE, ctx, 5.8, 1.45, 0.45, 0xe7dfd3);
   bsHeader.position.set(0, 3.35, 0);
-  const bsSign = kit.box(THREE, ctx, 3.4, 0.52, 0.08, 0xffffff, {
-    map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.bookstore'), '', ctx.palette.navy),
-  });
-  bsSign.position.set(-0.6, 2.85, 0.24);
-  bookstore.add(bsHeader, bsSign);
+  const bsBack = kit.box(THREE, ctx, 3.4, 0.52, 0.08, 0x1e293b);
+  bsBack.position.set(-0.6, 2.85, 0.24);
+  if (hasFrame('sign-bookstore')) {
+    const bsPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 0.52),
+      new THREE.MeshBasicMaterial({
+        map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.bookstore'), '', ctx.palette.navy),
+      }),
+    );
+    bsPlate.name = 'frame:sign-bookstore';
+    bsPlate.userData.keepWhenEmpty = true;
+    bsPlate.position.set(0, 0, 0.045);
+    bsBack.add(bsPlate);
+  }
+  bookstore.add(bsHeader, bsBack);
 
   const bayW = 1.58;
   const bayH = 2.55;
@@ -516,16 +597,23 @@ export function build(THREE, ctx) {
   const posterMat = (type) =>
     posterMats[type] || (posterMats[type] = new THREE.MeshBasicMaterial({ map: createAtriumPosterTexture(THREE, ctx, type) }));
   const posterGeo = new THREE.PlaneGeometry(1.38, 2.12);
-  const pods = kit.parts(THREE);
-  for (const m of monoliths) {
-    pods.pushTRS([m.x, 0, m.z], [0, m.rotY, 0]);
-    pods.cyl(1.45, 1.45, 0.38, 28, 0xd99b4e, { pos: [0, 0.19, 0], scale: [1.35, 1, 0.82] });
-    pods.box(1.52, 2.28, 0.34, 0xc88a4b, { pos: [0, 1.52, 0] });
-    pods.pop();
+  for (let idx = 0; idx < monoliths.length; idx++) {
+    const m = monoliths[idx];
     const pod = new THREE.Group();
+    pod.name = `zone-group:pod-${idx + 1}`;
     pod.position.set(m.x, 0, m.z);
     pod.rotation.y = m.rotY;
-    const front = new THREE.Mesh(posterGeo, posterMat(m.type));
+    const podPart = kit.parts(THREE);
+    podPart.cyl(1.45, 1.45, 0.38, 28, 0xd99b4e, { pos: [0, 0.19, 0], scale: [1.35, 1, 0.82] });
+    podPart.box(1.52, 2.28, 0.34, 0xc88a4b, { pos: [0, 1.52, 0] });
+    pod.add(podPart.mesh(ctx, { outlineColor: 0x78350f, outlineOpacity: 0.35 }));
+    const podId = `pod-${idx + 1}`;
+    const frontMat = hasFrame(podId) ? posterMat(m.type).clone() : posterMat(m.type);
+    const front = new THREE.Mesh(posterGeo, frontMat);
+    if (hasFrame(podId)) {
+      front.name = 'frame:' + podId;
+      front.userData.keepWhenEmpty = true;
+    }
     front.position.set(0, 1.52, 0.175);
     const backP = new THREE.Mesh(posterGeo, posterMat(m.backType));
     backP.rotation.y = Math.PI;
@@ -534,7 +622,6 @@ export function build(THREE, ctx) {
     group.add(pod);
     colliders.push(kit.rotCollider(m.x, m.z, 3.0, 1.4, m.rotY));
   }
-  group.add(pods.mesh(ctx, { outlineColor: 0x78350f, outlineOpacity: 0.35 }));
 
   // 7. Băng ghế gỗ cong cạnh vách kính, cột bê tông vuông + chậu cây ở lối vào (pano_l_12)
   add(kit.box(THREE, ctx, 1.25, 0.42, 5.8, 0xd99b4e), -4.85, 0.21, 3.85, 0.38);
@@ -550,13 +637,35 @@ export function build(THREE, ctx) {
 
   // 8. Phông sân khấu "VNPR AWARDS 2025" + bảng "UMT CREATIVE TOWER" (pano_l_12)
   const stageRot = Math.PI * 0.22;
-  add(kit.box(THREE, ctx, 5.6, 2.75, 0.18, 0xffffff, { map: createVnprStageTexture(THREE, ctx) }), -7.9, 1.38, -3.85, stageRot);
-  add(
-    kit.box(THREE, ctx, 2.4, 0.92, 0.08, 0xffffff, {
-      map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.tower.title'), ctx.text('sign.tower.sub'), ctx.palette.navy),
-    }),
-    -7.9, 3.28, -3.85, stageRot,
-  );
+  const stageBack = kit.box(THREE, ctx, 5.6, 2.75, 0.18, 0x1e293b);
+  stageBack.name = 'zone-group:stage-vnpr';
+  add(stageBack, -7.9, 1.38, -3.85, stageRot);
+  if (hasFrame('stage-vnpr')) {
+    const stagePlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.6, 2.75),
+      new THREE.MeshBasicMaterial({ map: createVnprStageTexture(THREE, ctx) }),
+    );
+    stagePlate.name = 'frame:stage-vnpr';
+    stagePlate.userData.keepWhenEmpty = true;
+    stagePlate.position.set(0, 0, 0.095);
+    stageBack.add(stagePlate);
+  }
+
+  const towerBack = kit.box(THREE, ctx, 2.4, 0.92, 0.08, 0x1e293b);
+  towerBack.name = 'zone-group:sign-tower';
+  add(towerBack, -7.9, 3.28, -3.85, stageRot);
+  if (hasFrame('sign-tower')) {
+    const towerPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.4, 0.92),
+      new THREE.MeshBasicMaterial({
+        map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.tower.title'), ctx.text('sign.tower.sub'), ctx.palette.navy),
+      }),
+    );
+    towerPlate.name = 'frame:sign-tower';
+    towerPlate.userData.keepWhenEmpty = true;
+    towerPlate.position.set(0, 0, 0.045);
+    towerBack.add(towerPlate);
+  }
   colliders.push(kit.rotCollider(-7.9, -3.85, 5.6, 0.24, stageRot));
 
   // Chuyển động tự chạy: 2 bạn nữ ngồi bậc cyan quay đầu trò chuyện

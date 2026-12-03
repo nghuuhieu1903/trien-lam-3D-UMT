@@ -41,7 +41,9 @@ describe.each(HALLS)('hall shell of floor $floorId', ({ floorId, rooms: roomIds,
     const { piece, shell, ctx } = await assemble(floorId, false);
     expect(piece.errors).toEqual([]);
     expect(validateMeta(piece.meta, { isShell: true }).errors).toEqual([]);
-    expect(validateBuild(piece.meta, piece.build(THREE, ctx), THREE).errors).toEqual([]);
+    const v = validateBuild(piece.meta, piece.build(THREE, ctx), THREE);
+    expect(v.errors).toEqual([]);
+    expect(v.warnings).toEqual([]);
     expect(shell.isPlaceholder).toBe(false);
   });
 
@@ -177,13 +179,31 @@ describe('floor 9 – Sảnh lớn + Hội trường (lau_9.jpg)', () => {
   });
 
   it('roofs the Sảnh lớn up to the auditorium door (no open strip in front of it)', async () => {
-    const { seed, rooms, shell } = await assemble('9');
+    const { seed, rooms, shell, a } = await assemble('9');
     const hall = auditoriumRect(seed, rooms);
-    const ceiling = shell.group.getObjectByName('ceiling');
+    expect(a.ceiling).toBeTruthy();
     shell.group.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(ceiling);
+    const box = new THREE.Box3().setFromObject(a.ceiling);
     expect(box.max.z).toBeGreaterThanOrEqual(northEdge(hall) - 1e-6);
-    expect(box.min.y).toBeCloseTo(4.5, 6);
+    expect(box.min.y).toBeCloseTo(5.0, 6);
+
+    const rc = new THREE.Raycaster();
+    const up = new THREE.Vector3(0, 1, 0);
+    const xs = a.walkable.map((p) => p[0]);
+    const zs = a.walkable.map((p) => p[1]);
+    let checked = 0;
+    const open = [];
+    for (let x = Math.min(...xs) + 0.3; x < Math.max(...xs); x += 1.5) {
+      for (let z = Math.min(...zs) + 0.3; z < Math.max(...zs); z += 1.5) {
+        if (!pointInPolygon([x, z], a.walkable)) continue;
+        if (rectsOverlap(hall, { x, z, w: 0.4, d: 0.4 })) continue;
+        rc.set(new THREE.Vector3(x, 1.6, z), up);
+        checked++;
+        if (!rc.intersectObject(a.ceiling, false).length) open.push([x.toFixed(1), z.toFixed(1)]);
+      }
+    }
+    expect(checked).toBeGreaterThan(50);
+    expect(open, `open corridor points: ${JSON.stringify(open.slice(0, 10))}`).toEqual([]);
   });
 
   it('reaches every part of the floor on foot from the elevator: Sảnh, the covered north corridor, east corridor, south corridor', async () => {

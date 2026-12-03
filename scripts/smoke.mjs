@@ -113,7 +113,7 @@ const scenarios = {
     // 2. kéo khung f4 (tường Đông) sang phải 0,5 m và lên 0,3 m
     await tab('E');
     const f4a = await itemOf('frame:f4');
-    const H = 4.2;
+    const H = 5.0;
     const client = (s, y) => page.$eval('[data-testid=wall-elevation]', (svg, a, b) => { const m = svg.getScreenCTM(); return { x: m.a * a + m.e, y: m.d * b + m.f }; }, s, H - y);
     const from = await client(f4a.offset, f4a.y);
     const to = await client(f4a.offset + 0.5, f4a.y + 0.3);
@@ -606,11 +606,11 @@ const scenarios = {
         console.log(`hội trường ${label}: camera y ${v.cam.y.toFixed(2)}, mặt cắt ${JSON.stringify(cuts)}, màn LED đỉnh ${top?.toFixed(2)} cắt ở ${clip}`);
         if (!aud) { errors.push('Hội trường không có mặt cắt riêng'); return; }
         if (clip == null || top == null || clip < top) errors.push(`${label}: màn LED (đỉnh ${top}) bị cắt ở ${clip}`);
-        if (aud.height < 5.5 || aud.height >= 6) errors.push(`${label}: mặt cắt hội trường ở ${aud.height}, cần ngay dưới trần 6 m`);
-        const want = v.cam.y > aud.height ? aud.height : 1e6;
-        if (aud.constant !== want) errors.push(`${label}: hội trường cắt ở ${aud.constant}, camera cao ${v.cam.y} → cần ${want}`);
+        if (aud.height < 4.7 || aud.height >= 5.0) errors.push(`${label}: mặt cắt hội trường ở ${aud.height}, cần ngay dưới trần 5 m`);
+        if (v.cam.y >= 4.65) errors.push(`${label}: camera góc ba vượt trần an toàn (${v.cam.y.toFixed(2)} m)`);
+        if (aud.constant < 1e5) errors.push(`${label}: hội trường vẫn cắt trần ở ${aud.constant} (Phương án A phải giữ NO_CUT)`);
         const sh = cuts.find((c) => c.key === 'shell');
-        if (!sh || (v.cam.y > sh.height && sh.constant !== sh.height)) errors.push(`${label}: khung tầng không cắt dưới trần sảnh: ${JSON.stringify(sh)}`);
+        if (!sh || sh.constant < 1e5) errors.push(`${label}: khung tầng vẫn cắt trần: ${JSON.stringify(sh)}`);
       };
       await check('góc nhìn mặc định');
       await shot('auditorium-default');
@@ -618,7 +618,7 @@ const scenarios = {
       await sleep(2500);
       await check('zoom ra xa');
       await shot('auditorium-zoomed-out');
-      await dbg('setCamera', { dist: 9, pitch: 0.5 });
+      await dbg('setCamera', { dist: 6.8, pitch: 0.28 });
       await sleep(1500);
     };
     const enterCabin = async () => {
@@ -798,20 +798,20 @@ const scenarios = {
     await page.keyboard.press('Escape');
     await sleep(2000);
     await shot('inside-coffee');
-    // Mặt cắt theo từng phòng: camera mặc định cao hơn trần Coffee (5,4 m) và Thư viện (3,7 m) → hai phòng bỏ trần
+    // Phương án A: mọi tầng & phòng chuẩn 5 m khép kín, camera góc ba luôn ở dưới trần (<= 4,55 m) và không cắt trần (NO_CUT)
     const cuts = await page.evaluate(() => window.__umtDebug.cuts());
     const cam = (await page.evaluate(() => window.__umtDebug.view())).cam;
     console.log(`camera y ${cam.y.toFixed(2)}, mặt cắt: ${JSON.stringify(cuts)}`);
+    if (cam.y >= 4.65) errors.push(`Camera góc nhìn mặc định cao ${cam.y.toFixed(2)} m, vượt giới hạn dưới trần 5 m`);
     for (const id of ['coffee1', 'library', 'shell']) {
       const c = cuts.find((q) => q.key === id);
       if (!c) errors.push(`Không có mặt cắt cho ${id}`);
-      else if (cam.y <= c.height || c.constant !== c.height) errors.push(`Góc nhìn mặc định mà ${id} chưa bỏ trần: ${JSON.stringify(c)} (camera ${cam.y})`);
+      else if (c.height < 4.7 || c.height >= 5.0 || c.constant < 1e5) errors.push(`Góc nhìn trong nhà mà ${id} sai độ cao cắt hoặc vẫn cắt trần: ${JSON.stringify(c)}`);
     }
 
     const placeholders = logs.filter((l) => l.includes('dùng hộp giữ chỗ'));
     console.log(`phòng giữ chỗ: ${placeholders.length ? placeholders.join(' | ') : '(không)'}`);
-    const others = placeholders.filter((l) => !l.includes('sanh3'));
-    if (others.length) errors.push(`Phòng không nạp được: ${others.join(' | ')}`);
+    if (placeholders.length) errors.push(`Phòng không nạp được: ${placeholders.join(' | ')}`);
   },
 
   // Góc nhìn thứ nhất: phím V / nút tròn góc phải đổi góc nhìn; camera ở tầm mắt 1,6 m, nhân vật ẩn, không cắt trần;
@@ -974,10 +974,11 @@ const scenarios = {
     if (back.cam.y < 2.5 || Math.hypot(back.cam.x - pb.x, back.cam.z - pb.z) < 1.5) errors.push(`Về góc nhìn thứ ba mà camera chưa ra sau lưng: ${JSON.stringify(back.cam)}`);
     const off = Math.hypot(back.cam.x - third0.cam.x, back.cam.y - third0.cam.y, back.cam.z - third0.cam.z);
     if (off > 0.3) errors.push(`Về góc nhìn thứ ba mà camera lệch ${off.toFixed(2)} m so với lúc đầu`);
+    if (back.cam.y >= 4.65) errors.push(`Về góc nhìn thứ ba mà camera vượt giới hạn dưới trần (${back.cam.y.toFixed(2)} m)`);
     const cutsBack = await page.evaluate(() => window.__umtDebug.cuts());
-    if (!cutsBack.some((c) => c.constant < 1e5)) errors.push('Về góc nhìn thứ ba mà không còn mặt cắt nào (camera cao hơn trần sảnh)');
+    if (cutsBack.some((c) => c.constant < 1e5)) errors.push(`Về góc nhìn thứ ba mà vẫn cắt trần: ${JSON.stringify(cutsBack)}`);
     await shot('third-again');
-    // góc ba ở hành lang phía Nam: camera trên cao, khung tầng (cả trần tự động) bị cắt
+    // góc ba ở hành lang phía Nam: camera luôn ở trong nhà dưới trần 5 m, không cắt trần tự động
     {
       const [x, z] = [((900 - 850) / 40) * 1.75, ((1800 - 810) / 40) * 1.75];
       await page.evaluate((a) => window.__umtDebug.place(a.x, a.z, 0), { x, z });
@@ -985,9 +986,9 @@ const scenarios = {
       const v = await view();
       const shellCut = (await page.evaluate(() => window.__umtDebug.cuts())).find((c) => c.key === 'shell');
       console.log(`góc ba hành lang Nam: camera y ${v.cam.y.toFixed(2)}, mặt cắt khung tầng ${JSON.stringify(shellCut)}`);
-      if (v.cam.y > shellCut.height && shellCut.constant !== shellCut.height) errors.push('Góc ba trên cao mà khung tầng 1 (trần tự động) chưa bị cắt');
+      if (v.cam.y >= 4.65 || shellCut.constant < 1e5) errors.push(`Góc ba hành lang Nam mà camera vượt trần hoặc cắt trần: y=${v.cam.y}, cut=${JSON.stringify(shellCut)}`);
       const clip = await page.evaluate(() => window.__umtDebug.clipOf('shell', 'auto-ceiling'));
-      if (clip == null || clip > shellCut.height + 1e-6) errors.push(`Trần tự động tầng 1 không nhận mặt cắt khung tầng (${clip})`);
+      if (clip == null || clip < 1e5) errors.push(`Trần tự động tầng 1 bị cắt mất (${clip})`);
       await shot('floor1-south-third');
       await page.evaluate((a) => window.__umtDebug.place(a.x, a.z, Math.PI / 2), start);
       await sleep(800);
@@ -1498,9 +1499,9 @@ const scenarios = {
 
     const startConn = await connections();
     const start = await room('onehub');
-    if (startConn !== 1) errors.push(`Dữ liệu mẫu phải có 1 cửa đã nối, đang là ${startConn}`);
+    if (startConn !== 0) errors.push(`Dữ liệu mẫu phải có 0 cửa đã nối, đang là ${startConn}`);
     const text0 = await sideText();
-    if (!text0.includes('thiếu file')) errors.push('Phòng sanh3 không có nhãn "thiếu file"');
+    if (text0.includes('sanh3')) errors.push('Phòng sanh3 vẫn còn trên sơ đồ');
 
     // Tầng chưa có khung tầng: báo lỗi, không có sơ đồ
     await page.select('#lay-floor', '2');
@@ -1511,12 +1512,11 @@ const scenarios = {
     await page.waitForSelector('[data-room-id="onehub"]');
     await sleep(300);
 
-    // Kéo onehub sang Đông 5 m: bám lưới, mất điểm nối với lobby1
+    // Kéo onehub sang Đông 5 m: bám lưới
     await dragWorld('onehub', 5, 0);
     const moved = await room('onehub');
     console.log(`onehub: ${JSON.stringify(start)} -> ${JSON.stringify(moved)}`);
     if (!near(moved.x, start.x + 5)) errors.push(`Kéo 5 m mà x = ${moved.x} (đầu ${start.x})`);
-    if (await connections() !== 0) errors.push('Rời cửa mà điểm nối vẫn còn');
     await shot('moved');
 
     // Lưu nháp: tour nháp đổi, tour công khai và khách chưa đăng nhập thì chưa
@@ -1573,11 +1573,12 @@ const scenarios = {
     await undo();
     if ((await room('onehub')).rot !== rot0) errors.push('Ctrl+Z không hoàn tác phím R');
 
-    // Kéo lại gần chỗ cũ: bám cửa, tạo điểm nối
-    await dragWorld('onehub', start.x - before.x, 0);
+    // Xoay 180° (315°) rồi kéo sát cửa lobby1.main: bám cửa, tạo điểm nối
+    for (let k = 0; k < 4; k++) { await page.keyboard.press('KeyR'); await sleep(60); }
+    await dragWorld('onehub', 9.78 - before.x, -7.99 - before.z);
     const snapped = await room('onehub');
     console.log(`bám cửa: ${JSON.stringify(snapped)}, nối ${await connections()}`);
-    if (!near(snapped.x, start.x, 0.01) || !near(snapped.z, start.z, 0.01)) errors.push(`Không bám đúng cửa: ${JSON.stringify(snapped)}`);
+    if (!near(snapped.x, 9.78, 0.05) || !near(snapped.z, -7.99, 0.05)) errors.push(`Không bám đúng cửa: ${JSON.stringify(snapped)}`);
     if (await connections() !== 1) errors.push('Bám cửa không tạo điểm nối');
     await shot('snapped');
     // Delete bỏ phòng (không hỏi), điểm nối đi theo; Ctrl+Z trả cả hai
@@ -1587,7 +1588,7 @@ const scenarios = {
     if (await connections() !== 0) errors.push('Bỏ phòng mà điểm nối vẫn còn');
     await undo();
     if (await connections() !== 1) errors.push('Ctrl+Z không trả điểm nối sau khi bỏ phòng');
-    await undo();
+    for (let k = 0; k < 5; k++) await undo();
 
     // Kéo phòng ra danh sách bên phải để bỏ, rồi kéo từ "Phòng chưa đặt" vào lại
     const side = await page.$('[data-testid=layout-side]');
@@ -1680,6 +1681,7 @@ const scenarios = {
     await page.$eval('#admin-password', (el) => { el.value = ''; });
     await adminLogin(page);
     await waitText('Kho ảnh').catch(() => errors.push('Đăng nhập đúng mà không thấy Kho ảnh'));
+    await page.waitForSelector('input[data-testid=image-input]', { timeout: 20000 });
     await shot('library-empty');
 
     // Tệp không phải ảnh: báo lỗi trong trình duyệt, không gửi lên máy chủ
@@ -1701,14 +1703,20 @@ const scenarios = {
     await page.waitForSelector('#img-title');
     await page.click('#img-title', { clickCount: 3 });
     await page.type('#img-title', title);
+    await page.type('#img-tag', 'Đồ án sinh viên');
     await page.type('#img-caption', 'Mô tả ngắn');
+    await page.type('#img-description', 'Nội dung chi tiết dòng 1\nDòng 2');
     await page.type('#img-achievement', 'Dòng một\nDòng hai');
+    const previewHasDesc = await page.$eval('[data-testid=img-live-preview]', (el) => el.innerText.includes('Nội dung chi tiết dòng 1')).catch(() => false);
+    if (!previewHasDesc) errors.push('Live preview không hiển thị nội dung mô tả vừa nhập');
     await shot('editing');
     await page.click('[data-testid=edit-panel] button[type=submit]');
     await waitText('Đã lưu').catch(() => errors.push('Lưu tiêu đề không báo "Đã lưu"'));
 
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector(`button[data-image-id="${imageId}"]`, { timeout: 20000 }).catch(() => errors.push('Tải lại thì mất ảnh'));
+    const hasDescBadge = await page.$eval(`button[data-image-id="${imageId}"]`, (el) => el.innerText.includes('Đã có mô tả')).catch(() => false);
+    if (!hasDescBadge) errors.push('Sau khi tải lại thẻ ảnh không hiển thị "Đã có mô tả"');
     const tileText = await page.$eval(`button[data-image-id="${imageId}"]`, (el) => el.innerText).catch(() => '');
     if (!tileText.includes(title)) errors.push(`Tiêu đề không còn sau khi tải lại: ${JSON.stringify(tileText)}`);
 
@@ -1764,6 +1772,26 @@ const scenarios = {
     const after = await page.evaluate(async (id) => (await fetch(`/uploads/${id}-512.webp`, { cache: "no-store" })).status, imageId);
     if (after !== 404) errors.push(`Sau khi xoá, /uploads/${imageId}-512.webp trả ${after} (cần 404)`);
     await shot('after-delete');
+
+    // Tải lên và xoá hàng loạt (otherId + 2 ảnh mới = 3 ảnh)
+    await (await page.$('input[data-testid=image-input]')).uploadFile(
+      path.resolve('tests/fixtures/img/sample.jpg'),
+      path.resolve('tests/fixtures/img/sample.jpg'),
+    );
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-testid=image-grid] button[data-image-id]').length === 3,
+      { timeout: 30000 },
+    ).catch(() => errors.push('Tải lên hàng loạt 2 ảnh không đủ 3 ảnh trong lưới'));
+    await clickByText('[data-testid=bulk-toolbar] button', 'Chọn tất cả');
+    await waitText('Đã chọn 3 ảnh').catch(() => errors.push('Chọn tất cả không hiển thị "Đã chọn 3 ảnh"'));
+    await page.click('[data-testid=bulk-delete-btn]');
+    await page.waitForSelector('[role=dialog]', { timeout: 10000 }).catch(() => errors.push('Không mở hộp thoại xác nhận xoá hàng loạt'));
+    await clickByText('[role=dialog] button', 'Xoá ảnh');
+    await waitText('Đã xoá 3 ảnh khỏi kho.').catch(() => errors.push('Xoá hàng loạt không báo "Đã xoá 3 ảnh khỏi kho."'));
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-testid=image-grid] button[data-image-id]').length === 0,
+      { timeout: 15000 },
+    ).catch(() => errors.push('Sau khi xoá hàng loạt lưới vẫn còn ảnh'));
 
     // Đăng xuất quay về form đăng nhập
     await clickByText('nav button', 'Đăng xuất');
@@ -1918,6 +1946,120 @@ const scenarios = {
     await clickByText('nav button', 'Đổi mật khẩu');
     await page.waitForSelector('input[type=password]', { timeout: 5000 }).catch(() => errors.push('Không mở được màn Đổi mật khẩu'));
     await shot('password');
+  },
+
+  // Kiểm tra luồng admin 3D đầy đủ: Tour 360° -> Sửa phòng (Điểm thông tin + Đạo cụ 3D) -> Giao diện & 3D -> Tour live.
+  async 'admin-3d-full'(page, shot, errors) {
+    if (!ADMIN_PASSWORD) { errors.push('Thiếu ADMIN_PASSWORD'); return; }
+    const waitText = (needle, timeout = 30000) => page.waitForFunction((n) => document.body.innerText.includes(n), { timeout }, needle);
+    const clickByText = async (selector, label) => {
+      const h = await page.evaluateHandle((sel, l) => [...document.querySelectorAll(sel)].find((b) => b.innerText.trim() === l), selector, label);
+      const el = h.asElement();
+      if (!el) throw new Error(`Không thấy nút "${label}"`);
+      await el.click();
+      await sleep(250);
+    };
+    const fetchJson = (u) => page.evaluate((x) => fetch(x, { cache: 'no-store' }).then((r) => r.json()), u);
+
+    const panoPath = path.join(OUT_DIR, 'tmp-pano.png');
+    writeFileSync(panoPath, makePng(32, 16));
+
+    await page.goto(`${BASE_URL}/admin`, { waitUntil: 'load', timeout: 60000 });
+    await adminLogin(page);
+    await page.waitForSelector('nav', { timeout: 30000 });
+    const initialDraft = await fetchJson('/api/layout/draft');
+
+    // 1. Màn "Tour 360°": thêm trạm, tải ảnh panorama (assetOnly=1), lưu nháp
+    await clickByText('nav button', 'Tour 360°');
+    await page.waitForSelector('[data-testid=tour360-editor]', { timeout: 30000 });
+    await page.click('[data-testid=add-pano-node]');
+    const panoInput = await page.waitForSelector('input[aria-label="Tải ảnh Panorama 360°"]', { timeout: 10000 });
+    await panoInput.uploadFile(panoPath);
+    await waitText('Đã tải ảnh Panorama 360°.');
+    await clickByText('button', 'Lưu nháp');
+    await waitText('Đã lưu nháp.');
+    await shot('tour360');
+
+    // 2. Màn "Sửa phòng": thêm điểm thông tin động + thêm đạo cụ bục trưng bày, lưu nháp
+    await clickByText('nav button', 'Sửa phòng');
+    await page.waitForSelector('#re-piece', { timeout: 60000 });
+    await page.select('#re-piece', 'room:admissions');
+    await page.waitForSelector('[data-testid=wall-elevation]', { timeout: 60000 });
+    await page.click('[role=tab][data-mode=content]');
+    await page.waitForSelector('[data-testid=room-content]', { timeout: 10000 });
+    await page.click('[data-testid=add-info-point]');
+    await page.waitForSelector('#rc-title', { timeout: 10000 });
+    await page.click('[role=tab][data-mode=props]');
+    await page.waitForSelector('[data-testid=room-props-panel]', { timeout: 10000 });
+    await page.click('[data-testid=add-prop-pedestal]');
+    await page.waitForSelector('[data-testid=prop-inspector]', { timeout: 10000 });
+    await clickByText('button', 'Lưu nháp');
+    await waitText('Đã lưu nháp.');
+    await shot('room-props');
+
+    // 3. Màn "Giao diện & 3D": chọn preset môi trường, thêm điểm dừng hành trình, xuất bản
+    await clickByText('nav button', 'Giao diện & 3D');
+    await page.waitForSelector('[data-testid=tour-settings]', { timeout: 30000 });
+    await clickByText('[role=tab]', 'Ánh sáng & Môi trường 3D');
+    await page.waitForSelector('[data-testid=env-preset-exhibition]', { timeout: 10000 });
+    await page.click('[data-testid=env-preset-exhibition]');
+    await clickByText('[role=tab]', 'Hành trình tự động');
+    await page.waitForSelector('[data-testid=add-waypoint]', { timeout: 10000 });
+    await page.click('[data-testid=add-waypoint]');
+    await clickByText('button', 'Xuất bản');
+    await waitText('Đã xuất bản');
+    await shot('settings');
+
+    const pubSite = await fetchJson('/data/site.json');
+    const pubLayout = await fetchJson('/data/layout.json');
+    if (!pubSite.tour360?.nodes?.length) errors.push('site.json thiếu tour360.nodes sau xuất bản');
+    if (pubSite.settings?.environment?.preset !== 'exhibition') errors.push('site.json thiếu settings.environment.preset = exhibition');
+    if (!pubSite.settings?.waypoints?.length) errors.push('site.json thiếu settings.waypoints sau xuất bản');
+    if (!pubLayout.roomOverrides?.admissions?.customPoints?.length) errors.push('layout.json thiếu customPoints của admissions');
+    if (!pubLayout.roomOverrides?.admissions?.props?.length) errors.push('layout.json thiếu props của admissions');
+
+    // 4. Mở tour thật, kiểm tra Hành trình gợi ý hoạt động không lỗi
+    const browser = page.browser();
+    const t = await browser.newPage();
+    await t.setCacheEnabled(false);
+    t.on('pageerror', (e) => errors.push(`tour pageerror: ${e.message}`));
+    await t.setViewport({ width: 1400, height: 900 });
+    await t.goto(`${BASE_URL}/?floor=1`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(t);
+    const picker = await t.$('[data-testid=character-picker]');
+    if (picker) {
+      const goBtn = await t.evaluateHandle(() => [...document.querySelectorAll('[data-testid=character-picker] button')].find((b) => b.innerText.includes('Đi tham quan')));
+      const el = goBtn.asElement();
+      if (el) { await el.click(); await sleep(300); }
+    }
+    const menuBtn = await t.waitForSelector('button[aria-label="Menu"]', { timeout: 15000 });
+    await menuBtn.click();
+    const startGuided = await t.waitForSelector('[data-testid=guided-tour-start]', { timeout: 10000 });
+    await startGuided.click();
+    await t.waitForSelector('[data-testid=guided-tour-bar]', { timeout: 10000 });
+    await sleep(600);
+    await t.screenshot({ path: path.join(OUT_DIR, 'admin-3d-full-tour.png') });
+    await t.close();
+
+    // 5. Trả lại trạng thái sạch ban đầu cho bản nháp và bản xuất bản
+    await page.bringToFront();
+    const restoreRes = await page.evaluate(async (site, layout) => {
+      const cur = await (await fetch('/api/layout/draft', { cache: 'no-store' })).json();
+      const put = await fetch('/api/layout/draft', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision: cur.revision, site, layout }),
+      });
+      if (!put.ok) return { ok: false, step: 'put', status: put.status };
+      const { revision } = await put.json();
+      const pub = await fetch('/api/layout/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision }),
+      });
+      return { ok: pub.ok, step: 'publish', status: pub.status };
+    }, initialDraft.site, initialDraft.layout);
+    if (!restoreRes.ok) errors.push(`Không khôi phục được trạng thái sạch: ${JSON.stringify(restoreRes)}`);
   },
 };
 

@@ -36,7 +36,9 @@ describe('floor 2 shell – Phòng Vinh Danh', () => {
     const { piece, meta, built } = await setup();
     expect(piece.errors).toEqual([]);
     expect(validateMeta(meta, { isShell: true }).errors).toEqual([]);
-    expect(validateBuild(meta, built, THREE).errors).toEqual([]);
+    const v = validateBuild(meta, built, THREE);
+    expect(v.errors).toEqual([]);
+    expect(v.warnings).toEqual([]);
   });
 
   it('has exactly 40 wall frames w1…w40 and 30 standees t1…t30 (0.8 × 2 m)', async () => {

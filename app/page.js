@@ -29,7 +29,7 @@ function Tour() {
       {view.mode === '3d' ? (
         <CampusWorld3D playerStateRef={playerStateRef} floorId={returnFloor ?? urlFloor} draft={draft} onOpen360={open360} />
       ) : (
-        <VirtualTour initialNodeId={view.nodeId} onBack={() => setView({ mode: '3d', nodeId: null })} />
+        <VirtualTour initialNodeId={view.nodeId} draft={draft} onBack={() => setView({ mode: '3d', nodeId: null })} />
       )}
     </main>
   );

@@ -63,20 +63,28 @@ describe.skipIf(!BASE)('API admin', () => {
     const cases = [
       ['/api/rooms', 'GET'],
       ['/api/backups', 'GET'],
+      ['/api/admin/dashboard', 'GET'],
+      ['/api/admin/dashboard', 'PATCH'],
       ['/api/layout/draft', 'GET'],
       ['/api/layout/draft', 'PUT'],
       ['/api/layout/publish', 'POST'],
       ['/api/upload', 'POST'],
+      ['/api/assets', 'POST'],
       ['/api/images/abcdef012345', 'PUT'],
       ['/api/images/abcdef012345', 'DELETE'],
+      ['/api/images/bulk-delete', 'POST'],
       ['/api/backups/site-20200101000000.json/restore', 'POST'],
       ['/api/password', 'POST'],
     ];
     for (const [path, method] of cases) {
-      const res = await call(path, { method, auth: false, body: method === 'GET' || path === '/api/upload' ? undefined : {} });
+      const res = await call(path, {
+        method,
+        auth: false,
+        body: method === 'GET' || path === '/api/upload' || path === '/api/assets' ? undefined : {},
+      });
       expect([path, method, res.status]).toEqual([path, method, 401]);
     }
-  });
+  }, 20000);
 
   it('chưa đăng nhập: GET /api/session trả loggedIn false', async () => {
     expect(await getJson('/api/session', { auth: false })).toEqual({ loggedIn: false });
@@ -148,13 +156,30 @@ describe.skipIf(!BASE)('API admin', () => {
     let id;
 
     it('upload PNG: tiêu đề giữ nguyên văn', async () => {
-      const res = await upload({ title: TITLE, caption: 'c', credit: 'cr', achievement: 'a', w: 1600, h: 900 });
+      const res = await upload({
+        title: TITLE,
+        tag: 'Đồ án sinh viên',
+        caption: 'c',
+        description: 'Mô tả chi tiết\nNhiều dòng',
+        credit: 'cr',
+        achievement: 'a',
+        w: 1600,
+        h: 900,
+      });
       expect(res.status).toBe(200);
       ({ imageId: id } = await res.json());
       expect(id).toMatch(/^[a-f0-9]{12}$/);
       const item = (await images()).items[id];
       expect(item.title).toBe(TITLE);
-      expect(item).toMatchObject({ caption: 'c', credit: 'cr', achievement: 'a', w: 1600, h: 900 });
+      expect(item).toMatchObject({
+        tag: 'Đồ án sinh viên',
+        caption: 'c',
+        description: 'Mô tả chi tiết\nNhiều dòng',
+        credit: 'cr',
+        achievement: 'a',
+        w: 1600,
+        h: 900,
+      });
       expect(item.createdAt).not.toBe('');
     });
 
@@ -207,11 +232,16 @@ describe.skipIf(!BASE)('API admin', () => {
     });
 
     it('PUT /api/images/<id> sửa thông tin', async () => {
-      const res = await call(`/api/images/${id}`, { method: 'PUT', body: { title: 'mới 🏆', caption: 'y'.repeat(400) } });
+      const res = await call(`/api/images/${id}`, {
+        method: 'PUT',
+        body: { title: 'mới 🏆', tag: 'Nghiên cứu khoa học', caption: 'y'.repeat(400), description: 'Chi tiết mới' },
+      });
       expect(res.status).toBe(200);
       const item = (await images()).items[id];
       expect(item.title).toBe('mới 🏆');
+      expect(item.tag).toBe('Nghiên cứu khoa học');
       expect(item.caption).toHaveLength(300);
+      expect(item.description).toBe('Chi tiết mới');
       expect(item.credit).toBe('cr');
     });
 
@@ -226,6 +256,78 @@ describe.skipIf(!BASE)('API admin', () => {
       expect((await images()).items[id]).toBeUndefined();
       expect((await call(`/uploads/${id}-1600.webp`, { auth: false })).status).toBe(404);
       expect((await call(`/uploads/${id}-512.webp`, { auth: false })).status).toBe(404);
+    });
+
+    it('POST /api/images/bulk-delete kiểm tra Origin/input và xoá nhiều ảnh cùng lúc', async () => {
+      await expectError(await call('/api/images/bulk-delete', { method: 'POST', body: { ids: ['abcdef012345'] }, origin: null }), 403);
+      await expectError(await call('/api/images/bulk-delete', { method: 'POST', body: { ids: [] } }), 400);
+      await expectError(await call('/api/images/bulk-delete', { method: 'POST', body: { ids: ['khong-hop-le'] } }), 400);
+
+      const r1 = await (await upload({ title: 'bulk-1' })).json();
+      const r2 = await (await upload({ title: 'bulk-2' })).json();
+      const delRes = await call('/api/images/bulk-delete', {
+        method: 'POST',
+        body: { ids: [r1.imageId, r2.imageId, r1.imageId] },
+      });
+      expect(delRes.status).toBe(200);
+      const delJson = await delRes.json();
+      expect(delJson.ok).toBe(true);
+      expect(delJson.deletedCount).toBe(2);
+      expect(delJson.deletedIds.sort()).toEqual([r1.imageId, r2.imageId].sort());
+
+      const after = (await images()).items;
+      expect(after[r1.imageId]).toBeUndefined();
+      expect(after[r2.imageId]).toBeUndefined();
+      for (const bid of [r1.imageId, r2.imageId]) {
+        expect((await call(`/uploads/${bid}-1600.webp`, { auth: false })).status).toBe(404);
+        expect((await call(`/uploads/${bid}-512.webp`, { auth: false })).status).toBe(404);
+      }
+    });
+
+    it('POST /api/upload với assetOnly=1: lưu file nhưng không ghi vào images.json', async () => {
+      const before = await images();
+      const res = await upload({ title: 'pano-temp', assetOnly: '1', w: 2048, h: 1024 });
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.imageId).toMatch(/^[a-f0-9]{12}$/);
+      expect(body.largeUrl).toBe(`/uploads/${body.imageId}-1600.webp`);
+      expect(body.smallUrl).toBe(`/uploads/${body.imageId}-512.webp`);
+      expect((await images()).items[body.imageId]).toBeUndefined();
+      expect((await images())).toEqual(before);
+      expect((await call(body.largeUrl, { auth: false })).status).toBe(200);
+      expect((await call(body.smallUrl, { auth: false })).status).toBe(200);
+    });
+
+    it('POST /api/assets & GET /uploads/assets/<id>.<ext>: kiểm tra magic bytes, phục vụ và 404 tên lạ', async () => {
+      await expectError(await call('/api/assets', { method: 'POST', form: new FormData() }), 400);
+
+      const badForm = new FormData();
+      badForm.set('file', new Blob([Buffer.from('not-a-glb-or-audio')]), 'bad.bin');
+      await expectError(await call('/api/assets', { method: 'POST', form: badForm }), 415);
+
+      // Header GLB v2 hợp lệ 12 byte: magic 'glTF', version 2 LE, totalLength 12 LE
+      const glbHeader = Buffer.alloc(12);
+      glbHeader.write('glTF', 0, 'ascii');
+      glbHeader.writeUInt32LE(2, 4);
+      glbHeader.writeUInt32LE(12, 8);
+      const okForm = new FormData();
+      okForm.set('file', new Blob([glbHeader]), 'prop.glb');
+      const okRes = await call('/api/assets', { method: 'POST', form: okForm });
+      expect(okRes.status).toBe(200);
+      const okBody = await okRes.json();
+      expect(okBody.assetId).toMatch(/^[a-f0-9]{12}$/);
+      expect(okBody.ext).toBe('glb');
+      expect(okBody.url).toBe(`/uploads/assets/${okBody.assetId}.glb`);
+
+      const getRes = await call(okBody.url, { auth: false });
+      expect(getRes.status).toBe(200);
+      expect(getRes.headers.get('content-type')).toBe('model/gltf-binary');
+      expect(getRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+      expect(Buffer.from(await getRes.arrayBuffer()).equals(glbHeader)).toBe(true);
+
+      for (const badName of ['..%2Fdata%2Fauth.json', 'abcdefabcdef.glb']) {
+        expect((await call(`/uploads/assets/${badName}`, { auth: false })).status).toBe(404);
+      }
     });
   });
 
@@ -359,6 +461,131 @@ describe.skipIf(!BASE)('API admin', () => {
       expect((await call('/api/layout/draft', { method: 'PUT', body: after })).status).toBe(200);
     });
 
+    it('PUT nháp & publish lưu tour360, settings, customPoints, props, surfaces rồi khôi phục', async () => {
+      const beforeDraft = await getJson('/api/layout/draft');
+      const beforeSite = await getJson('/data/site.json');
+      const beforeLayout = await getJson('/data/layout.json');
+
+      const next = JSON.parse(JSON.stringify(beforeDraft));
+      next.site.tour360 = {
+        startNodeId: 'tram1',
+        floorplan: { image: '/panos/floorplan.png', aspect: 1.5, labels: [] },
+        nodes: [
+          {
+            id: 'tram1',
+            name: 'Trạm Test',
+            category: 'Test',
+            description: 'Mô tả trạm',
+            roomId: 'admissions',
+            label3D: 'bottom',
+            folder: '/panos/sanhchinh',
+            mapPos: { x: 42, y: 58 },
+            mapLabel: 'bottom',
+            initialYaw: 15,
+            initialPitch: -5,
+            hotspots: [],
+          },
+        ],
+      };
+      next.site.settings = {
+        branding: { title: 'Triển lãm UMT Test' },
+        environment: { preset: 'exhibition' },
+        waypoints: [{ id: 'wp1', label: 'Sảnh chính', floorId: '1', x: 0, z: 0, yawDeg: 0, dwellSec: 6, note: '' }],
+      };
+      next.layout.roomOverrides = {
+        admissions: {
+          customPoints: [{ id: 'cp1', title: 'Điểm mới', tag: 'Thông tin', desc: 'Chi tiết', x: 1, z: 2 }],
+          props: [{ id: 'p1', kind: 'pedestal', x: 2, z: -1, rot: 90, label: 'Bục test' }],
+          surfaces: { floorKind: 'floorWood', floorColor: '#B8956A', ceilingColor: '#F3F4F6' },
+        },
+      };
+
+      const putRes = await call('/api/layout/draft', { method: 'PUT', body: next });
+      expect(putRes.status).toBe(200);
+      const { revision: newRev } = await putRes.json();
+      expect((await call('/api/layout/publish', { method: 'POST', body: { revision: newRev } })).status).toBe(200);
+
+      const pubSite = await getJson('/data/site.json');
+      const pubLayout = await getJson('/data/layout.json');
+      expect(pubSite.tour360.startNodeId).toBe('tram1');
+      expect(pubSite.tour360.nodes[0].name).toBe('Trạm Test');
+      expect(pubSite.settings.branding.title).toBe('Triển lãm UMT Test');
+      expect(pubSite.settings.environment.preset).toBe('exhibition');
+      expect(pubSite.settings.waypoints).toHaveLength(1);
+      expect(pubLayout.roomOverrides.admissions.customPoints).toHaveLength(1);
+      expect(pubLayout.roomOverrides.admissions.props).toHaveLength(1);
+      expect(pubLayout.roomOverrides.admissions.surfaces.floorKind).toBe('floorWood');
+
+      // Trả lại site.json / layout.json và bản nháp về trạng thái sạch ban đầu
+      const afterPubDraft = await getJson('/api/layout/draft');
+      const restoreDraft = { revision: afterPubDraft.revision, site: beforeDraft.site, layout: beforeDraft.layout };
+      const rPut = await call('/api/layout/draft', { method: 'PUT', body: restoreDraft });
+      expect(rPut.status).toBe(200);
+      const { revision: rRev } = await rPut.json();
+      expect((await call('/api/layout/publish', { method: 'POST', body: { revision: rRev } })).status).toBe(200);
+    });
+
+    it('PUT nháp & publish hỗ trợ tường open, đổi cỡ sàn Hướng B (size) và khối 3D tự chọn', async () => {
+      const beforeDraft = await getJson('/api/layout/draft');
+      const badSize = JSON.parse(JSON.stringify(beforeDraft));
+      badSize.layout.roomOverrides = { studio: { size: { w: 50, d: 10 } } };
+      await expectError(await call('/api/layout/draft', { method: 'PUT', body: badSize }), 400);
+
+      const badShellSize = JSON.parse(JSON.stringify(beforeDraft));
+      badShellSize.layout.shellOverrides = { 1: { size: { w: 12, d: 12 } } };
+      await expectError(await call('/api/layout/draft', { method: 'PUT', body: badShellSize }), 400);
+
+      const good = JSON.parse(JSON.stringify(beforeDraft));
+      good.layout.roomOverrides = {
+        studio: {
+          walls: { N: { kind: 'open' } },
+          size: { w: 20, d: 18 },
+          props: [
+            { id: 'arch1', kind: 'block-arch', x: 0, z: 2, y: 0, w: 2.6, d: 0.4, h: 3.0, material: 'wood', color: '#D9A35E', collidable: true },
+          ],
+        },
+      };
+      good.layout.shellOverrides = {
+        1: {
+          props: [
+            { id: 'box1', kind: 'block-box', x: 2, z: -2, y: 0.2, w: 1.5, d: 1.5, h: 0.6, material: 'glass', collidable: false },
+          ],
+        },
+      };
+
+      const putRes = await call('/api/layout/draft', { method: 'PUT', body: good });
+      expect(putRes.status).toBe(200);
+      const { revision: newRev } = await putRes.json();
+      expect((await call('/api/layout/publish', { method: 'POST', body: { revision: newRev } })).status).toBe(200);
+
+      const pubLayout = await getJson('/data/layout.json');
+      expect(pubLayout.roomOverrides.studio.walls).toEqual({ N: { kind: 'open' } });
+      expect(pubLayout.roomOverrides.studio.size).toEqual({ w: 20, d: 18 });
+      expect(pubLayout.roomOverrides.studio.props[0]).toMatchObject({
+        id: 'arch1',
+        kind: 'block-arch',
+        w: 2.6,
+        d: 0.4,
+        h: 3.0,
+        material: 'wood',
+        collidable: true,
+      });
+      expect(pubLayout.shellOverrides['1'].props[0]).toMatchObject({
+        id: 'box1',
+        kind: 'block-box',
+        y: 0.2,
+        material: 'glass',
+        collidable: false,
+      });
+
+      const afterPubDraft = await getJson('/api/layout/draft');
+      const restore = { revision: afterPubDraft.revision, site: beforeDraft.site, layout: beforeDraft.layout };
+      const rPut = await call('/api/layout/draft', { method: 'PUT', body: restore });
+      expect(rPut.status).toBe(200);
+      const { revision: rRev } = await rPut.json();
+      expect((await call('/api/layout/publish', { method: 'POST', body: { revision: rRev } })).status).toBe(200);
+    });
+
     it('PUT nháp thiếu site hoặc layout: 400', async () => {
       const draft = await getJson('/api/layout/draft');
       await expectError(await call('/api/layout/draft', { method: 'PUT', body: { revision: draft.revision, site: draft.site } }), 400);
@@ -398,6 +625,92 @@ describe.skipIf(!BASE)('API admin', () => {
       const now = await getJson('/data/exhibits.json');
       expect(now.frames).toEqual({});
       expect(now.revision).toBe(before.revision + 1);
+    });
+  });
+
+  describe('dashboard, unity-rooms, engagement & analytics', () => {
+    it('GET /api/admin/dashboard trả summary, PATCH kiểm tra Origin & action', async () => {
+      const sumRes = await call('/api/admin/dashboard');
+      expect(sumRes.status).toBe(200);
+      const summary = await sumRes.json();
+      expect(summary.kpis).toBeDefined();
+      expect(summary.series['7d']).toHaveLength(7);
+      expect(summary.storage).toBeDefined();
+
+      await expectError(
+        await call('/api/admin/dashboard', {
+          method: 'PATCH',
+          origin: 'https://evil.example',
+          body: { action: 'hide', commentId: 'c_1' },
+        }),
+        403,
+      );
+      await expectError(
+        await call('/api/admin/dashboard', {
+          method: 'PATCH',
+          body: { action: 'invalid', commentId: 'c_1' },
+        }),
+        400,
+      );
+    });
+
+    it('GET /api/unity-rooms trả về danh sách GLB overrides hợp lệ', async () => {
+      const res = await call('/api/unity-rooms', { auth: false });
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body).toHaveProperty('overrides');
+      expect(body).toHaveProperty('shellOverrides');
+      expect(body).toHaveProperty('exteriorOverrides');
+      expect(Array.isArray(body.ignored)).toBe(true);
+    });
+
+    it('POST /api/engagement & POST /api/analytics/hit kiểm tra input (400) và lưu (200)', async () => {
+      await expectError(
+        await call('/api/engagement', {
+          method: 'POST',
+          auth: false,
+          body: { action: 'like', imageId: '__proto__', visitorId: 'visitor_contract_1' },
+        }),
+        400,
+      );
+      await expectError(
+        await call('/api/engagement', {
+          method: 'POST',
+          auth: false,
+          body: { action: 'like', imageId: 'img_contract_1', visitorId: 'bad' },
+        }),
+        400,
+      );
+
+      const likeRes = await call('/api/engagement', {
+        method: 'POST',
+        auth: false,
+        body: { action: 'like', imageId: 'img_contract_1', visitorId: 'visitor_contract_1' },
+      });
+      expect(likeRes.status).toBe(200);
+      expect((await likeRes.json()).liked).toBe(true);
+
+      const commentRes = await call('/api/engagement', {
+        method: 'POST',
+        auth: false,
+        body: {
+          action: 'comment',
+          imageId: 'img_contract_1',
+          visitorId: 'visitor_contract_1',
+          authorName: 'Khách',
+          content: 'Hợp đồng API tốt',
+        },
+      });
+      expect(commentRes.status).toBe(200);
+      expect((await commentRes.json()).comment.content).toBe('Hợp đồng API tốt');
+
+      const hitRes = await call('/api/analytics/hit', {
+        method: 'POST',
+        auth: false,
+        body: { event: 'visit', visitorId: 'visitor_contract_1', sessionId: 'session_contract_1', floorId: '1' },
+      });
+      expect(hitRes.status).toBe(200);
+      expect((await hitRes.json()).ok).toBe(true);
     });
   });
 

@@ -2,15 +2,17 @@
 
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { getDraft, listPieces, publish, saveDraft } from '@/lib/admin/api';
-import { ID_RE, normalizeLayout, normalizeSite } from '@/lib/data/schema';
+import { editFromMeta, minSafeRoomSize, setRoomSize } from '@/lib/admin/roomEdit';
+import { ID_RE, ROOM_SIZE_RANGE, normalizeLayout, normalizeSite } from '@/lib/data/schema';
 import { rectCorners } from '@/lib/geometry/rect';
 import {
   calibratePlan, createHistory, GRID, placeRoom, planToWorld, reconcileConnections, snapPosition, snapRotation, worldDoors, worldToPlan,
 } from '@/lib/layout/editor';
 import { validateFloor } from '@/lib/layout/validate';
-import { doorLocal, frameLocal, wallSegments } from '@/lib/rooms/contract';
-import { applyOverride, loadPiece, roomUrl } from '@/lib/rooms/loader';
-import { loadShell } from '@/lib/admin/pieceLoad';
+import { doorLocal, frameLocal, isWallFrameOnOpenWall, isWallOpen, wallSegments } from '@/lib/rooms/contract';
+import { createRoomCtx } from '@/lib/rooms/ctx';
+import { applyOverride, instantiatePiece, loadPiece, roomUrl } from '@/lib/rooms/loader';
+import { disposeGroup, loadShell } from '@/lib/admin/pieceLoad';
 import { placeholderMeta } from '@/lib/rooms/placeholder';
 import ConfirmDialog from './ConfirmDialog';
 import { btnPrimary, btnSecondary, focusRing, inputCls } from './ui';
@@ -19,6 +21,7 @@ const MISSING_PREFIX = 'Không tải được';
 const DRAG_PX = 3; // chuột dời dưới mức này (px) thì coi là bấm, không phải kéo
 const NS = { vectorEffect: 'non-scaling-stroke' };
 const round3 = (n) => Math.round(n * 1000) / 1000 + 0;
+const fmt = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 const stripSnap = ({ snapped, ...floor }) => floor; // eslint-disable-line no-unused-vars
 const inRect = (r, e) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
 
@@ -33,17 +36,29 @@ function shapesOf(meta) {
   return {
     walls: safe(() => wallSegments(meta)),
     doors: safe(() => (meta.doors ?? []).map((d) => doorLocal(meta, d))),
-    frames: safe(() => (meta.frames ?? []).map((f) => frameLocal(meta, f))),
+    frames: safe(() => (meta.frames ?? []).filter((f) => !isWallFrameOnOpenWall(meta, f)).map((f) => frameLocal(meta, f))),
   };
 }
 
-// override: chỉnh sửa phòng trong bản nháp (layout.roomOverrides[id]) – cửa mới / bỏ cửa ảnh hưởng tới bố cục.
-async function loadRoom(id, override) {
-  const r = applyOverride(await loadPiece(roomUrl(id), { expectedId: id }), override, { expectedId: id });
-  if (r.ok) return { status: 'ok', meta: r.meta, errors: [], shapes: shapesOf(r.meta) };
+function buildRoomPieceState(id, rawPiece, override, baseColliders = []) {
+  const r = applyOverride(rawPiece, override, { expectedId: id });
+  if (r.ok) return { status: 'ok', meta: r.meta, errors: [], shapes: shapesOf(r.meta), basePiece: rawPiece, baseColliders };
   const missing = String(r.errors[0] ?? '').startsWith(MISSING_PREFIX);
   const meta = placeholderMeta(id, r.meta?.name ?? id);
-  return { status: missing ? 'missing' : 'bad', meta, errors: r.errors, shapes: shapesOf(meta) };
+  return { status: missing ? 'missing' : 'bad', meta, errors: r.errors, shapes: shapesOf(meta), basePiece: rawPiece, baseColliders };
+}
+
+// override: chỉnh sửa phòng trong bản nháp (layout.roomOverrides[id]) – cửa mới / bỏ cửa / đổi cỡ / mở tường ảnh hưởng tới bố cục.
+async function loadRoom(id, override) {
+  const rawPiece = await loadPiece(roomUrl(id), { expectedId: id });
+  let baseColliders = [];
+  if (rawPiece.ok) {
+    const THREE = await import('three');
+    const inst = instantiatePiece(THREE, createRoomCtx(THREE), rawPiece, { id });
+    baseColliders = inst.isPlaceholder ? [] : inst.colliders;
+    disposeGroup(inst.group);
+  }
+  return buildRoomPieceState(id, rawPiece, override, baseColliders);
 }
 
 function floorIssues(floor, shell, pieces) {
@@ -80,6 +95,15 @@ function RoomShape({ room, piece, selected, issues, px, onSelect }) {
   const bad = issues.length > 0;
   const name = piece.meta.name ?? room.id;
   const handleZ = -size.d / 2 - 26 * px;
+  const hw = size.w / 2;
+  const hd = size.d / 2;
+  const wallEdges = {
+    N: [-hw, -hd, hw, -hd],
+    S: [-hw, hd, hw, hd],
+    E: [hw, -hd, hw, hd],
+    W: [-hw, -hd, -hw, hd],
+  };
+  const openWalls = ['N', 'E', 'S', 'W'].filter((w) => isWallOpen(piece.meta, w));
   return (
     <g
       data-room-id={room.id}
@@ -101,6 +125,22 @@ function RoomShape({ room, piece, selected, issues, px, onSelect }) {
       {walls.map(([ax, az, bx, bz], i) => (
         <line key={i} x1={ax} y1={az} x2={bx} y2={bz} {...NS} strokeWidth={bad ? 3 : 1.5} strokeLinecap="square" className={bad ? 'stroke-primary' : 'stroke-brand'} />
       ))}
+      {openWalls.map((w) => {
+        const [ax, az, bx, bz] = wallEdges[w];
+        return (
+          <line
+            key={`open-${w}`}
+            x1={ax}
+            y1={az}
+            x2={bx}
+            y2={bz}
+            {...NS}
+            strokeWidth={bad ? 2.5 : 1.5}
+            strokeDasharray="4 4"
+            className={bad ? 'stroke-primary' : 'stroke-fg-muted'}
+          />
+        );
+      })}
       {doors.map((d, i) => {
         const along = d.nz !== 0;
         const h = d.width / 2;
@@ -118,7 +158,7 @@ function RoomShape({ room, piece, selected, issues, px, onSelect }) {
   );
 }
 
-function FloorWorkspace({ floor, shell, pieces, metas, listing, placedElsewhere, onCommit, onUndo, onRedo }) {
+function FloorWorkspace({ floor, shell, pieces, metas, listing, placedElsewhere, roomOverrides, onCommit, onResizeRoom, onUndo, onRedo }) {
   const svgRef = useRef(null);
   const sideRef = useRef(null);
   const gesture = useRef(null);
@@ -498,12 +538,103 @@ function FloorWorkspace({ floor, shell, pieces, metas, listing, placedElsewhere,
 
       <aside ref={sideRef} aria-label="Danh sách phòng" className={`min-w-0 space-y-5 rounded-panel border p-3 transition-colors duration-fast ${live?.overSide ? 'border-primary bg-primary-soft/20' : 'border-line'}`} data-testid="layout-side">
         {dragging && <p className="font-semibold text-fg">Thả vào đây để bỏ phòng khỏi tầng</p>}
-        {selRoom && (
-          <section className="space-y-1" data-testid="room-detail">
-            <h2 className="font-extrabold text-fg">{pieces[selRoom.id]?.meta?.name ?? selRoom.id}</h2>
-            <p className="text-sm text-fg-secondary">x {selRoom.x} · z {selRoom.z} · {selRoom.rot || 0}°</p>
-          </section>
-        )}
+        {selRoom && (() => {
+          const selPiece = pieces[selRoom.id];
+          const selBaseMeta = selPiece?.status === 'ok' ? selPiece.basePiece?.meta : null;
+          const selBaseColliders = selPiece?.baseColliders ?? [];
+          const selRoomOv = roomOverrides?.[selRoom.id] ?? null;
+          const selRoomEdit = selBaseMeta && selPiece?.meta ? editFromMeta(selPiece.meta, selRoomOv, selBaseMeta) : null;
+          const selSizeBounds = selBaseMeta?.size && selRoomEdit ? minSafeRoomSize(selBaseMeta, selBaseColliders, selRoomEdit) : null;
+          return (
+            <section className="space-y-2" data-testid="room-detail">
+              <div>
+                <h2 className="font-extrabold text-fg">{selPiece?.meta?.name ?? selRoom.id}</h2>
+                <p className="text-sm text-fg-secondary">x {selRoom.x} · z {selRoom.z} · {selRoom.rot || 0}°</p>
+              </div>
+              {selBaseMeta?.size && selPiece?.meta?.size && selRoomEdit && selSizeBounds && onResizeRoom && (
+                <div className="space-y-2 rounded-control border border-line bg-surface-muted p-2.5" data-testid="layout-room-size">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="text-xs font-extrabold text-fg">Kích thước sàn phòng (Hướng B)</span>
+                    {selRoomOv?.size && (
+                      <button
+                        type="button"
+                        onClick={() => onResizeRoom(selRoom.id, null)}
+                        className={`text-xs font-semibold text-brand underline ${focusRing}`}
+                      >
+                        Về kích thước gốc
+                      </button>
+                    )}
+                  </div>
+                  <label className="block space-y-1 text-xs font-semibold text-fg-secondary">
+                    <span>Rộng (W): {fmt(selPiece.meta.size.w)} m (tối thiểu {fmt(selSizeBounds.minW)} m)</span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="range"
+                        min={selSizeBounds.minW}
+                        max={ROOM_SIZE_RANGE.max}
+                        step="0.2"
+                        value={selPiece.meta.size.w}
+                        onChange={(e) => {
+                          const nextEdit = setRoomSize(selBaseMeta, selRoomEdit, { w: Number(e.target.value) }, selBaseColliders);
+                          onResizeRoom(selRoom.id, nextEdit.size);
+                        }}
+                        className="flex-1 accent-brand"
+                      />
+                      <input
+                        type="number"
+                        min={selSizeBounds.minW}
+                        max={ROOM_SIZE_RANGE.max}
+                        step="0.05"
+                        value={selPiece.meta.size.w}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (!Number.isFinite(val)) return;
+                          const nextEdit = setRoomSize(selBaseMeta, selRoomEdit, { w: val }, selBaseColliders);
+                          onResizeRoom(selRoom.id, nextEdit.size);
+                        }}
+                        className={`${inputCls} w-20 py-1 text-xs`}
+                      />
+                    </div>
+                  </label>
+                  <label className="block space-y-1 text-xs font-semibold text-fg-secondary">
+                    <span>Sâu (D): {fmt(selPiece.meta.size.d)} m (tối thiểu {fmt(selSizeBounds.minD)} m)</span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="range"
+                        min={selSizeBounds.minD}
+                        max={ROOM_SIZE_RANGE.max}
+                        step="0.2"
+                        value={selPiece.meta.size.d}
+                        onChange={(e) => {
+                          const nextEdit = setRoomSize(selBaseMeta, selRoomEdit, { d: Number(e.target.value) }, selBaseColliders);
+                          onResizeRoom(selRoom.id, nextEdit.size);
+                        }}
+                        className="flex-1 accent-brand"
+                      />
+                      <input
+                        type="number"
+                        min={selSizeBounds.minD}
+                        max={ROOM_SIZE_RANGE.max}
+                        step="0.05"
+                        value={selPiece.meta.size.d}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (!Number.isFinite(val)) return;
+                          const nextEdit = setRoomSize(selBaseMeta, selRoomEdit, { d: val }, selBaseColliders);
+                          onResizeRoom(selRoom.id, nextEdit.size);
+                        }}
+                        className={`${inputCls} w-20 py-1 text-xs`}
+                      />
+                    </div>
+                  </label>
+                  <p className="text-[11px] text-fg-muted">
+                    Tối thiểu {fmt(selSizeBounds.minW)} × {fmt(selSizeBounds.minD)} m để bảo vệ cụm nội thất trong phòng.
+                  </p>
+                </div>
+              )}
+            </section>
+          );
+        })()}
         <section>
           <h2 className="mb-2 font-extrabold text-fg">Cảnh báo ({issues.length})</h2>
           {issues.length === 0 ? (
@@ -617,16 +748,62 @@ export default function LayoutEditor({ onDirtyChange }) {
   const cancelPending = useCallback(() => setPending(null), []);
   const cancelPublish = useCallback(() => setConfirmPublish(null), []);
 
+  const roomOverrides = doc?.layout?.roomOverrides ?? null;
+  const pieces = useMemo(() => {
+    if (!boot?.pieces) return {};
+    const out = {};
+    for (const [id, entry] of Object.entries(boot.pieces)) {
+      if (entry?.basePiece) out[id] = buildRoomPieceState(id, entry.basePiece, roomOverrides?.[id], entry.baseColliders ?? []);
+      else out[id] = entry;
+    }
+    return out;
+  }, [boot, roomOverrides]);
+
   const metas = useMemo(() => {
     const m = {};
-    for (const [id, p] of Object.entries(boot?.pieces ?? {})) if (p.status === 'ok') m[id] = p.meta;
+    for (const [id, p] of Object.entries(pieces)) if (p.status === 'ok') m[id] = p.meta;
     return m;
-  }, [boot]);
+  }, [pieces]);
 
   const commitFloor = (id, next) => {
     const cur = histRef.current.state;
     setNotice('');
     histRef.current.push({ ...cur, layout: { ...cur.layout, floors: { ...cur.layout.floors, [id]: next } } });
+    bump();
+  };
+  const handleResizeRoom = (roomId, nextSize) => {
+    const cur = histRef.current.state;
+    const nextMap = { ...(cur.layout.roomOverrides ?? {}) };
+    const curRoomOv = { ...(nextMap[roomId] ?? {}) };
+    if (nextSize && typeof nextSize.w === 'number' && typeof nextSize.d === 'number') {
+      curRoomOv.size = { w: round3(nextSize.w), d: round3(nextSize.d) };
+    } else {
+      delete curRoomOv.size;
+    }
+    if (Object.keys(curRoomOv).length > 0) nextMap[roomId] = curRoomOv;
+    else delete nextMap[roomId];
+
+    const nextLayout = { ...cur.layout };
+    if (Object.keys(nextMap).length > 0) nextLayout.roomOverrides = nextMap;
+    else delete nextLayout.roomOverrides;
+
+    const entry = boot?.pieces?.[roomId];
+    if (entry?.basePiece) {
+      const updatedPiece = buildRoomPieceState(roomId, entry.basePiece, nextMap[roomId], entry.baseColliders ?? []);
+      const nextMetas = { ...metas };
+      if (updatedPiece.status === 'ok') nextMetas[roomId] = updatedPiece.meta;
+      const nextFloors = { ...nextLayout.floors };
+      for (const [fid, fl] of Object.entries(nextFloors)) {
+        if (fl.rooms.some((r) => r.id === roomId)) {
+          nextFloors[fid] = { ...fl, connections: reconcileConnections(fl.rooms, nextMetas, fl.connections) };
+        }
+      }
+      nextLayout.floors = nextFloors;
+    }
+
+    if (JSON.stringify(nextLayout) === JSON.stringify(cur.layout)) return;
+    setNotice('');
+    histRef.current.push({ ...cur, layout: nextLayout });
     bump();
   };
   const step = (dir) => {
@@ -671,7 +848,7 @@ export default function LayoutEditor({ onDirtyChange }) {
     const floors = boot.shells;
     const list = Object.keys(histRef.current.state.layout.floors).flatMap((id) => {
       const name = doc.site.floors.find((f) => f.id === id)?.name ?? id;
-      return floorIssues(doc.layout.floors[id], floors[id], boot.pieces).map((it) => `${name}: ${it.message}`);
+      return floorIssues(doc.layout.floors[id], floors[id], pieces).map((it) => `${name}: ${it.message}`);
     });
     if (list.length) setConfirmPublish(list);
     else publishNow();
@@ -732,11 +909,13 @@ export default function LayoutEditor({ onDirtyChange }) {
           key={floorId}
           floor={floorLayout}
           shell={shell}
-          pieces={boot.pieces}
+          pieces={pieces}
           metas={metas}
           listing={boot.listing}
           placedElsewhere={placedElsewhere}
+          roomOverrides={doc.layout.roomOverrides ?? {}}
           onCommit={(next) => commitFloor(floorId, next)}
+          onResizeRoom={handleResizeRoom}
           onUndo={() => step('undo')}
           onRedo={() => step('redo')}
         />

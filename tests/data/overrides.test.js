@@ -26,6 +26,52 @@ describe('normalizeLayout – roomOverrides', () => {
     expect(l.roomOverrides.studio.walls).toEqual({ S: { kind: 'glass' }, E: { kind: 'solid', color: '#A1B2C3' } });
   });
 
+  it('hỗ trợ tường mở (kind: "open") và đổi kích thước sàn phòng (size: { w, d }) hợp lệ trên room, từ chối trên shell', () => {
+    const l = normalizeLayout(base({
+      roomOverrides: {
+        studio: {
+          walls: { N: { kind: 'open' }, W: { kind: 'open', color: '#1e376c' } },
+          size: { w: 20.1234, d: 18 },
+        },
+      },
+      shellOverrides: {
+        3: {
+          size: { w: 20, d: 18 },
+        },
+      },
+    }));
+    expect(l.roomOverrides.studio.walls).toEqual({
+      N: { kind: 'open' },
+      W: { kind: 'open', color: '#1E376C' },
+    });
+    expect(l.roomOverrides.studio.size).toEqual({ w: 20.123, d: 18 });
+    expect(l.shellOverrides).toBeUndefined();
+    expect(findInvalidOverrides({
+      roomOverrides: {
+        studio: {
+          walls: { N: { kind: 'open' }, W: { kind: 'open', color: '#1E376C' } },
+          size: { w: 20.123, d: 18 },
+        },
+      },
+    })).toBeNull();
+    expect(findInvalidOverrides({ shellOverrides: { 3: { size: { w: 20, d: 18 } } } })).toContain('size');
+  });
+
+  it('loại bỏ size không hợp lệ (< 7m, > 40m, hoặc chứa khoá lạ như h) và báo lỗi ở findInvalidOverrides', () => {
+    const badSizes = [
+      { w: 6, d: 10 },
+      { w: 45, d: 10 },
+      { w: 12, d: 6.5 },
+      { w: 12, d: 40.5 },
+      { w: 12, d: 12, h: 5 },
+      'invalid',
+    ];
+    for (const s of badSizes) {
+      expect(normalizeLayout(base({ roomOverrides: { studio: { size: s } } })).roomOverrides).toBeUndefined();
+      expect(typeof findInvalidOverrides({ roomOverrides: { studio: { size: s } } })).toBe('string');
+    }
+  });
+
   it('chỉ có khoá được gửi (danh sách rỗng vẫn là "thay bằng rỗng")', () => {
     const l = normalizeLayout(base({ roomOverrides: { studio: { frames: [] } } }));
     expect(l.roomOverrides).toEqual({ studio: { frames: [] } });

@@ -1,6 +1,12 @@
 // Nội dung sửa được trong layout.roomOverrides / shellOverrides: points (chữ điểm thông tin) và texts (chữ vẽ trong phòng).
 import { describe, it, expect } from 'vitest';
-import { normalizeLayout, normalizePieceOverride, findInvalidOverrides } from '../../lib/data/schema.js';
+import {
+  EXTRA_OVERRIDE_LIMITS,
+  OVERRIDE_LIMITS,
+  findInvalidOverrides,
+  normalizeLayout,
+  normalizePieceOverride,
+} from '../../lib/data/schema.js';
 import { CONTENT_LIMITS } from '../../lib/rooms/text.js';
 
 const base = (over) => ({ floors: { 1: { rooms: [{ id: 'admissions', x: 0, z: 0 }] } }, ...over });
@@ -106,5 +112,62 @@ describe('normalizeLayout – texts', () => {
   it('normalizePieceOverride cho trang quản trị cho cùng kết quả', () => {
     expect(normalizePieceOverride({ texts: { a: ' b ' }, points: { p: { title: ' T ' } } })).toEqual({ points: { p: { title: 'T' } }, texts: { a: 'b' } });
     expect(normalizePieceOverride({ texts: { a: 'b' } }, { shell: true })).toEqual({ texts: { a: 'b' } });
+  });
+});
+
+describe('normalizeLayout – toạ độ points & customPoints', () => {
+  it('OVERRIDE_LIMITS giữ nguyên và EXTRA_OVERRIDE_LIMITS có customPoints/props/items', () => {
+    expect(OVERRIDE_LIMITS).toEqual({ doors: 12, frames: 80 });
+    expect(EXTRA_OVERRIDE_LIMITS).toEqual({ customPoints: 40, props: 60, items: 120 });
+  });
+
+  it('points hỗ trợ x, y, z, standX/standZ đi đôi và làm tròn r3', () => {
+    const o = room({
+      points: {
+        p1: { x: 1.23456, y: 1.4, z: -2.5, standX: 0.5, standZ: -1.5 },
+      },
+    });
+    expect(o.points.p1).toEqual({ x: 1.235, y: 1.4, z: -2.5, standX: 0.5, standZ: -1.5 });
+    expect(bad({ points: { p1: { standX: 1 } } })).toMatch(/standX/);
+    expect(bad({ points: { p1: { x: 5000 } } })).toMatch(/x/);
+  });
+
+  it('customPoints hợp lệ được giữ cho cả phòng và sảnh, từ chối mục lỗi hoặc quá giới hạn', () => {
+    const cp = {
+      id: 'diem1',
+      title: '  Điểm mới ',
+      tag: ' Khu mới ',
+      desc: ' Chi tiết ',
+      specs: [{ label: 'Kính', value: 2 }],
+      x: 1.5,
+      y: 1.4,
+      z: -1.25,
+      standX: 0,
+      standZ: 0,
+    };
+    const o = room({ customPoints: [cp] });
+    expect(o.customPoints).toEqual([
+      {
+        id: 'diem1',
+        title: 'Điểm mới',
+        tag: 'Khu mới',
+        desc: 'Chi tiết',
+        specs: [{ label: 'Kính', value: '2' }],
+        x: 1.5,
+        y: 1.4,
+        z: -1.25,
+        standX: 0,
+        standZ: 0,
+      },
+    ]);
+    const shell = normalizeLayout(base({ shellOverrides: { 1: { customPoints: [{ id: 's1', title: 'Sảnh', x: 0, z: 1 }] } } }));
+    expect(shell.shellOverrides[1].customPoints).toEqual([{ id: 's1', title: 'Sảnh', desc: '', x: 0, z: 1 }]);
+    expect(bad({ customPoints: [{ id: '../bad', title: 'x', x: 0, z: 0 }] })).toBeTruthy();
+    expect(bad({ customPoints: [{ id: 'd1', title: '   ', x: 0, z: 0 }] })).toContain('Tiêu đề');
+    expect(bad({ customPoints: [{ id: 'd1', title: 'x', x: 0 }] })).toBeTruthy();
+    expect(bad({ customPoints: [{ id: 'd1', title: 'x', x: 0, z: 0, standX: 1 }] })).toBeTruthy();
+    const many = Array.from({ length: 41 }, (_, i) => ({ id: `d${i}`, title: `T${i}`, x: 0, z: 0 }));
+    expect(bad({ customPoints: many })).toContain('40');
+    expect(room({ customPoints: many }).customPoints).toHaveLength(40);
   });
 });

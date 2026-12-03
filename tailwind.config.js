@@ -9,6 +9,8 @@ const SEMANTIC_COLORS = [
   'canvas', 'surface', 'surface-hover', 'surface-muted', 'overlay',
   'fg', 'fg-secondary', 'fg-muted', 'fg-subtle', 'on-overlay', 'on-overlay-muted',
   'line', 'line-strong', 'warning', 'warning-soft', 'warning-foreground',
+  'success', 'success-hover', 'success-soft', 'success-strong', 'success-foreground',
+  'sidebar', 'sidebar-hover', 'sidebar-fg', 'sidebar-muted', 'sidebar-line', 'chart-violet',
 ];
 
 module.exports = {

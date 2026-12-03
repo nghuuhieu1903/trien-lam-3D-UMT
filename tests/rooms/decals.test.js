@@ -74,7 +74,7 @@ describe('floor decals (z-fighting)', () => {
       const inst = instantiatePiece(THREE, { ...createRoomCtx(THREE), shellScale: 1 }, piece, { id });
       const f = inst.group.getObjectByName('shell-floor');
       expect(f, `shell ${id}`).toBeTruthy();
-      expect(f.position.y, `shell ${id}`).toBeLessThan(-0.005);
+      expect(f.position.y, `shell ${id}`).toBeLessThanOrEqual(-0.08);
     }
   });
 });

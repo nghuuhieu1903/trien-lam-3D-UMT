@@ -2,9 +2,9 @@
 // thang bộ, lõi kỹ thuật, thang máy – dùng chung ../_lib/building.js), bên trong là sàn trống để đặt 4 phòng
 // libhall, winlab, imac, studio thành hai dãy hai bên hành lang giữa rộng 4 m (z -0,6 → 3,4, chạy Đông–Tây,
 // thông ra sảnh thang máy ở đầu Đông). Vị trí phòng nằm trong storage-seed/data/layout.json.
-import { walkable, COLUMNS, ELEVATOR, ELEVATOR_WAIT, buildBuilding, buildCeiling } from '../_lib/building.js';
+import { walkable, COLUMNS, ELEVATOR, ELEVATOR_WAIT, buildBuilding, buildWallFrames, buildStandees, buildCeiling } from '../_lib/building.js';
 
-const HEIGHT = 4.5;
+const HEIGHT = 5.0;
 
 // Chỉ giữ hàng cột z = 0 (nằm trong hành lang giữa, còn ≥ 2,9 m lối đi phía Nam). Các cột khác của lưới
 // rơi vào bên trong 4 phòng theo bố cục khởi tạo nên bỏ ở tầng này (phòng tự có tường, không cần cột lộ ra).
@@ -16,6 +16,7 @@ export const meta = {
   id: 'floor3',
   name: 'Lầu 3 – Thư viện & Phòng Lab',
   height: HEIGHT, // tường + lõi: tour cắt ngay dưới mức này khi camera ở cao hơn
+  ceilingHeight: HEIGHT,
   walkable: walkable(),
   elevators: [{ ...ELEVATOR }],
   anchors: {
@@ -36,6 +37,9 @@ export function build(THREE, ctx) {
   // Trần phủ cả đường bao đi được (hành lang giữa, sảnh thang máy, hành lang ngoài – sàn lầu 4 che phía trên).
   // Phòng có trần riêng thấp hơn; camera góc ba trên cao thì tour cắt khung tầng dưới meta.height nên trần này ẩn.
   buildCeiling(THREE, ctx, kit, walkable(), HEIGHT);
+  // Khung ảnh tường và standee (hỗ trợ layout.shellOverrides)
+  buildWallFrames(THREE, ctx, group, meta.frames);
+  buildStandees(THREE, ctx, group, colliders, (meta.frames || []).filter((f) => f.kind === 'standee'));
   // Thang máy: chỉ khai báo trong meta.elevators; cabin do tour dựng (lib/world/elevator.js).
   return { group, colliders };
 }

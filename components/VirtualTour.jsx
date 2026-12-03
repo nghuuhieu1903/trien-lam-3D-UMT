@@ -4,7 +4,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import gsap from 'gsap';
-import { TOUR_DATA, getNode, resolveHotspots, getPhotos, normDeg } from '@/data/tourData';
+import { getNodeFrom, getNodeThumb, getPhotos, normDeg, resolveHotspotsFrom, resolveTourData } from '@/data/tourData';
+import { fetchPublicData } from '@/lib/data/client';
+import { getDraft, getSession } from '@/lib/admin/api';
+import { normalizeSite } from '@/lib/data/schema';
+import { sendAnalyticsHit } from '@/lib/data/visitorClient';
 import { tokenHex, tokenRgb, MAP_BACKDROP } from '@/lib/tokens';
 import {
   Map as MapIcon, Image as ImageIcon, Compass, RotateCw, Maximize2, Navigation,
@@ -36,7 +40,7 @@ const lookAt = (camera, controls, yaw, pitch = 0) => {
   controls.update();
 };
 
-export default function VirtualTour({ initialNodeId, onBack }) {
+export default function VirtualTour({ initialNodeId, draft = false, onBack }) {
   const mountRef = useRef(null);
   const sceneRef = useRef(null);
   const cameraRef = useRef(null);
@@ -48,9 +52,9 @@ export default function VirtualTour({ initialNodeId, onBack }) {
   const loadTokenRef = useRef(0);
   const pointerDownRef = useRef(null);
 
-  const [currentNode, setCurrentNode] = useState(
-    getNode(initialNodeId ?? TOUR_DATA.startNodeId) ?? TOUR_DATA.nodes[0]
-  );
+  const [tour, setTour] = useState(() => resolveTourData(null));
+  const [siteLoaded, setSiteLoaded] = useState(false);
+  const [currentNodeId, setCurrentNodeId] = useState(initialNodeId ?? null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [autoRotate, setAutoRotate] = useState(false);
@@ -62,14 +66,59 @@ export default function VirtualTour({ initialNodeId, onBack }) {
   const [clicked, setClicked] = useState(null);
   const [copied, setCopied] = useState(false);
 
-  const hotspots = useMemo(() => resolveHotspots(currentNode), [currentNode]);
-  const photos = useMemo(() => getPhotos(currentNode), [currentNode]);
+  const currentNode = useMemo(
+    () => getNodeFrom(tour, currentNodeId ?? tour.startNodeId) ?? tour.nodes[0],
+    [tour, currentNodeId],
+  );
+  const hotspots = useMemo(() => resolveHotspotsFrom(tour, currentNode), [tour, currentNode]);
+  const photos = useMemo(() => (currentNode ? getPhotos(currentNode) : []), [currentNode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadSite() {
+      let site = null;
+      try {
+        const pub = await fetchPublicData();
+        site = pub.site;
+        if (draft) {
+          try {
+            const session = await getSession();
+            if (session?.loggedIn) {
+              const d = await getDraft();
+              site = normalizeSite(d.site);
+            }
+          } catch {
+            // Dùng dữ liệu công khai nếu chưa đăng nhập hoặc lỗi đọc nháp
+          }
+        }
+      } catch {
+        site = null;
+      }
+      if (cancelled) return;
+      const nextTour = resolveTourData(site);
+      setTour(nextTour);
+      setCurrentNodeId((cur) => {
+        if (cur && getNodeFrom(nextTour, cur)) return cur;
+        if (initialNodeId && getNodeFrom(nextTour, initialNodeId)) return initialNodeId;
+        return nextTour.startNodeId;
+      });
+      setSiteLoaded(true);
+    }
+    loadSite();
+    return () => { cancelled = true; };
+  }, [draft, initialNodeId]);
 
   // Cho vòng lặp render đọc dữ liệu trạm mới nhất mà không phải dựng lại scene
   useEffect(() => {
     hotspotsRef.current = hotspots;
-    headingRef.current = currentNode.heading ?? null;
+    headingRef.current = currentNode?.heading ?? null;
   }, [hotspots, currentNode]);
+
+  useEffect(() => {
+    if (currentNodeId) {
+      sendAnalyticsHit({ event: 'heartbeat' });
+    }
+  }, [currentNodeId]);
 
   // Màn hình nhỏ: ẩn danh sách khu vực lúc đầu để không che ảnh 360°
   useEffect(() => {
@@ -94,9 +143,18 @@ export default function VirtualTour({ initialNodeId, onBack }) {
     );
     cameraRef.current = camera;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error('Không khởi tạo được WebGL 360°:', err);
+      setLoadError('Trình duyệt đang tắt WebGL hoặc tăng tốc phần cứng.');
+      setIsLoading(false);
+      return;
+    }
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
@@ -172,52 +230,96 @@ export default function VirtualTour({ initialNodeId, onBack }) {
     };
   }, []);
 
-  /* 2. Tải 6 mặt cubemap khi đổi trạm */
+  /* 2. Tải ảnh 360° (equirectangular panoUrl hoặc cubemap 6 mặt folder) khi đổi trạm */
   useEffect(() => {
     const scene = sceneRef.current;
     const camera = cameraRef.current;
     const controls = controlsRef.current;
-    if (!scene || !camera || !controls) return;
+    if (!scene || !camera || !controls || !siteLoaded || !currentNode) return;
 
     const token = ++loadTokenRef.current; // bỏ qua kết quả của lần tải cũ nếu người dùng bấm chuyển trạm liên tục
+    let activeTween = null;
     setIsLoading(true);
     setLoadError(null);
 
-    const loader = new THREE.CubeTextureLoader();
-    loader.setPath(`${currentNode.folder}/`);
-    // Thứ tự CubeTexture của Three.js: +X, -X, +Y, -Y, +Z, -Z.
-    // Với thứ tự này camera nhìn -Z sẽ thấy pano_b, nên nền được xoay 180° (scene.backgroundRotation)
-    // để hướng nhìn ban đầu là pano_f và quay phải thấy pano_r – trần/sàn vẫn khớp mép (đã kiểm tra bằng ảnh chụp).
-    loader.load(
-      ['pano_r.jpg', 'pano_l.jpg', 'pano_u.jpg', 'pano_d.jpg', 'pano_f.jpg', 'pano_b.jpg'],
-      (texture) => {
-        if (token !== loadTokenRef.current) {
-          texture.dispose();
-          return;
-        }
-        texture.colorSpace = THREE.SRGBColorSpace;
-        const old = scene.background;
-        scene.background = texture;
-        if (old?.isTexture) old.dispose();
+    const applyTexture = (texture, rotationY) => {
+      if (token !== loadTokenRef.current) {
+        texture.dispose();
+        return;
+      }
+      texture.colorSpace = THREE.SRGBColorSpace;
+      scene.backgroundRotation.set(0, rotationY, 0);
+      const old = scene.background;
+      scene.background = texture;
+      if (old?.isTexture) old.dispose();
 
-        lookAt(camera, controls, currentNode.initialYaw ?? 0, currentNode.initialPitch ?? 0);
-        // Hiệu ứng zoom nhẹ khi vào trạm mới
-        gsap.fromTo(
+      lookAt(camera, controls, currentNode.initialYaw ?? 0, currentNode.initialPitch ?? 0);
+      const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (reducedMotion) {
+        camera.fov = FOV_DEFAULT;
+        camera.updateProjectionMatrix();
+      } else {
+        activeTween = gsap.fromTo(
           camera,
           { fov: 50 },
-          { fov: FOV_DEFAULT, duration: 1.1, ease: 'power2.out', onUpdate: () => camera.updateProjectionMatrix() }
+          { fov: FOV_DEFAULT, duration: 1.1, ease: 'power2.out', onUpdate: () => camera.updateProjectionMatrix() },
         );
-        setIsLoading(false);
-      },
-      undefined,
-      (err) => {
-        if (token !== loadTokenRef.current) return;
-        console.error('Lỗi tải ảnh cubemap:', err);
-        setLoadError(`Không tải được ảnh 360° trong thư mục ${currentNode.folder}`);
-        setIsLoading(false);
       }
-    );
-  }, [currentNode]);
+      setIsLoading(false);
+    };
+
+    if (currentNode.panoUrl) {
+      const loader = new THREE.TextureLoader();
+      loader.load(
+        currentNode.panoUrl,
+        (texture) => {
+          texture.mapping = THREE.EquirectangularReflectionMapping;
+          applyTexture(texture, 0);
+        },
+        undefined,
+        (err) => {
+          if (token !== loadTokenRef.current) return;
+          console.error('Lỗi tải ảnh 360°:', err);
+          setLoadError(`Không tải được ảnh 360°: ${currentNode.panoUrl}`);
+          setIsLoading(false);
+        },
+      );
+      return () => {
+        loadTokenRef.current++;
+        activeTween?.kill();
+      };
+    }
+
+    if (currentNode.folder) {
+      const loader = new THREE.CubeTextureLoader();
+      loader.setPath(`${currentNode.folder}/`);
+      // Thứ tự CubeTexture của Three.js: +X, -X, +Y, -Y, +Z, -Z.
+      // Với thứ tự này camera nhìn -Z sẽ thấy pano_b, nên nền được xoay 180° (scene.backgroundRotation)
+      // để hướng nhìn ban đầu là pano_f và quay phải thấy pano_r – trần/sàn vẫn khớp mép (đã kiểm tra bằng ảnh chụp).
+      loader.load(
+        ['pano_r.jpg', 'pano_l.jpg', 'pano_u.jpg', 'pano_d.jpg', 'pano_f.jpg', 'pano_b.jpg'],
+        (texture) => applyTexture(texture, Math.PI),
+        undefined,
+        (err) => {
+          if (token !== loadTokenRef.current) return;
+          console.error('Lỗi tải ảnh cubemap:', err);
+          setLoadError(`Không tải được ảnh 360° trong thư mục ${currentNode.folder}`);
+          setIsLoading(false);
+        },
+      );
+      return () => {
+        loadTokenRef.current++;
+        activeTween?.kill();
+      };
+    }
+
+    setLoadError(`Trạm "${currentNode.name}" chưa có ảnh 360°`);
+    setIsLoading(false);
+    return () => {
+      loadTokenRef.current++;
+      activeTween?.kill();
+    };
+  }, [currentNode, siteLoaded]);
 
   /* 3. Tự động xoay */
   useEffect(() => {
@@ -252,14 +354,25 @@ export default function VirtualTour({ initialNodeId, onBack }) {
 
   const handleSelectNode = useCallback(
     (nodeId) => {
-      const target = getNode(nodeId);
-      if (target && target.id !== currentNode.id) {
+      const target = getNodeFrom(tour, nodeId);
+      if (target && target.id !== currentNode?.id) {
         setShowGallery(false);
-        setCurrentNode(target);
+        setCurrentNodeId(target.id);
       }
     },
-    [currentNode.id]
+    [tour, currentNode?.id],
   );
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (selectedPhoto) setSelectedPhoto(null);
+      else if (showMap) setShowMap(false);
+      else if (showGallery) setShowGallery(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedPhoto, showMap, showGallery]);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
@@ -268,15 +381,15 @@ export default function VirtualTour({ initialNodeId, onBack }) {
 
   /* Sơ đồ mặt bằng (dùng chung cho sơ đồ nhỏ và sơ đồ toàn màn hình) */
   const renderFloorplan = (big) => (
-    <div className="relative w-full" style={{ aspectRatio: TOUR_DATA.floorplan.aspect }}>
+    <div className="relative w-full" style={{ aspectRatio: tour.floorplan.aspect }}>
       <img
-        src={TOUR_DATA.floorplan.image}
+        src={tour.floorplan.image}
         alt="Sơ đồ mặt bằng tầng trệt"
         className="absolute inset-0 w-full h-full object-contain select-none pointer-events-none"
         draggable={false}
       />
       {big &&
-        TOUR_DATA.floorplan.labels.map((l) => (
+        tour.floorplan.labels.map((l) => (
           <span
             key={l.text}
             style={{ left: `${l.x}%`, top: `${l.y}%` }}
@@ -285,8 +398,8 @@ export default function VirtualTour({ initialNodeId, onBack }) {
             {l.text}
           </span>
         ))}
-      {TOUR_DATA.nodes.map((node) => {
-        const isCurrent = node.id === currentNode.id;
+      {tour.nodes.map((node) => {
+        const isCurrent = node.id === currentNode?.id;
         return (
           <div
             key={node.id}
@@ -315,8 +428,8 @@ export default function VirtualTour({ initialNodeId, onBack }) {
               title={node.name}
               className={`relative z-10 block rounded-full border-2 transition-transform ${big ? 'w-5 h-5' : 'w-3.5 h-3.5'} ${
                 isCurrent
-                  ? 'bg-primary border-white scale-125 shadow-glow-sm'
-                  : 'bg-brand border-white hover:scale-125 hover:bg-primary-hover'
+                  ? 'bg-primary border-surface scale-125 shadow-glow-sm'
+                  : 'bg-brand border-surface hover:scale-125 hover:bg-primary-hover'
               }`}
             />
             {big && (
@@ -326,7 +439,7 @@ export default function VirtualTour({ initialNodeId, onBack }) {
                   setShowMap(false);
                 }}
                 className={`absolute left-1/2 -translate-x-1/2 ${node.mapLabel === 'top' ? 'bottom-6' : 'top-6'} whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] md:text-xs font-bold uppercase shadow-md transition-all hover:scale-110 ${
-                  isCurrent ? 'bg-primary text-white' : 'bg-surface text-fg'
+                  isCurrent ? 'bg-primary text-primary-foreground' : 'bg-surface text-fg'
                 }`}
               >
                 {node.name}
@@ -352,11 +465,11 @@ export default function VirtualTour({ initialNodeId, onBack }) {
       {isLoading && (
         <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-canvas/70 backdrop-blur-sm">
           <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mb-3" />
-          <p className="text-white text-sm tracking-widest uppercase">Đang tải không gian: {currentNode.name}...</p>
+          <p className="text-on-overlay text-sm tracking-widest uppercase">Đang tải không gian: {currentNode?.name ?? ''}...</p>
         </div>
       )}
       {loadError && (
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 bg-primary text-white px-4 py-3 rounded-lg text-sm shadow-xl">
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 bg-primary text-primary-foreground px-4 py-3 rounded-lg text-sm shadow-xl">
           {loadError}
         </div>
       )}
@@ -366,17 +479,17 @@ export default function VirtualTour({ initialNodeId, onBack }) {
         {!isLoading &&
           hotspots.map((hs, idx) => (
             <button
-              key={`${currentNode.id}-${hs.targetId}-${idx}`}
+              key={`${currentNode?.id}-${hs.targetId}-${idx}`}
               ref={(el) => (hotspotElsRef.current[idx] = el)}
               onClick={() => handleSelectNode(hs.targetId)}
               style={{ visibility: 'hidden' }}
               className="pointer-events-auto absolute left-0 top-0 group flex flex-col items-center focus:outline-none"
             >
-              <span className="px-3 py-1 mb-2 text-xs font-semibold text-white bg-overlay/90 border border-white/20 rounded-full shadow-lg opacity-90 group-hover:opacity-100 group-hover:scale-105 transition-all whitespace-nowrap">
+              <span className="px-3 py-1 mb-2 text-xs font-semibold text-on-overlay bg-overlay/90 border border-on-overlay/20 rounded-full shadow-lg opacity-90 group-hover:opacity-100 group-hover:scale-105 transition-all whitespace-nowrap">
                 {hs.label}
               </span>
-              <span className="w-11 h-11 rounded-full bg-primary/90 border-2 border-white flex items-center justify-center shadow-glow group-hover:bg-primary-hover group-hover:scale-110 transition-all animate-bounce">
-                <Navigation className="w-5 h-5 text-white -rotate-45" />
+              <span className="w-11 h-11 rounded-full bg-primary/90 border-2 border-surface flex items-center justify-center shadow-glow group-hover:bg-primary-hover group-hover:scale-110 transition-all animate-bounce">
+                <Navigation className="w-5 h-5 text-primary-foreground -rotate-45" />
               </span>
             </button>
           ))}
@@ -393,25 +506,25 @@ export default function VirtualTour({ initialNodeId, onBack }) {
       )}
 
       {/* HEADER: LOGO & TÊN TRẠM */}
-      <div className="absolute top-3 left-3 md:top-5 md:left-5 z-20 flex items-center gap-3 md:gap-4 bg-overlay/80 backdrop-blur-md p-2.5 md:p-3 pr-4 md:pr-6 rounded-panel border border-white/15 shadow-xl max-w-[calc(100vw-1.5rem)] md:max-w-none">
+      <div className="absolute top-3 left-3 md:top-5 md:left-5 z-20 flex items-center gap-3 md:gap-4 bg-overlay/80 backdrop-blur-md p-2.5 md:p-3 pr-4 md:pr-6 rounded-panel border border-on-overlay/15 shadow-xl max-w-[calc(100vw-1.5rem)] md:max-w-none">
         <img
-          src={TOUR_DATA.logos.primary}
+          src={tour.logos.primary}
           alt="Logo"
-          className="h-9 md:h-12 w-auto object-contain bg-white/10 rounded-lg p-1"
+          className="h-9 md:h-12 w-auto object-contain bg-on-overlay/10 rounded-lg p-1"
           onError={(e) => (e.currentTarget.style.display = 'none')}
         />
         <div className="min-w-0">
           <span className="text-[10px] md:text-[11px] uppercase tracking-wider text-primary-soft font-bold block truncate">
-            {currentNode.category}
+            {currentNode?.category}
           </span>
-          <h1 className="text-sm md:text-lg font-bold text-white leading-tight truncate">{currentNode.name}</h1>
+          <h1 className="text-sm md:text-lg font-bold text-on-overlay leading-tight truncate">{currentNode?.name}</h1>
         </div>
       </div>
 
       {/* DANH SÁCH TRẠM */}
       {showList && (
-        <div className="absolute top-24 md:top-28 left-3 md:left-5 z-20 w-60 md:w-64 bg-overlay/80 backdrop-blur-md rounded-panel border border-white/15 shadow-xl overflow-hidden">
-          <div className="px-4 py-3 bg-white/5 border-b border-white/10 flex items-center justify-between">
+        <div className="absolute top-24 md:top-28 left-3 md:left-5 z-20 w-60 md:w-64 bg-overlay/80 backdrop-blur-md rounded-panel border border-on-overlay/15 shadow-xl overflow-hidden">
+          <div className="px-4 py-3 bg-on-overlay/5 border-b border-on-overlay/10 flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-on-overlay-muted flex items-center gap-2">
               <Compass className="w-4 h-4 text-primary" /> Danh sách khu vực
             </span>
@@ -420,26 +533,26 @@ export default function VirtualTour({ initialNodeId, onBack }) {
             </button>
           </div>
           <div className="p-2 space-y-1.5 max-h-[45vh] overflow-y-auto">
-            {TOUR_DATA.nodes.map((node) => {
-              const active = node.id === currentNode.id;
+            {tour.nodes.map((node) => {
+              const active = node.id === currentNode?.id;
               return (
                 <button
                   key={node.id}
                   onClick={() => handleSelectNode(node.id)}
                   className={`w-full flex items-center gap-3 p-2 rounded-lg text-left transition-all ${
-                    active ? 'bg-primary text-white shadow-md' : 'text-on-overlay-muted hover:bg-white/10'
+                    active ? 'bg-primary text-primary-foreground shadow-md' : 'text-on-overlay-muted hover:bg-on-overlay/10'
                   }`}
                 >
                   <img
-                    src={node.thumb ?? `${node.folder}/thumb.jpg`}
+                    src={getNodeThumb(node)}
                     alt={node.name}
-                    className="w-12 h-9 rounded object-cover border border-white/20 shrink-0"
+                    className="w-12 h-9 rounded object-cover border border-on-overlay/20 shrink-0"
                   />
                   <div className="overflow-hidden flex-1">
                     <p className="text-xs font-semibold truncate">{node.name}</p>
                     <p className={`text-[10px] truncate ${active ? 'text-primary-foreground/80' : 'text-fg-subtle'}`}>{node.category}</p>
                   </div>
-                  <ChevronRight className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-fg-muted'}`} />
+                  <ChevronRight className={`w-4 h-4 shrink-0 ${active ? 'text-primary-foreground' : 'text-fg-muted'}`} />
                 </button>
               );
             })}
@@ -448,7 +561,7 @@ export default function VirtualTour({ initialNodeId, onBack }) {
       )}
 
       {/* SƠ ĐỒ MẶT BẰNG NHỎ – GÓC PHẢI TRÊN */}
-      <div className="hidden md:block absolute top-5 right-5 z-20 w-72 bg-overlay/85 backdrop-blur-md rounded-panel border border-white/15 shadow-2xl p-3">
+      <div className="hidden md:block absolute top-5 right-5 z-20 w-72 bg-overlay/85 backdrop-blur-md rounded-panel border border-on-overlay/15 shadow-2xl p-3">
         <div className="flex items-center justify-between mb-2">
           <span className="text-xs font-bold uppercase tracking-wider text-on-overlay-muted">Sơ đồ tầng trệt</span>
           <button
@@ -471,7 +584,7 @@ export default function VirtualTour({ initialNodeId, onBack }) {
             {clicked ? `yaw: ${clicked.yaw}, pitch: ${clicked.pitch}` : 'Chưa click'}
           </span>
           {clicked && (
-            <button onClick={copyClicked} className="flex items-center gap-1 bg-canvas/90 text-white px-2 py-1 rounded">
+            <button onClick={copyClicked} className="flex items-center gap-1 bg-canvas/90 text-on-overlay px-2 py-1 rounded">
               <Copy className="w-3 h-3" /> {copied ? 'Đã chép' : 'Chép'}
             </button>
           )}
@@ -479,55 +592,55 @@ export default function VirtualTour({ initialNodeId, onBack }) {
       )}
 
       {/* THANH CÔNG CỤ DƯỚI ĐÁY */}
-      <div className="absolute bottom-4 md:bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 md:gap-2 bg-overlay/85 backdrop-blur-md px-3 md:px-4 py-2.5 rounded-full border border-white/15 shadow-2xl">
+      <div className="absolute bottom-4 md:bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 md:gap-2 bg-overlay/85 backdrop-blur-md px-3 md:px-4 py-2.5 rounded-full border border-on-overlay/15 shadow-2xl">
         <button
           onClick={() => setShowGallery(!showGallery)}
           className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
-            showGallery ? 'bg-primary text-white' : 'text-on-overlay-muted hover:bg-white/10'
+            showGallery ? 'bg-primary text-primary-foreground' : 'text-on-overlay-muted hover:bg-on-overlay/10'
           }`}
         >
           <ImageIcon className="w-4 h-4" />
           <span className="hidden sm:inline">Ảnh chụp khu vực</span> ({photos.length})
         </button>
-        <div className="h-4 w-px bg-white/15 mx-1" />
+        <div className="h-4 w-px bg-on-overlay/15 mx-1" />
         <button
           onClick={() => setShowMap(true)}
-          className="p-2 rounded-full text-on-overlay-muted hover:bg-white/10 transition-all"
+          className="p-2 rounded-full text-on-overlay-muted hover:bg-on-overlay/10 transition-all"
           title="Sơ đồ mặt bằng"
         >
           <MapIcon className="w-4 h-4" />
         </button>
         <button
           onClick={() => setShowList(!showList)}
-          className={`p-2 rounded-full transition-all ${showList ? 'bg-white/15 text-white' : 'text-on-overlay-muted hover:bg-white/10'}`}
+          className={`p-2 rounded-full transition-all ${showList ? 'bg-on-overlay/15 text-on-overlay' : 'text-on-overlay-muted hover:bg-on-overlay/10'}`}
           title="Danh sách khu vực"
         >
           <List className="w-4 h-4" />
         </button>
         <button
           onClick={() => setAutoRotate(!autoRotate)}
-          className={`p-2 rounded-full transition-all ${autoRotate ? 'bg-primary text-white' : 'text-on-overlay-muted hover:bg-white/10'}`}
+          className={`p-2 rounded-full transition-all ${autoRotate ? 'bg-primary text-primary-foreground' : 'text-on-overlay-muted hover:bg-on-overlay/10'}`}
           title="Tự động xoay 360°"
         >
           <RotateCw className="w-4 h-4" />
         </button>
         <button
           onClick={() => setDebugMode(!debugMode)}
-          className={`p-2 rounded-full transition-all ${debugMode ? 'bg-warning text-warning-foreground' : 'text-on-overlay-muted hover:bg-white/10'}`}
+          className={`p-2 rounded-full transition-all ${debugMode ? 'bg-warning text-warning-foreground' : 'text-on-overlay-muted hover:bg-on-overlay/10'}`}
           title="Chế độ đo hướng gắn hotspot"
         >
           <Crosshair className="w-4 h-4" />
         </button>
-        <button onClick={toggleFullscreen} className="p-2 rounded-full text-on-overlay-muted hover:bg-white/10 transition-all" title="Toàn màn hình">
+        <button onClick={toggleFullscreen} className="p-2 rounded-full text-on-overlay-muted hover:bg-on-overlay/10 transition-all" title="Toàn màn hình">
           <Maximize2 className="w-4 h-4" />
         </button>
       </div>
 
       {/* ẢNH CHỤP 2D */}
       {showGallery && (
-        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 w-[92vw] max-w-3xl bg-overlay/95 backdrop-blur-md p-4 rounded-card border border-white/15 shadow-2xl">
+        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 w-[92vw] max-w-3xl bg-overlay/95 backdrop-blur-md p-4 rounded-card border border-on-overlay/15 shadow-2xl">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-white">Hình ảnh tại {currentNode.name}</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-on-overlay">Hình ảnh tại {currentNode?.name}</h3>
             <button onClick={() => setShowGallery(false)} className="text-fg-subtle hover:text-on-overlay" aria-label="Đóng">
               <X className="w-4 h-4" />
             </button>
@@ -537,7 +650,7 @@ export default function VirtualTour({ initialNodeId, onBack }) {
               <button
                 key={index}
                 onClick={() => setSelectedPhoto(photo)}
-                className="group relative w-44 h-28 rounded-lg overflow-hidden border border-white/15 shrink-0"
+                className="group relative w-44 h-28 rounded-lg overflow-hidden border border-on-overlay/15 shrink-0"
               >
                 <img
                   src={photo.url}
@@ -546,7 +659,7 @@ export default function VirtualTour({ initialNodeId, onBack }) {
                   className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
                 />
                 <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-canvas/80 to-transparent p-2 text-left">
-                  <span className="text-[11px] text-white font-medium truncate block">{photo.title}</span>
+                  <span className="text-[11px] text-on-overlay font-medium truncate block">{photo.title}</span>
                 </span>
               </button>
             ))}
@@ -557,6 +670,9 @@ export default function VirtualTour({ initialNodeId, onBack }) {
       {/* SƠ ĐỒ TOÀN MÀN HÌNH */}
       {showMap && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sơ đồ mặt bằng toàn màn hình"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-10"
           style={{ background: MAP_BACKDROP }}
           onClick={() => setShowMap(false)}
@@ -570,7 +686,7 @@ export default function VirtualTour({ initialNodeId, onBack }) {
           </button>
           <div
             className="w-full bg-surface rounded-card shadow-2xl p-3 md:p-5"
-            style={{ maxWidth: `min(92vw, calc(88vh * ${TOUR_DATA.floorplan.aspect}))` }}
+            style={{ maxWidth: `min(92vw, calc(88vh * ${tour.floorplan.aspect}))` }}
             onClick={(e) => e.stopPropagation()}
           >
             {renderFloorplan(true)}
@@ -581,16 +697,19 @@ export default function VirtualTour({ initialNodeId, onBack }) {
       {/* XEM ẢNH PHÓNG TO */}
       {selectedPhoto && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={selectedPhoto.title}
           onClick={() => setSelectedPhoto(null)}
           className="fixed inset-0 z-50 bg-canvas/85 backdrop-blur-sm flex items-center justify-center p-6"
         >
-          <div className="relative max-w-4xl max-h-[85vh] bg-overlay rounded-card overflow-hidden border border-white/20 shadow-2xl">
+          <div className="relative max-w-4xl max-h-[85vh] bg-overlay rounded-card overflow-hidden border border-on-overlay/20 shadow-2xl">
             <img src={selectedPhoto.url} alt={selectedPhoto.title} className="w-full max-h-[75vh] object-contain bg-canvas" />
             <div className="p-4 flex items-center justify-between gap-4">
-              <p className="text-sm font-semibold text-white">{selectedPhoto.title}</p>
+              <p className="text-sm font-semibold text-on-overlay">{selectedPhoto.title}</p>
               <button
                 onClick={() => setSelectedPhoto(null)}
-                className="px-3 py-1 bg-white/10 hover:bg-white/20 text-white text-xs rounded-lg"
+                className="px-3 py-1 bg-on-overlay/10 hover:bg-on-overlay/20 text-on-overlay text-xs rounded-lg"
               >
                 Đóng
               </button>

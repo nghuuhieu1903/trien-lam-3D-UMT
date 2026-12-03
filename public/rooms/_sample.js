@@ -1,4 +1,4 @@
-// Phòng mẫu viết đúng khuôn trong prompts/GEMINI_PROMPT_PHONG_TANG_1.md – dùng làm fixture test.
+// Phòng mẫu viết đúng hợp đồng lib/rooms/contract.js – dùng làm fixture test.
 // Không import gì: three.js đến qua tham số THREE, mọi tiện ích khác qua ctx.
 
 export const meta = {

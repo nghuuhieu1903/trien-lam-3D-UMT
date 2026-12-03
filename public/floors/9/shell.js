@@ -13,14 +13,14 @@
 // thước "10800 | 10800" trên cùng) và hàng y ≈ 117,3 / 309,4 / 503,7 / 695,0 / 886,8 px (192,4 px cho 8 400 mm).
 // Khớp bình phương nhỏ nhất một tỉ lệ chung cho lưới cột 10,8 × 8,4 m: 22,847 px/m, cột giữa toà nhà (gốc toạ độ)
 // ở (508,59; 502,44) px; sai số từng cột ≤ 0,15 m. Kiểm tra chéo: "23900" bề ngang hội trường = 546 px (22,85 px/m).
-import { walkable, COLUMNS, CORE_X, ELEVATOR, ELEVATOR_WAIT, buildBuilding, buildWallFrames, buildHallWalls, buildCeiling, frameRun } from '../_lib/building.js';
+import { walkable, COLUMNS, CORE_X, ELEVATOR, ELEVATOR_WAIT, buildBuilding, buildWallFrames, buildStandees, buildHallWalls, buildCeiling, frameRun } from '../_lib/building.js';
 
 const PX_PER_M = 22.847;
 const ORIGIN_PX = [508.587, 502.443];
 const P = (x, y) => [(x - ORIGIN_PX[0]) / PX_PER_M, (y - ORIGIN_PX[1]) / PX_PER_M];
 // Sa bàn (storage-seed/data/layout.json, tầng 9): pxPerMeter = PX_PER_M, góc trên trái của ảnh ở P(0, 0).
 
-const HEIGHT = 4.5;
+const HEIGHT = 5.0;
 const WALL_T = 0.25;
 
 // Sảnh lớn đo trên bản vẽ (px): tường đặc vát Tây Bắc (237,162)→(280,112.8)→(307,112.8), cong xuống tường Tây
@@ -31,9 +31,6 @@ const NW = [P(237, 162), P(280, 112.8), P(307, 112.8)];
 const WEST = [P(217, 182), P(217, 247)];
 const NORTH_Z = NW[2][1];
 const HALL_NORTH_Z = WEST[1][1]; // tường Bắc khối hội trường trên bản vẽ (Sảnh lớn sâu 6 m)
-// Trần Sảnh phủ tới mặt Bắc của phòng hội trường theo bố cục khởi tạo (phòng xoay 90°, sâu 24 m theo Bắc–Nam, tâm
-// z 4,2 → mép Bắc z −7,8), để trước cửa hội trường không hở trần.
-const SANH_SOUTH_Z = -7.8;
 
 // Đoạn tường [a, b, có cửa sổ trên cao?]: tường Bắc đặc tới 2,8 m (treo khung ảnh), kính phía trên.
 const HALL_WALLS = [
@@ -68,6 +65,7 @@ export const meta = {
   id: 'floor9',
   name: 'Lầu 9 – Hội trường',
   height: HEIGHT, // tường + trần Sảnh lớn: tour cắt ngay dưới mức này khi camera ở cao hơn
+  ceilingHeight: HEIGHT,
   walkable: walkable(),
   elevators: [{ ...ELEVATOR }],
   anchors: {
@@ -82,10 +80,11 @@ export const meta = {
 export function build(THREE, ctx) {
   const { group, colliders, kit } = buildBuilding(THREE, ctx, { height: HEIGHT, columns: HALL_COLUMNS });
   colliders.push(...buildHallWalls(THREE, ctx, kit, HALL_WALLS, { height: HEIGHT, thick: WALL_T }));
-  // Trần Sảnh lớn, tới mặt Bắc hội trường
-  buildCeiling(THREE, ctx, kit, [NW[1], NW[2], [CORE_X, NORTH_Z], [CORE_X, SANH_SOUTH_Z], [WEST[1][0], SANH_SOUTH_Z], WEST[1], WEST[0], NW[0]], HEIGHT);
+  // Trần phủ toàn bộ đường bao đi được (Sảnh lớn, các hành lang Bắc/Đông/Nam/Tây, sảnh thang máy)
+  buildCeiling(THREE, ctx, kit, walkable(), HEIGHT);
   // meta.frames (không phải FRAMES): trang quản trị có thể thay danh sách khung (layout.shellOverrides)
   buildWallFrames(THREE, ctx, group, meta.frames);
+  buildStandees(THREE, ctx, group, colliders, (meta.frames || []).filter((f) => f.kind === 'standee'));
   // Thang máy: chỉ khai báo trong meta.elevators; cabin do tour dựng (lib/world/elevator.js).
   return { group, colliders };
 }

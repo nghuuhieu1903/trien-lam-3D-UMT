@@ -11,6 +11,34 @@ const distDir = process.env.NEXT_DIST_DIR || (process.env.NODE_ENV === 'developm
 /** @type {import('next').NextConfig} */
 const nextConfig = isStatic
   ? { output: 'export', pageExtensions: ['jsx', 'js'], images: { unoptimized: true } }
-  : { distDir, pageExtensions: ['node.js', 'jsx', 'js'], images: { unoptimized: true } };
+  : {
+      distDir,
+      pageExtensions: ['node.js', 'jsx', 'js'],
+      images: { unoptimized: true },
+      async headers() {
+        return [
+          {
+            source: '/',
+            headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }],
+          },
+          {
+            source: '/admin',
+            headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }],
+          },
+          {
+            source: '/textures/:path*',
+            headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+          },
+          {
+            source: '/panos/:path*',
+            headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }],
+          },
+          {
+            source: '/models/:path*',
+            headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }],
+          },
+        ];
+      },
+    };
 
 export default nextConfig;

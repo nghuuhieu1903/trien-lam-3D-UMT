@@ -74,4 +74,70 @@ describe('validateFloor', () => {
   it('skips rooms with invalid meta', () => {
     expect(run([{ id: 'X', meta: null, x: 0, z: 0, rot: 0 }, { id: 'Y', x: 0, z: 0 }, room('A', 0, 0)])).toEqual([]);
   });
+
+  it('door on an open wall does not trigger DOOR_BLOCKED near boundary', () => {
+    const r = {
+      id: 'A',
+      meta: {
+        ...meta('Phòng A', [
+          { id: 'n', wall: 'N', offset: 0, width: 3, height: 3 },
+          { id: 'main', wall: 'S', offset: 0, width: 3, height: 3 },
+        ]),
+        walls: { S: { kind: 'open' } },
+      },
+      x: 0,
+      z: 14,
+      rot: 0,
+    };
+    expect(run([r])).toEqual([]);
+  });
+
+  it('exempts adjacent rooms with facing open walls from TIGHT_GAP (including rotated rooms)', () => {
+    const a = {
+      id: 'A',
+      meta: { ...meta('Phòng A', []), walls: { E: { kind: 'open' } } },
+      x: -5.2,
+      z: 0,
+      rot: 0,
+    };
+    const b = {
+      id: 'B',
+      meta: { ...meta('Phòng B', []), walls: { W: { kind: 'open' } } },
+      x: 5.2,
+      z: 0,
+      rot: 0,
+    };
+    expect(run([a, b]).filter((i) => i.code === 'TIGHT_GAP')).toEqual([]);
+
+    // Xoay B 180 độ: tường E thành quay về -X (đối diện E của A)
+    const bRot = {
+      id: 'B',
+      meta: { ...meta('Phòng B', []), walls: { E: { kind: 'open' } } },
+      x: 5.2,
+      z: 0,
+      rot: 180,
+    };
+    expect(run([a, bRot]).filter((i) => i.code === 'TIGHT_GAP')).toEqual([]);
+
+    // Hai tường kín đối diện nhau cách 0.4 m vẫn báo TIGHT_GAP
+    const closedA = { ...a, meta: meta('Phòng A', []) };
+    const closedB = { ...b, meta: meta('Phòng B', []) };
+    expect(codes(run([closedA, closedB]), 'A')).toContain('TIGHT_GAP');
+  });
+
+  it('reports DOOR_BLOCKED when a doorless room has its open wall completely blocked by walkable edge, and passes when clear', () => {
+    const blockedOpen = {
+      id: 'A',
+      meta: { ...meta('Phòng A', []), walls: { S: { kind: 'open' } } },
+      x: 0,
+      z: 15,
+      rot: 0,
+    };
+    const r = run([blockedOpen]);
+    expect(codes(r, 'A')).toEqual(['DOOR_BLOCKED']);
+    expect(r[0].message).toBe('Cạnh mở của Phòng A bị chắn lối vào');
+
+    const clearOpen = { ...blockedOpen, z: 0 };
+    expect(run([clearOpen])).toEqual([]);
+  });
 });

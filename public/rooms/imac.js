@@ -6,7 +6,7 @@ export const meta = {
   id: 'imac',
   name: 'Phòng Thực Hành Apple iMac',
   floor: 3,
-  size: { w: 11.6, d: 14.4, h: 4.0 },
+  size: { w: 11.6, d: 14.4, h: 5.0 },
   doors: [
     // cửa kính đôi ở vách kính -Z, kế bên tháp hộp iMac (điểm imac-boxes)
     { id: 'main', wall: 'N', offset: 3.6, width: 2.0, height: 2.6 },
@@ -79,35 +79,21 @@ export const meta = {
     },
     {
       id: 'imac-ceiling',
-      title: 'Trần Mở Kỹ Thuật, Đèn LED Thanh & Điều Hòa Cassette',
-      tag: 'Hệ thống Trần',
-      desc: 'Trần phòng máy kết hợp các dải thạch cao trắng tích hợp đèn LED âm trần và khe kỹ thuật trung tâm sơn hồng đất, lộ khung thép, đường ống chữa cháy đỏ, miệng gió hồi sọc dài và máy lạnh âm trần Cassette.',
+      title: 'Hệ Trần Phẳng Sáng Đồng Bộ & Lưới Đèn LED Âm Trần',
+      tag: 'Hệ thống Trần Phòng Máy',
+      desc: 'Trần phòng máy Apple iMac được thiết kế phẳng đồng bộ tông sáng (#F1F5F9) ở độ cao 5.0m, tích hợp hệ lưới đèn tấm LED âm trần phân bổ đều ánh sáng trắng dịu, giảm thiểu chói lóa trên màn hình Retina 4.5K.',
       specs: [
-        { label: 'Làm mát', value: 'Cassette 4 hướng + Lưới gió dài' },
-        { label: 'Chiếu sáng', value: 'LED Linear chống chói màn hình' },
+        { label: 'Kiến trúc trần', value: 'Trần phẳng #F1F5F9 cao 5.0m' },
+        { label: 'Chiếu sáng', value: 'Lưới đèn LED âm trần chống chói' },
       ],
-      x: -1.2, y: 3.65, z: 0.5, standX: -1.35, standZ: 1.2,
+      x: -1.2, y: 4.35, z: 0.5, standX: -1.35, standZ: 1.2,
     },
   ],
 };
 
-// Màn hình nền UMT macOS (drawImacScreenContent, chế độ 0, đang bật)
+// Màn hình nền UMT macOS (dùng hình nền logo UMT UNIVERSITY mới)
 function createScreenTexture(THREE, ctx) {
-  const canvas = ctx.createCanvas(512, 288);
-  const g = canvas.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 512, 288);
-  grad.addColorStop(0, '#38bdf8');
-  grad.addColorStop(1, '#e0f2fe');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 512, 288);
-  g.fillStyle = '#0369a1';
-  g.font = '900 74px "Plus Jakarta Sans", sans-serif';
-  g.fillText('UMT', 40, 130);
-  g.fillStyle = '#ef4444';
-  g.fillRect(0, 205, 512, 20);
-  g.fillStyle = '#0284c7';
-  g.fillRect(0, 225, 512, 24);
-  return kit.canvasTexture(THREE, canvas);
+  return kit.createUmtWallpaperTexture(THREE, ctx);
 }
 
 // Một bộ iMac (addImacStation), bàn đứng giữa (x, z), ghế về phía +Z cục bộ trước khi xoay.
@@ -121,7 +107,8 @@ function addStation(THREE, body, screens, x, z, rotY) {
   body.box(0.32, 0.015, 0.12, 0xffffff, { pos: [0, 0.77, 0.12] });
   body.box(0.46, 0.05, 0.44, 0x111827, { pos: [0, 0.45, 0.5] });
   body.box(0.44, 0.46, 0.05, 0x111827, { pos: [0, 0.7, 0.7] });
-  body.box(0.06, 0.42, 0.06, 0x111827, { pos: [0, 0.21, 0.5] }); // trụ ghế
+  body.box(0.06, 0.42, 0.06, 0x334155, { pos: [0, 0.21, 0.5] }); // trụ ghế
+  body.box(0.36, 0.03, 0.36, 0x0f172a, { pos: [0, 0.015, 0.5] }); // chân đế ghế
   screens.add(new THREE.PlaneGeometry(0.51, 0.32), 0xffffff, { pos: [0, 1.02, -0.1] });
   screens.pop();
   body.pop();
@@ -135,11 +122,7 @@ export function build(THREE, ctx) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorCarpet', { color: 0x94a3b8 }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
-  group.add(
-    kit.createCeiling(THREE, ctx, W, L, H, {
-      leds: [-3.4, 0, 3.4].flatMap((x) => [-3.4, 3.0].map((z) => ({ x, z, w: 0.18, d: 3.2 }))),
-    }),
-  );
+  group.add(kit.createCeiling(THREE, ctx, W, L, H));
 
   // Tường: N là vách kính ban công, W/E/S tường trắng
   group.add(kit.buildWalls(THREE, ctx, meta, { color: 0xf1f5f9, glassWalls: ['N'] }).group);
@@ -165,12 +148,12 @@ export function build(THREE, ctx) {
     { x: 0.8, z: zc, w: 2.25, d: zd }, // đảo bàn đôi (gồm ghế hai bên)
   );
 
-  // Tháp 11 vỏ hộp iMac trắng ở góc trước phải, bàn giảng viên + bảng từ, 2 máy lạnh cassette
+  // Tháp 11 vỏ hộp iMac trắng ở góc trước phải, bàn giảng viên + bảng từ
+  const isOpen = (w) => meta.walls?.[w]?.kind === 'open';
   const props = kit.parts(THREE);
   for (let b = 0; b < 11; b++) props.box(0.68, 0.34, 0.24, 0xf8fafc, { pos: [5.1, 0.17 + b * 0.35, -5.4] });
   props.box(1.5, 0.76, 0.75, 0xf8fafc, { pos: [-2.1, 0.38, 5.6] });
-  props.box(4.2, 1.6, 0.05, 0xffffff, { pos: [-0.4, 2.0, L / 2 - 0.14] });
-  [-2.8, 2.8].forEach((x) => props.box(0.7, 0.06, 0.7, 0xe2e8f0, { pos: [x, H - 0.03, -1.0] }));
+  if (!isOpen('S')) props.box(4.2, 1.6, 0.05, 0xffffff, { pos: [-0.4, 2.0, L / 2 - 0.14] });
   group.add(props.mesh(ctx, { outlineColor: 0x0284c7, outlineOpacity: 0.3 }));
   colliders.push({ x: 5.1, z: -5.4, w: 0.72, d: 0.3 }, { x: -2.1, z: 5.6, w: 1.5, d: 0.75 });
 

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -240,5 +240,99 @@ describe('assembleFloor – trần tự động (meta.ceilingHeight của khung 
     for (const [x, z] of [[14, 8], [6, 8], [10, 13.3]]) expect(ceilingAbove(r, x, z), `quanh b ${x},${z}`).toBe(true);
     // hành lang giữa
     expect(ceilingAbove(r, 0, 0)).toBe(true);
+  });
+
+  it('thay thế mesh ceiling / ceiling-lights tĩnh của khung tầng bằng auto-ceiling + auto-ceiling-lights và trả về ceilingHeight', () => {
+    const shell = mkShell({ height: 5.0, ceilingHeight: 5.0 });
+    const staticCeiling = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), ctx.mat('ceiling', { color: '#F1F5F9' }));
+    staticCeiling.name = 'ceiling';
+    const staticLights = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    staticLights.name = 'ceiling-lights';
+    shell.group.add(staticCeiling, staticLights);
+
+    const r = assembleFloor(THREE, ctx, {
+      floorId: '3',
+      shell,
+      rooms: { r: room() },
+      floorLayout: layout([{ id: 'r', x: 0, z: 0, rot: 0 }]),
+    });
+
+    expect(shell.group.getObjectByName('ceiling')).toBeUndefined();
+    expect(shell.group.getObjectByName('ceiling-lights')).toBeUndefined();
+    expect(r.ceiling?.name).toBe('auto-ceiling');
+    expect(r.ceiling.material.polygonOffset).toBe(true);
+    expect(r.ceilingHeight).toBe(5.0);
+
+    const lights = shell.group.getObjectByName('auto-ceiling-lights');
+    expect(lights).toBeTruthy();
+    expect(lights.isMesh).toBe(true);
+    expect(lights.geometry.type).toBe('BufferGeometry');
+    expect(lights.material.polygonOffset).toBe(true);
+  });
+
+  it('khi phòng phóng to (28 × 28 m), lỗ khoét auto-ceiling mở rộng theo và auto-ceiling-lights không rải đèn lọt vào trong phòng', () => {
+    const shell = mkShell({ height: 5.0, ceilingHeight: 5.0 });
+    const bigRoom = {
+      meta: { id: 'r', name: 'R', size: { w: 28, d: 28, h: 5.0 }, doors: [] },
+      group: new THREE.Group(),
+      colliders: [],
+    };
+    const r = assembleFloor(THREE, ctx, {
+      floorId: '3',
+      shell,
+      rooms: { r: bigRoom },
+      floorLayout: layout([{ id: 'r', x: 0, z: 0, rot: 0 }]),
+    });
+
+    expect(ceilingAbove(r, 0, 0)).toBe(false);
+    expect(ceilingAbove(r, 13.5, -13.5)).toBe(false);
+    expect(ceilingAbove(r, 16, 0)).toBe(true);
+
+    const lights = shell.group.getObjectByName('auto-ceiling-lights');
+    expect(lights).toBeTruthy();
+    const pos = lights.geometry.attributes.position;
+    let insideCount = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      if (Math.abs(x) < 14.0 && Math.abs(z) < 14.0) insideCount++;
+    }
+    expect(insideCount).toBe(0);
+  });
+
+  it('khi chạy lại assembleFloor trên cùng shell, dispose material của auto-ceiling cũ nhưng bảo vệ ctx.mat("ceiling") dùng chung của ceiling tĩnh', () => {
+    const localCtx = { ...createRoomCtx(THREE), shellScale: 1 };
+    const shell = mkShell({ height: 5.0, ceilingHeight: 5.0 });
+    const cachedMat = localCtx.mat('ceiling', { color: '#F1F5F9' });
+    const cachedDisposeSpy = vi.spyOn(cachedMat, 'dispose');
+    const staticCeiling = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), cachedMat);
+    staticCeiling.name = 'ceiling';
+    shell.group.add(staticCeiling);
+
+    const first = assembleFloor(THREE, localCtx, {
+      floorId: '3',
+      shell,
+      rooms: { r: room() },
+      floorLayout: layout([{ id: 'r', x: 0, z: 0, rot: 0 }]),
+    });
+
+    expect(cachedDisposeSpy).not.toHaveBeenCalled();
+    expect(first.ceiling?.material?.userData?.ownedByAutoCeiling).toBe(true);
+
+    const firstAutoMatDisposeSpy = vi.spyOn(first.ceiling.material, 'dispose');
+    const firstAutoGeoDisposeSpy = vi.spyOn(first.ceiling.geometry, 'dispose');
+
+    const second = assembleFloor(THREE, localCtx, {
+      floorId: '3',
+      shell,
+      rooms: { r: room() },
+      floorLayout: layout([{ id: 'r', x: 2, z: 0, rot: 0 }]),
+    });
+
+    expect(firstAutoMatDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(firstAutoGeoDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(cachedDisposeSpy).not.toHaveBeenCalled();
+    expect(second.ceiling).not.toBe(first.ceiling);
+    expect(second.ceiling.parent).toBe(shell.group);
   });
 });

@@ -6,6 +6,8 @@
 // tâm tường nằm trên đường biên; offset dọc tường dương = sang phải khi đứng trong phòng nhìn vào tường.
 
 export const WALL_T = 0.2;
+export const FLOOR_H = 5.0;
+export const CEILING_COLOR = '#F1F5F9';
 const FRAME_INSET = 0.02;
 const EPS = 1e-6;
 const WALL_IDS = ['N', 'E', 'S', 'W'];
@@ -36,6 +38,7 @@ const alongX = (wall) => wall === 'N' || wall === 'S';
 // Các đoạn tường liền [a, b] (toạ độ offset) sau khi khoét mọi cửa – cùng ý nghĩa với
 // wallIntervals(meta, wall) trong lib/rooms/contract.js (mảnh phòng không import được từ /lib).
 export function wallIntervals(meta, wall) {
+  if (meta?.walls?.[wall]?.kind === 'open') return [];
   const half = wallLength(meta, wall) / 2;
   const holes = (meta.doors || [])
     .filter((dr) => dr.wall === wall)
@@ -59,6 +62,7 @@ export function wallPieces(meta) {
     for (const [a, b] of wallIntervals(meta, wall)) pieces.push({ wall, a, b, y0: 0, y1: h });
   }
   for (const dr of meta.doors || []) {
+    if (meta?.walls?.[dr.wall]?.kind === 'open') continue;
     if (h - dr.height > EPS) {
       const off = dr.offset || 0;
       pieces.push({ wall: dr.wall, a: off - dr.width / 2, b: off + dr.width / 2, y0: dr.height, y1: h, door: dr.id });
@@ -84,6 +88,8 @@ export function buildWalls(THREE, ctx, meta, opts = {}) {
   const group = new THREE.Group();
   group.name = 'walls';
   const over = meta.walls || {};
+  const isOpen = (wall) => over[wall]?.kind === 'open';
+  const CORNERS = { N: ['W', 'E'], S: ['E', 'W'], E: ['N', 'S'], W: ['S', 'N'] };
   const glassOf = (wall) => (over[wall] ? over[wall].kind === 'glass' : glassWalls.includes(wall));
   const mats = {};
   const matOf = (wall) => {
@@ -99,15 +105,16 @@ export function buildWalls(THREE, ctx, meta, opts = {}) {
 
   for (const p of pieces) {
     const half = wallLength(meta, p.wall) / 2;
-    // N/S dài thêm nửa bề dày ở hai đầu để kín góc; E/W nằm gọn giữa mặt trong của N/S.
+    // N/S dài thêm nửa bề dày ở hai đầu để kín góc khi tường kế bên đóng; E/W nằm gọn giữa mặt trong của N/S.
     let a = p.a;
     let b = p.b;
+    const [cA, cB] = CORNERS[p.wall];
     if (alongX(p.wall)) {
-      if (a <= -half + EPS) a -= T / 2;
-      if (b >= half - EPS) b += T / 2;
+      if (a <= -half + EPS && !isOpen(cA)) a -= T / 2;
+      if (b >= half - EPS && !isOpen(cB)) b += T / 2;
     } else {
-      if (a <= -half + EPS) a += T / 2;
-      if (b >= half - EPS) b -= T / 2;
+      if (a <= -half + EPS && !isOpen(cA)) a += T / 2;
+      if (b >= half - EPS && !isOpen(cB)) b -= T / 2;
     }
     const len = b - a;
     if (len <= EPS) continue;
@@ -143,26 +150,68 @@ export function buildWalls(THREE, ctx, meta, opts = {}) {
   return { group, pieces };
 }
 
-// Khung treo ảnh: viền + tấm phẳng tên 'frame:<id>' áp sát mặt trong tường (giống frameLocal).
+// Khung treo ảnh & standee: viền + tấm phẳng tên 'frame:<id>' áp sát mặt trong tường hoặc đứng trên sàn.
 export function buildFrames(THREE, ctx, meta, opts = {}) {
   const { border = ctx.palette.navy, blank = '#DADADA' } = opts;
   const group = new THREE.Group();
   group.name = 'frames';
   const borderMat = ctx.toon(border);
   const blankMat = ctx.toon(blank);
+  const darkMat = ctx.toon('#3b4252');
+  const redMat = ctx.toon(ctx.palette.red);
+
   for (const f of meta.frames || []) {
-    if ((f.kind || 'wall') !== 'wall') continue;
-    const [x, z] = wallPoint(meta, f.wall, f.offset || 0, WALL_T / 2 + FRAME_INSET);
-    const holder = new THREE.Group();
-    holder.position.set(x, f.y, z);
-    holder.rotation.y = FACING_ROT[f.wall];
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(f.w + 0.1, f.h + 0.1, 0.014), borderMat);
-    rim.position.z = -0.009;
-    holder.add(rim);
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h), blankMat);
-    plane.name = `frame:${f.id}`;
-    holder.add(plane);
-    group.add(holder);
+    const isStandee = f.kind === 'standee' || (typeof f.x === 'number' && typeof f.z === 'number' && !f.wall);
+    if (isStandee) {
+      const w = f.w || 0.8;
+      const h = f.h || 2;
+      const footW = Math.max(0.6, w + 0.2);
+      const footD = 0.45;
+      const rot = f.rot || 0;
+      const y = typeof f.y === 'number' && Number.isFinite(f.y) ? f.y : 0.3 + h / 2;
+      const legH = Math.max(0.1, y - h / 2);
+
+      const holder = new THREE.Group();
+      holder.position.set(f.x, 0, f.z);
+      holder.rotation.y = -((rot * Math.PI) / 180);
+
+      const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(footW, 0.06, footD), borderMat);
+      baseMesh.position.set(0, 0.03, 0);
+      holder.add(baseMesh);
+
+      const legMesh = new THREE.Mesh(new THREE.BoxGeometry(0.06, legH, 0.06), darkMat);
+      legMesh.position.set(0, legH / 2, -0.03);
+      holder.add(legMesh);
+
+      const backMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, h + 0.1, 0.04), borderMat);
+      backMesh.position.set(0, y, -0.03);
+      holder.add(backMesh);
+
+      const topMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.12, 0.06), redMat);
+      topMesh.position.set(0, y + h / 2 + 0.08, -0.03);
+      holder.add(topMesh);
+
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), blankMat);
+      plane.name = `frame:${f.id}`;
+      plane.position.set(0, y, 0);
+      holder.add(plane);
+
+      group.add(holder);
+    } else {
+      if ((f.kind || 'wall') !== 'wall') continue;
+      if (!(typeof f.x === 'number' && typeof f.z === 'number') && meta?.walls?.[f.wall]?.kind === 'open') continue;
+      const [x, z] = wallPoint(meta, f.wall, f.offset || 0, WALL_T / 2 + FRAME_INSET);
+      const holder = new THREE.Group();
+      holder.position.set(x, f.y, z);
+      holder.rotation.y = FACING_ROT[f.wall];
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(f.w + 0.1, f.h + 0.1, 0.014), borderMat);
+      rim.position.z = -0.009;
+      holder.add(rim);
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h), blankMat);
+      plane.name = `frame:${f.id}`;
+      holder.add(plane);
+      group.add(holder);
+    }
   }
   return group;
 }
@@ -196,7 +245,7 @@ function lineMaterial(THREE, ctx, color, opacity) {
   const key = `${new THREE.Color(color).getHexString()}:${opacity}`;
   let mat = m.get(key);
   if (!mat) {
-    mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+    mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
     m.set(key, mat);
   }
   return mat;
@@ -204,12 +253,23 @@ function lineMaterial(THREE, ctx, color, opacity) {
 
 // Viền hoạt hình (thay addCartoonEdge của bản gốc, không còn mảng cartoonOutlines toàn cục).
 // Từ khi chuyển sang vật liệu PBR, viền chỉ còn mờ (OUTLINE_FADE × độ đục) để giữ nét khối mà không ra kiểu hoạt hình.
-export const OUTLINE_FADE = 0.45;
+export const OUTLINE_FADE = 0.24;
 export function addOutline(THREE, ctx, mesh, color = 0x1e293b, opacity = 0.42) {
   if (!mesh || !mesh.geometry) return mesh;
-  const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 25), lineMaterial(THREE, ctx, color, opacity * OUTLINE_FADE));
+  const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 50), lineMaterial(THREE, ctx, color, opacity * OUTLINE_FADE));
   line.userData.outline = true;
   mesh.add(line);
+  return mesh;
+}
+
+// Nắp đặc bên trong cột trụ cao kịch trần (đặt ngay dưới mặt cắt nhà búp bê H - 0.25) để khi cắt trần,
+// cột tròn nhìn từ trên xuống là mặt cắt đặc phẳng thay vì ống rỗng tối.
+export function addColumnCap(THREE, mesh, r, capLocalY, seg = 36) {
+  if (!mesh) return mesh;
+  const cap = new THREE.Mesh(new THREE.CircleGeometry(Math.max(0.01, r - 0.004), seg), mesh.material);
+  cap.rotation.x = -Math.PI / 2;
+  cap.position.y = capLocalY;
+  mesh.add(cap);
   return mesh;
 }
 
@@ -254,6 +314,8 @@ export const createStylizedBox = box;
 export function parts(THREE) {
   const list = [];
   const stack = [new THREE.Matrix4()];
+  const scopeStack = [0];
+  let nextScope = 0;
   const tmpColor = new THREE.Color();
   const api = {
     get empty() {
@@ -264,6 +326,7 @@ export function parts(THREE) {
     },
     push(matrix) {
       stack.push(stack[stack.length - 1].clone().multiply(matrix));
+      scopeStack.push(++nextScope);
       return api;
     },
     pushTRS(pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
@@ -271,22 +334,26 @@ export function parts(THREE) {
     },
     pop() {
       if (stack.length > 1) stack.pop();
+      if (scopeStack.length > 1) scopeStack.pop();
       return api;
     },
     add(geo, color, { pos, rot, scale } = {}) {
       const m = stack[stack.length - 1].clone().multiply(trs(THREE, pos, rot, scale));
       tmpColor.set(color);
-      list.push({ geo, m, r: tmpColor.r, g: tmpColor.g, b: tmpColor.b });
+      list.push({ geo, m, r: tmpColor.r, g: tmpColor.g, b: tmpColor.b, scopePath: [...scopeStack] });
       return api;
     },
     box(w, h, d, color, o) {
       return api.add(new THREE.BoxGeometry(w, h, d), color, o);
     },
-    cyl(rt, rb, h, seg, color, o) {
-      return api.add(new THREE.CylinderGeometry(rt, rb, h, seg), color, o);
+    cyl(rt, rb, h, seg = 16, color, o) {
+      const s = Math.max(rt, rb) >= 0.1 && seg >= 12 ? Math.max(seg, 28) : (seg >= 8 ? Math.max(seg, 14) : seg);
+      return api.add(new THREE.CylinderGeometry(rt, rb, h, s), color, o);
     },
-    sphere(r, ws, hs, color, o) {
-      return api.add(new THREE.SphereGeometry(r, ws, hs), color, o);
+    sphere(r, ws = 16, hs = 12, color, o) {
+      const wSeg = r >= 0.08 && ws >= 10 ? Math.max(ws, 24) : (ws >= 10 ? Math.max(ws, 16) : ws);
+      const hSeg = r >= 0.08 && hs >= 8 ? Math.max(hs, 16) : (hs >= 8 ? Math.max(hs, 12) : hs);
+      return api.add(new THREE.SphereGeometry(r, wSeg, hSeg), color, o);
     },
     geometry() {
       return mergeColored(THREE, list);
@@ -315,24 +382,39 @@ function trs(THREE, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
 function mergeColored(THREE, list) {
   let vCount = 0;
   let iCount = 0;
-  const prepared = list.map(({ geo, m, r, g, b }) => {
+  const prepared = list.map(({ geo, m, r, g, b, scopePath }) => {
     const gg = geo.clone();
+    if (!gg.attributes.normal) gg.computeVertexNormals();
     gg.applyMatrix4(m);
     geo.dispose();
-    const n = gg.attributes.position.count;
+    const posAttr = gg.attributes.position;
+    const n = posAttr.count;
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n; i++) {
+      const x = posAttr.getX(i);
+      const y = posAttr.getY(i);
+      const z = posAttr.getZ(i);
+      if (x < box[0]) box[0] = x;
+      if (y < box[1]) box[1] = y;
+      if (z < box[2]) box[2] = z;
+      if (x > box[3]) box[3] = x;
+      if (y > box[4]) box[4] = y;
+      if (z > box[5]) box[5] = z;
+    }
     const idx = gg.index ? gg.index.array : Array.from({ length: n }, (_, i) => i);
     vCount += n;
     iCount += idx.length;
-    return { gg, idx, r, g, b };
+    return { gg, idx, r, g, b, scopePath: scopePath || [0], box };
   });
   const pos = new Float32Array(vCount * 3);
   const nor = new Float32Array(vCount * 3);
   const uv = new Float32Array(vCount * 2);
   const col = new Float32Array(vCount * 3);
   const index = vCount > 65535 ? new Uint32Array(iCount) : new Uint16Array(iCount);
+  const partRecords = [];
   let vo = 0;
   let io = 0;
-  for (const { gg, idx, r, g, b } of prepared) {
+  for (const { gg, idx, r, g, b, scopePath, box } of prepared) {
     const n = gg.attributes.position.count;
     pos.set(gg.attributes.position.array, vo * 3);
     if (gg.attributes.normal) nor.set(gg.attributes.normal.array, vo * 3);
@@ -343,6 +425,7 @@ function mergeColored(THREE, list) {
       col[(vo + i) * 3 + 2] = b;
     }
     for (let i = 0; i < idx.length; i++) index[io + i] = idx[i] + vo;
+    partRecords.push({ triStart: io / 3, triCount: idx.length / 3, scopePath, box });
     vo += n;
     io += idx.length;
     gg.dispose();
@@ -354,6 +437,7 @@ function mergeColored(THREE, list) {
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   out.setIndex(new THREE.BufferAttribute(index, 1));
   out.computeBoundingSphere();
+  out.userData.partRecords = partRecords;
   return out;
 }
 
@@ -363,6 +447,7 @@ function mergeColored(THREE, list) {
 export function canvasTexture(THREE, canvas, repeat) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   if (repeat) {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
@@ -500,18 +585,51 @@ export function createDoorSignTexture(THREE, ctx, title, subtitle = '', bgHex = 
   return canvasTexture(THREE, canvas);
 }
 
+// Hình nền màn hình máy tính logo UMT UNIVERSITY (cho các phòng Lab máy tính)
+export function createUmtWallpaperTexture(THREE, ctx) {
+  const canvas = ctx.createCanvas(1024, 608);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 1024, 608);
+  drawOfficialUMTLogo(g, ctx.palette, 512, 255, 560, false);
+  g.fillStyle = ctx.palette.navy;
+  g.font = '700 40px "Plus Jakarta Sans", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('U N I V E R S I T Y', 512, 435);
+
+  const tex = canvasTexture(THREE, canvas);
+  tex.anisotropy = 8;
+
+  if (typeof Image !== 'undefined') {
+    const img = new Image();
+    img.onload = () => {
+      g.fillStyle = '#ffffff';
+      g.fillRect(0, 0, 1024, 608);
+      const scale = Math.min(1024 / (img.naturalWidth || 1024), 608 / (img.naturalHeight || 608));
+      const dw = (img.naturalWidth || 1024) * scale;
+      const dh = (img.naturalHeight || 608) * scale;
+      g.drawImage(img, (1024 - dw) / 2, (608 - dh) / 2, dw, dh);
+      tex.needsUpdate = true;
+    };
+    img.src = '/rooms/_assets/umt-screen-wallpaper.png';
+  }
+
+  return tex;
+}
+
 // Gạch kem 600×600 (createLibraryCreamTileTexture) – sàn atrium, library.
 export function createCreamTileTexture(THREE, ctx, repeat = [5, 5]) {
   const canvas = ctx.createCanvas(512, 512);
   const g = canvas.getContext('2d');
-  g.fillStyle = '#e5dec9';
+  g.fillStyle = '#ece6d8';
   g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 900; i++) {
-    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(180,170,150,0.15)';
+  for (let i = 0; i < 600; i++) {
+    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(180,170,150,0.06)';
     g.fillRect((i * 53) % 512, (i * 79) % 512, 8, 8);
   }
-  g.strokeStyle = '#9ca3af';
-  g.lineWidth = 3;
+  g.strokeStyle = '#cbd5e1';
+  g.lineWidth = 1.5;
   for (let k = 0; k <= 512; k += 128) {
     g.beginPath();
     g.moveTo(k, 0);
@@ -582,6 +700,9 @@ export function createBookshelfRowTexture(THREE, ctx, seed = 0) {
 export function addBookshelfBay(set, { x = 0, w = 1.65, h = 3.45, d = 0.42, woodColor = 0xd6a86e, backColor = 0xe5e0d5 } = {}) {
   const { wood, books } = set;
   const backs = set.backs || wood;
+  wood.pushTRS([0, 0, 0]);
+  if (backs !== wood) backs.pushTRS([0, 0, 0]);
+  books.pushTRS([0, 0, 0]);
   wood.box(0.05, h, d, woodColor, { pos: [x - w / 2 + 0.025, h / 2, 0] });
   wood.box(0.05, h, d, woodColor, { pos: [x + w / 2 - 0.025, h / 2, 0] });
   backs.box(w - 0.04, h - 0.08, 0.02, backColor, { pos: [x, h / 2, -d / 2 + 0.02] });
@@ -591,21 +712,59 @@ export function addBookshelfBay(set, { x = 0, w = 1.65, h = 3.45, d = 0.42, wood
     if (k > 0 && k < levels.length - 1) wood.box(0.26, 0.035, 0.015, 0xffffff, { pos: [x, sy, d / 2 + 0.008] });
     if (k < levels.length - 1 && sy + 0.46 <= h) books.box(w - 0.14, 0.44, d * 0.68, 0xffffff, { pos: [x, sy + 0.24, -0.02] });
   });
+  books.pop();
+  if (backs !== wood) backs.pop();
+  wood.pop();
 }
 
-// Trần phẳng (kèm các dải/tấm đèn LED phát sáng tuỳ chọn) cho những phòng bản gốc không vẽ trần.
-// leds: mảng { x, z, w, d }. Trả về Group.
-export function createCeiling(THREE, ctx, W, L, H, { color = 0xf1f5f9, leds = [], ledColor = 0xffffff } = {}) {
+// Lưới đèn LED âm trần cân đối theo diện tích W × L, giữ khoảng lề an toàn cách tường.
+export function ceilingLedGrid(W, L, { stepX = 3.6, stepZ = 3.6, w = 0.22, d = 1.6, margin = 1.3 } = {}) {
+  const pw = Math.min(w, Math.max(0.16, W - 0.8));
+  const pd = Math.min(d, Math.max(0.4, L - 0.8));
+  const spanX = Math.max(0, W - margin * 2 - pw);
+  const spanZ = Math.max(0, L - margin * 2 - pd);
+  const nx = spanX < Math.max(1.2, pw + 0.2) ? 1 : Math.max(2, Math.round(spanX / stepX) + 1);
+  const nz = spanZ < Math.max(1.2, pd + 0.2) ? 1 : Math.max(2, Math.round(spanZ / stepZ) + 1);
+  const xs = nx === 1 ? [0] : Array.from({ length: nx }, (_, i) => -spanX / 2 + (spanX * i) / (nx - 1));
+  const zs = nz === 1 ? [0] : Array.from({ length: nz }, (_, j) => -spanZ / 2 + (spanZ * j) / (nz - 1));
+  const out = [];
+  for (const z of zs) {
+    for (const x of xs) {
+      out.push({ x, z, w: pw, d: pd });
+    }
+  }
+  return out;
+}
+
+// Trần phẳng đồng bộ (kèm lưới tấm đèn LED phẳng hướng xuống gộp vào 1 BufferGeometry).
+// leds: mảng { x, z, w, d } (bỏ qua → tự sinh theo W × L qua ceilingLedGrid; truyền [] → không đèn). Trả về Group.
+export function createCeiling(THREE, ctx, W, L, H, { color = CEILING_COLOR, leds, ledColor = 0xffffff } = {}) {
   const group = new THREE.Group();
   group.name = 'ceiling';
+  const list = leds === undefined ? ceilingLedGrid(W, L) : leds;
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('ceiling', { color }));
   plane.rotation.x = Math.PI / 2;
   plane.position.y = H;
   group.add(plane);
-  if (leds.length) {
+  if (list && list.length > 0) {
     const strips = parts(THREE);
-    for (const l of leds) strips.box(l.w, 0.02, l.d, ledColor, { pos: [l.x, H - 0.012, l.z] });
-    group.add(new THREE.Mesh(strips.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true })));
+    for (const l of list) {
+      strips.add(new THREE.PlaneGeometry(l.w, l.d), ledColor, {
+        pos: [l.x, H - 0.008, l.z],
+        rot: [Math.PI / 2, 0, 0],
+      });
+    }
+    const ledMesh = new THREE.Mesh(
+      strips.geometry(),
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    );
+    ledMesh.name = 'ceiling-leds';
+    group.add(ledMesh);
   }
   return group;
 }
@@ -613,10 +772,13 @@ export function createCeiling(THREE, ctx, W, L, H, { color = 0xf1f5f9, leds = []
 // Chậu cây xanh: chậu + đất (1 mesh gộp) và 14 lá (1 InstancedMesh). Cao ≈ 1.4·scale m.
 export function createLushPottedPlant(THREE, ctx, scale = 1.0) {
   const group = new THREE.Group();
+  group.name = 'potted-plant';
   const pot = parts(THREE)
-    .cyl(0.28 * scale, 0.2 * scale, 0.52 * scale, 16, 0xf8fafc, { pos: [0, 0.26 * scale, 0] })
-    .cyl(0.26 * scale, 0.26 * scale, 0.04 * scale, 14, 0x451a03, { pos: [0, 0.51 * scale, 0] })
+    .cyl(0.28 * scale, 0.2 * scale, 0.52 * scale, 24, 0xf8fafc, { pos: [0, 0.26 * scale, 0] })
+    .cyl(0.26 * scale, 0.26 * scale, 0.04 * scale, 20, 0x451a03, { pos: [0, 0.51 * scale, 0] })
     .mesh(ctx, { outlineColor: 0x94a3b8, outlineOpacity: 0.35 });
+  pot.name = 'plant-pot';
+  pot.userData.unityKeepTogether = true;
   group.add(pot);
 
   const leafColors = [0x15803d, 0x16a34a, 0x22c55e, 0x166534];
@@ -625,6 +787,7 @@ export function createLushPottedPlant(THREE, ctx, scale = 1.0) {
     ctx.toon('#ffffff'),
     14,
   );
+  leaves.name = 'plant-leaves';
   const color = new THREE.Color();
   for (let i = 0; i < 14; i++) {
     const angle = (i / 14) * Math.PI * 2;
@@ -646,6 +809,7 @@ export function createLushPottedPlant(THREE, ctx, scale = 1.0) {
 // leftArmRot, rightArmRot, merge (true → gộp cả người thành 1 mesh, không còn tay/đầu cử động).
 export function createCartoonPersonNPC(THREE, ctx, opts = {}) {
   const npc = new THREE.Group();
+  npc.name = 'npc-person';
   const shirt = opts.shirtColor !== undefined ? opts.shirtColor : 0x0d47a1;
   const pants = opts.pantsColor !== undefined ? opts.pantsColor : 0x1e293b;
   const hairC = opts.hairColor !== undefined ? opts.hairColor : 0x0f172a;
@@ -658,7 +822,7 @@ export function createCartoonPersonNPC(THREE, ctx, opts = {}) {
   if (opts.collarColor !== undefined) body.box(0.24, 0.07, 0.24, opts.collarColor, { pos: [0, 1.21, 0] });
 
   const addHead = (p) => {
-    p.sphere(0.16, 12, 10, skin);
+    p.sphere(0.16, 20, 16, skin);
     p.box(0.33, opts.longHair ? 0.3 : 0.14, 0.32, hairC, { pos: [0, opts.longHair ? 0.02 : 0.11, -0.02] });
     if (opts.glasses) p.box(0.22, 0.05, 0.04, 0x0f172a, { pos: [0, 0.02, 0.15] });
     return p;
@@ -670,7 +834,10 @@ export function createCartoonPersonNPC(THREE, ctx, opts = {}) {
     body.pop();
     body.box(0.11, 0.46, 0.11, shirt, { pos: [-0.26, 0.96, 0], rot: opts.leftArmRot });
     body.box(0.11, 0.46, 0.11, shirt, { pos: [0.26, 0.96, 0], rot: opts.rightArmRot });
-    npc.add(body.mesh(ctx));
+    const mergedNpc = body.mesh(ctx);
+    mergedNpc.name = 'npc-person';
+    mergedNpc.userData.unityKeepTogether = true;
+    npc.add(mergedNpc);
     return npc;
   }
 
@@ -694,5 +861,8 @@ export function createCartoonPersonNPC(THREE, ctx, opts = {}) {
   npc.add(leftArm, rightArm);
   npc.userData.leftArm = leftArm;
   npc.userData.rightArm = rightArm;
+  npc.traverse((o) => {
+    if (o.isMesh) o.userData.unityKeepTogether = true;
+  });
   return npc;
 }

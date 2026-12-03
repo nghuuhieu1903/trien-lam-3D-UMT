@@ -6,7 +6,7 @@ export const meta = {
   id: 'lobby1',
   name: 'Sảnh Tầng 1',
   floor: 1,
-  size: { w: 18.0, d: 12.6, h: 3.8 },
+  size: { w: 18.0, d: 12.6, h: 5.0 },
   doors: [
     // cửa kính chính "LỐI VÀO" ở hành lang phía phải (+X)
     { id: 'main', wall: 'E', offset: 0, width: 2.0, height: 2.6 },
@@ -23,6 +23,7 @@ export const meta = {
     { id: 'f7', wall: 'W', offset: 4, y: 1.7, w: 1.6, h: 1.1 },
     { id: 'f8', wall: 'S', offset: 5, y: 1.7, w: 1.6, h: 1.1 },
     { id: 'f9', wall: 'S', offset: -6.5, y: 1.7, w: 1.6, h: 1.1 },
+    { id: 'easel-hub', kind: 'standee', x: -0.15, y: 1.25, z: 1.16, rot: 180, w: 1.15, h: 1.62, standX: -0.15, standZ: 0.2 },
   ],
   spawn: { x: 0, z: 0, facing: 'N' },
   points: [
@@ -83,14 +84,14 @@ export const meta = {
     },
     {
       id: 'lob-ceiling',
-      title: 'Trần Sơn Hiệu Ứng Nghệ Thuật Cam Đất & Sàn Đá Lát Chéo',
+      title: 'Trần Phẳng Sáng Đồng Bộ & Hệ Đèn LED Âm Trần',
       tag: 'Kiến trúc Nội thất Sảnh',
-      desc: 'Điểm đặc trưng của Sảnh Tầng 1 là mặt trần sơn hiệu ứng cọ nghệ thuật màu nâu cam đất nung (Terracotta Sponge Finish) ấm áp, kết hợp hệ đèn Downlight tròn ánh sáng vàng và các dải miệng gió điều hòa sọc trắng dài, hài hòa cùng sàn gạch đá Terrazzo xám sáng lát chéo 45 độ.',
+      desc: 'Không gian Sảnh Tầng 1 được hoàn thiện với hệ trần phẳng sáng đồng bộ (#F1F5F9) cao 5.0m tích hợp lưới đèn LED âm trần phân bổ đều ánh sáng dịu mắt, kết hợp hài hòa cùng mặt sàn gạch đá Terrazzo xám sáng hiện đại.',
       specs: [
-        { label: 'Trần sảnh', value: 'Sơn hiệu ứng Cam Đất & Downlight' },
-        { label: 'Mặt sàn', value: 'Đá Terrazzo xám lát chéo 45°' },
+        { label: 'Trần sảnh', value: 'Trần phẳng sáng & Đèn LED âm trần' },
+        { label: 'Mặt sàn', value: 'Đá Terrazzo xám sáng hiện đại' },
       ],
-      x: 0, y: 3.45, z: 0, standX: 0, standZ: 0.4,
+      x: 0, y: 4.35, z: 0, standX: 0, standZ: 0.4,
     },
   ],
   // Chữ vẽ trong phòng, admin sửa ở "Sửa phòng" > Nội dung (ctx.text)
@@ -110,6 +111,13 @@ export const meta = {
     'sign.lounge.sub': { label: 'Biển phòng tiếp đón – dòng 2', default: 'PHỤ HUYNH - HỌC SINH', maxLength: 40 },
     'sign.counter.title': { label: 'Biển quầy – dòng 1', default: 'ONE UMT HUB', maxLength: 30 },
     'sign.counter.sub': { label: 'Biển quầy – dòng 2', default: 'TỤI TUI Ở ĐÂY NÈ', maxLength: 40 },
+  },
+  displayZones: {
+    'easel-hub': {
+      label: 'Bảng giá vẽ ONE UMT HUB',
+      textKeys: ['easel.title', 'easel.subtitle', 'easel.col1', 'easel.col2', 'easel.col3', 'easel.address', 'easel.hotline'],
+      pointId: 'lob-one-umt-poster',
+    },
   },
 };
 
@@ -166,31 +174,33 @@ export function build(THREE, ctx) {
   };
   const glass = (w, h, d) => kit.box(THREE, ctx, w, h, d, 0xe0f2fe, { transparent: true, opacity: 0.28, outlineOpacity: 0.3 });
 
-  // Sàn đá terrazzo xám sáng & trần sơn cam đất
+  // Sàn đá terrazzo xám sáng & trần phẳng đồng bộ
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.mat('floorTile', { color: 0xd6d3d1 }));
   floor.rotation.x = -Math.PI / 2;
   group.add(floor);
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, L), ctx.toon(0xb45309));
-  ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.y = H;
-  group.add(ceiling);
+  group.add(kit.createCeiling(THREE, ctx, W, L, H));
 
   // 4 tường; tường E là mặt kính tiền sảnh "LỐI VÀO"
   group.add(kit.buildWalls(THREE, ctx, meta, { color: ctx.palette.wall, glassWalls: ['E'] }).group);
-  group.add(kit.buildFrames(THREE, ctx, meta));
+  group.add(kit.buildFrames(THREE, ctx, { ...meta, frames: meta.frames.filter((f) => !meta.displayZones?.[f.id]) }));
 
   // Biển "LỐI VÀO" trên cửa chính và "ONE UMT HUB" trên cửa sang Hub
+  const isOpen = (w) => meta.walls?.[w]?.kind === 'open';
   const signMat = (tex) => ctx.toon(ctx.palette.white, { map: tex });
-  const entrySign = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.8, 0.62),
-    signMat(kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.entrance.title'), ctx.text('sign.entrance.sub'), '#0284c7')),
-  );
-  add(entrySign, W / 2 - 0.13, 3.15, 0, kit.FACING_ROT.E);
-  const hubSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.8, 0.62),
-    signMat(kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.hub.title'), ctx.text('sign.hub.sub'), ctx.palette.navy)),
-  );
-  add(hubSign, 1.75, 3.15, L / 2 - 0.13, kit.FACING_ROT.S);
+  if (!isOpen('E')) {
+    const entrySign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.8, 0.62),
+      signMat(kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.entrance.title'), ctx.text('sign.entrance.sub'), '#0284c7')),
+    );
+    add(entrySign, W / 2 - 0.13, 3.15, 0, kit.FACING_ROT.E);
+  }
+  if (!isOpen('S')) {
+    const hubSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.8, 0.62),
+      signMat(kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.hub.title'), ctx.text('sign.hub.sub'), ctx.palette.navy)),
+    );
+    add(hubSign, 1.75, 3.15, L / 2 - 0.13, kit.FACING_ROT.S);
+  }
 
   // Vách kính Phòng Tiếp Đón (-Z), biển xanh, kệ brochure (pano_f_6)
   add(glass(10.5, H, 0.08), 0, H / 2, -1.8);
@@ -204,7 +214,7 @@ export function build(THREE, ctx) {
 
   // 2 bàn tròn tư vấn + cô tư vấn viên
   [-2.2, 1.8].forEach((tx) => {
-    const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.74, 20), ctx.toon(0xd4a373));
+    const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.74, 28), ctx.toon(0xd4a373));
     kit.addOutline(THREE, ctx, tbl, 0x78350f, 0.35);
     add(tbl, tx, 0.37, -3.6);
     colliders.push({ x: tx, z: -3.6, w: 1.3, d: 1.3 });
@@ -234,7 +244,19 @@ export function build(THREE, ctx) {
 
   // Giá vẽ gỗ 3 chân + poster ONE UMT HUB (quay về hành lang)
   // (chân sau chạm sàn ở z ≈ 1.65, cách mặt kính z = 1.76 → không xuyên vách)
-  add(kit.box(THREE, ctx, 1.15, 1.62, 0.06, 0xffffff, { map: createLobbyEaselPosterTexture(THREE, ctx) }), -0.15, 1.25, 1.2);
+  const hasFrame = (id) => (meta.frames || []).some((f) => f.id === id);
+  if (hasFrame('easel-hub')) {
+    add(kit.box(THREE, ctx, 1.15, 1.62, 0.06, 0x1e293b), -0.15, 1.25, 1.2);
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.15, 1.62),
+      new THREE.MeshBasicMaterial({ map: createLobbyEaselPosterTexture(THREE, ctx) }),
+    );
+    plate.name = 'frame:easel-hub';
+    plate.userData.keepWhenEmpty = true;
+    add(plate, -0.15, 1.25, 1.16, Math.PI);
+  } else {
+    add(kit.box(THREE, ctx, 1.15, 1.62, 0.06, 0xffffff, { map: createLobbyEaselPosterTexture(THREE, ctx) }), -0.15, 1.25, 1.2);
+  }
   const easel = kit.parts(THREE);
   easel.box(0.06, 1.9, 0.06, 0xd4a373, { pos: [-0.6, 0.92, 1.15], rot: [0, 0, -0.12] });
   easel.box(0.06, 1.9, 0.06, 0xd4a373, { pos: [0.3, 0.92, 1.15], rot: [0, 0, 0.12] });
@@ -244,8 +266,9 @@ export function build(THREE, ctx) {
   colliders.push({ x: -0.15, z: 1.3, w: 1.2, d: 0.7 });
 
   // Khối trụ tròn ốp gỗ, quầy tiếp nhận xám, chậu cây (pano_b_6)
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, H - 0.1, 28), ctx.toon(0xc89a62));
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, H, 36), ctx.toon(0xc89a62));
   kit.addOutline(THREE, ctx, core, 0x78350f, 0.35);
+  kit.addColumnCap(THREE, core, 1.45, H / 2 - 0.255, 36);
   add(core, -0.8, H / 2, 3.8);
   colliders.push(...kit.circleColliders(-0.8, 3.8, 1.45));
 
