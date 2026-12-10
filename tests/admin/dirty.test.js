@@ -45,3 +45,21 @@ describe('isDirty / toImageForm / hasImageContent', () => {
     expect(hasImageContent({ achievement: 'Giải Nhất' })).toBe(true);
   });
 });
+
+describe('shouldBlockUnload / studioDirty', () => {
+  it('shouldBlockUnload theo cờ dirty', async () => {
+    const { shouldBlockUnload } = await import('../../lib/admin/dirty.js');
+    expect(shouldBlockUnload(true)).toBe(true);
+    expect(shouldBlockUnload(false)).toBe(false);
+    expect(shouldBlockUnload(undefined)).toBe(false);
+  });
+  it('studioDirty: trống thì sạch, có bất kỳ đầu vào nào thì dirty', async () => {
+    const { studioDirty } = await import('../../lib/admin/dirty.js');
+    expect(studioDirty({ roomName: '', planFile: null, panoFile: null, refFiles: [] })).toBe(false);
+    expect(studioDirty({})).toBe(false);
+    expect(studioDirty({ roomName: 'P1' })).toBe(true);
+    expect(studioDirty({ planFile: {} })).toBe(true);
+    expect(studioDirty({ panoFile: {} })).toBe(true);
+    expect(studioDirty({ refFiles: [{}] })).toBe(true);
+  });
+});

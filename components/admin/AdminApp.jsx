@@ -32,6 +32,7 @@ import PhotoTo3DStudio from './PhotoTo3DStudio';
 import RoomEditor from './RoomEditor';
 import Tour360Editor from './Tour360Editor';
 import TourSettings from './TourSettings';
+import { shouldBlockUnload } from '@/lib/admin/dirty';
 import { focusRing } from './ui';
 
 // Màn "Ảnh trưng bày": thẻ Kho ảnh / Treo ảnh chuẩn phong cách Gentelella v4.
@@ -205,6 +206,17 @@ function Shell({ logout }) {
 
   const onDirtyChange = useCallback((v) => {
     dirtyRef.current = v;
+  }, []);
+
+  // Cảnh báo khi đóng/tải lại tab lúc còn chỉnh sửa chưa lưu.
+  useEffect(() => {
+    const onBeforeUnload = (e) => {
+      if (!shouldBlockUnload(dirtyRef.current)) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, []);
 
   const leave = (action) => (dirtyRef.current ? setPending(() => action) : action());

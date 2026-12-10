@@ -31,6 +31,7 @@ import {
   listStudioBlueprints,
   syncStudio3DToUnity,
 } from '@/lib/admin/api';
+import { studioDirty } from '@/lib/admin/dirty';
 import { createRoomCtx } from '@/lib/rooms/ctx';
 import { disposeTree } from '@/lib/rooms/dispose';
 import { instantiatePiece, loadPiece, roomUrl } from '@/lib/rooms/loader';
@@ -139,8 +140,8 @@ export default function PhotoTo3DStudio({ onDirtyChange }) {
   }, [refreshData]);
 
   useEffect(() => {
-    const dirty = !!(roomName || planFile || panoFile || refFiles.length);
-    onDirtyChange?.(dirty);
+    onDirtyChange?.(studioDirty({ roomName, planFile, panoFile, refFiles }));
+    return () => onDirtyChange?.(false);
   }, [roomName, planFile, panoFile, refFiles, onDirtyChange]);
 
   useEffect(() => {
