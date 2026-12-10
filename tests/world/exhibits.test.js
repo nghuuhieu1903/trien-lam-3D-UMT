@@ -244,7 +244,47 @@ describe('createExhibitManager', () => {
       await flush();
       expect(f.mesh.material.map ?? null).toBeNull();
       expect(warns.length).toBe(1);
-      expect(calls).toBe(1);
+      expect(calls).toBe(2); // 1600 lỗi rồi lùi về 512 (cũng lỗi); chưa tới 30 s nên không thử lại
+    } finally {
+      console.warn = orig;
+      m.dispose();
+    }
+  });
+
+  it('bản 1600 lỗi thì lùi về 512; sau 30 s thử lại 1600, tối đa 2 lần thử lại', async () => {
+    const f = fakeFrame('s1', 0);
+    const requested = [];
+    const orig = console.warn;
+    console.warn = () => {};
+    let t = 0;
+    const m = createExhibitManager(THREE, {
+      frames: [f],
+      exhibits,
+      images,
+      loadTexture: (url) => {
+        requested.push(url);
+        return url.includes('-1600') ? Promise.reject(new Error('404')) : Promise.resolve(new THREE.Texture({ width: 2000, height: 1000 }));
+      },
+      logoUrl: null,
+      now: () => t,
+    });
+    const step = async (ms) => { t += ms; m.update(5, 0); await flush(); };
+    const count1600 = () => requested.filter((u) => u.includes('-1600')).length;
+    try {
+      await step(0); // thử 1600, lỗi
+      await step(1000); // lùi về 512
+      expect(requested).toContain('/uploads/a-512.webp');
+      expect(f.mesh.material.map).not.toBeNull();
+      expect(count1600()).toBe(1);
+      await step(10000); // chưa đủ 30 s
+      expect(count1600()).toBe(1);
+      await step(30000); // thử lại lần 1
+      expect(count1600()).toBe(2);
+      await step(31000); // thử lại lần 2
+      expect(count1600()).toBe(3);
+      await step(31000); // hết lượt
+      await step(31000);
+      expect(count1600()).toBe(3);
     } finally {
       console.warn = orig;
       m.dispose();
