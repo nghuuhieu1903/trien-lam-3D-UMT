@@ -10,7 +10,8 @@ import { checkWalkability, validateBuild, validateMeta } from '../../lib/rooms/c
 import { disposeTree } from '../../lib/rooms/dispose.js';
 import { sliceEquirectBufferToCubemap } from '../../lib/server/equirectSlicer.js';
 import { generateRoomModuleSource, normalizeStudioRoomSpec } from '../../lib/server/roomGenerator.js';
-import { listBlueprintJobs, saveBlueprintJob, writeUnitySyncBundle } from '../../lib/server/studio3d.js';
+import { normalizeLayout, normalizeSite } from '../../lib/data/schema.js';
+import { applyStudioPlacement, listBlueprintJobs, saveBlueprintJob, writeUnitySyncBundle } from '../../lib/server/studio3d.js';
 
 const tempDirs = [];
 
@@ -217,5 +218,73 @@ describe('lib/server/studio3d.js', () => {
       saved.map((s) => readFile(path.join(storageDir, 'ai-blueprints', s.jobId, 'ref-1.png'), 'utf8')),
     );
     expect(refs.sort()).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('tên phòng an toàn trong mã sinh ra (S5)', () => {
+  it('bỏ ký tự điều khiển khỏi roomName và module vẫn import được', async () => {
+    const dir = await makeTempDir();
+    await mkdir(path.join(dir, '_lib'), { recursive: true });
+    await writeFile(path.join(dir, '_lib', 'umt-kit.js'), await readFile(path.join(process.cwd(), 'public', 'rooms', '_lib', 'umt-kit.js'), 'utf8'), 'utf8');
+    const spec = normalizeStudioRoomSpec({ roomId: 'ten-la', roomName: '  A"\n</script>alert(1)//\u2028x\u2029y\u0000z\u007f  ' });
+    expect(spec.roomName).not.toMatch(/[\u0000-\u001f\u007f\u2028\u2029]/);
+    expect(spec.roomName).not.toMatch(/\s{2,}/);
+    expect(spec.roomName).toBe(spec.roomName.trim());
+    const code = generateRoomModuleSource(spec, { kitImportPath: './_lib/umt-kit.js' });
+    expect(code.split('\n')[1]).toMatch(/^\/\/ THREE/); // tên không tách được dòng comment
+    const modFile = path.join(dir, 'ten-la.js');
+    await writeFile(modFile, code, 'utf8');
+    const mod = await import(/* @vite-ignore */ `${pathToFileURL(modFile).href}?t=${Date.now()}`);
+    expect(JSON.stringify(mod.meta.points.map((p) => p.title))).not.toMatch(/[\u0000-\u001f\u007f\u2028\u2029]/);
+    expect(validateMeta(mod.meta, 'room').errors).toEqual([]);
+  });
+
+  it('tên chỉ gồm ký tự điều khiển quay về mã phòng', () => {
+    expect(normalizeStudioRoomSpec({ roomId: 'abc', roomName: '\n\u2028\t' }).roomName).toBe('abc');
+  });
+});
+
+describe('applyStudioPlacement (S2, S6)', () => {
+  const emptyLayout = () => normalizeLayout({});
+  const emptySite = () => normalizeSite({});
+  const base = { floorId: '1', placement: { id: 'p1', x: 1, z: 2, rot: 90 }, node: null, plan: null };
+
+  it('tạo tầng chưa có và thêm phòng mới, không sửa đầu vào', () => {
+    const layout = emptyLayout();
+    const before = JSON.stringify(layout);
+    const out = applyStudioPlacement({ ...base, layout, site: emptySite(), floorId: '9' });
+    expect(out.layout.floors['9'].rooms).toEqual([{ id: 'p1', x: 1, z: 2, rot: 90 }]);
+    expect(out.layout.floors['9'].plan.image).toBeNull();
+    expect(JSON.stringify(layout)).toBe(before);
+  });
+
+  it('thay vị trí phòng đã có, giữ phòng khác', () => {
+    const layout = normalizeLayout({ floors: { 1: { rooms: [{ id: 'p1', x: 0, z: 0, rot: 0 }, { id: 'p2', x: 5, z: 5, rot: 0 }] } } });
+    const out = applyStudioPlacement({ ...base, layout, site: emptySite() });
+    const rooms = out.layout.floors['1'].rooms;
+    expect(rooms).toHaveLength(2);
+    expect(rooms.find((r) => r.id === 'p1')).toEqual({ id: 'p1', x: 1, z: 2, rot: 90 });
+    expect(rooms.find((r) => r.id === 'p2').x).toBe(5);
+  });
+
+  it('thêm rồi cập nhật trạm 360, URL kèm ?v= và sống qua normalizeSite', () => {
+    const node = { id: 'p1', name: 'A', category: 'Studio 3D', roomId: 'p1', folder: '/panos/p1', thumbUrl: '/panos/p1/thumb.jpg?v=123' };
+    let out = applyStudioPlacement({ ...base, layout: emptyLayout(), site: emptySite(), node });
+    expect(out.site.tour360.nodes.map((n) => n.id)).toEqual(['p1']);
+    expect(out.site.tour360.startNodeId).toBe('p1');
+    out = applyStudioPlacement({ ...base, layout: out.layout, site: out.site, node: { ...node, name: 'B', thumbUrl: '/panos/p1/thumb.jpg?v=456' } });
+    expect(out.site.tour360.nodes).toHaveLength(1);
+    expect(out.site.tour360.nodes[0].name).toBe('B');
+    const re = normalizeSite(out.site);
+    expect(re.tour360.nodes[0].thumbUrl).toBe('/panos/p1/thumb.jpg?v=456');
+  });
+
+  it('gắn ảnh sa bàn có ?v= và giữ nguyên qua normalizeLayout', () => {
+    const plan = { image: '/panos/plan-1.jpg?v=1700000000000', imageW: 800, imageH: 600 };
+    const out = applyStudioPlacement({ ...base, layout: emptyLayout(), site: emptySite(), plan });
+    const p = normalizeLayout(out.layout).floors['1'].plan;
+    expect(p.image).toBe(plan.image);
+    expect(p.imageW).toBe(800);
+    expect(p.imageH).toBe(600);
   });
 });

@@ -6,7 +6,7 @@ import { getStore, json, readBody, requireAdmin, route } from '@/lib/server/http
 import { sniffImageType } from '@/lib/server/images.js';
 import { sliceEquirectBufferToCubemap } from '@/lib/server/equirectSlicer.js';
 import { generateRoomModuleSource, normalizeStudioRoomSpec } from '@/lib/server/roomGenerator.js';
-import { assertRoomWritable, saveBlueprintJob } from '@/lib/server/studio3d.js';
+import { applyStudioPlacement, assertRoomWritable, saveBlueprintJob } from '@/lib/server/studio3d.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,6 +93,7 @@ export const POST = route(async (request) => {
     return json({ error: e.message }, 400);
   }
 
+  const version = Date.now(); // hậu tố chống cache ảnh ghi đè cùng tên (/panos/* cache 7 ngày)
   const publicDir = path.join(process.cwd(), 'public');
   const roomFile = await assertRoomWritable(publicDir, spec.roomId, overwrite);
 
@@ -124,7 +125,7 @@ export const POST = route(async (request) => {
       .toBuffer();
     const outMeta = await sharp(jpgBuf).metadata();
     await writeFile(planFile, jpgBuf);
-    planPublicUrl = `/panos/plan-${floorId}.jpg`;
+    planPublicUrl = `/panos/plan-${floorId}.jpg?v=${version}`;
     planMeta = { w: outMeta.width || meta.width || 1600, h: outMeta.height || meta.height || 1200 };
   }
 
@@ -132,66 +133,52 @@ export const POST = route(async (request) => {
   const roomCode = generateRoomModuleSource(spec, { kitImportPath: './_lib/umt-kit.js' });
   await writeAtomic(roomFile, roomCode);
 
-  // 4. Cập nhật layout.json (và site.json nếu có trạm 360° mới) qua store nguyên tử
+  // 4. Cập nhật layout.json (và site.json nếu có trạm 360° mới) qua store có khoá, không ghi đè thay đổi đồng thời
   const store = getStore();
   const storageRoot = path.dirname(store.dataDir);
-  const [curSite, curLayout] = await Promise.all([store.readJson('site'), store.readJson('layout')]);
-  const nextSite = normalizeSite(curSite || {});
-  const nextLayout = normalizeLayout(curLayout || {});
-
-  if (!nextLayout.floors[floorId]) {
-    nextLayout.floors[floorId] = {
-      shellScale: 1,
-      plan: { image: null, imageW: 0, imageH: 0, pxPerMeter: 1, offsetX: 0, offsetZ: 0 },
-      rooms: [],
-      connections: [],
-    };
-  }
-  const fl = nextLayout.floors[floorId];
-  if (planPublicUrl && planMeta) {
-    fl.plan = {
-      ...fl.plan,
-      image: planPublicUrl,
-      imageW: planMeta.w,
-      imageH: planMeta.h,
-    };
-  }
-  const idx = fl.rooms.findIndex((r) => r.id === spec.roomId);
   const placement = { id: spec.roomId, x, z, rot };
-  if (idx >= 0) fl.rooms[idx] = placement;
-  else fl.rooms.push(placement);
-
-  if (cubemap) {
-    const t360 = nextSite.tour360 || { startNodeId: spec.roomId, nodes: [] };
-    const nodes = Array.isArray(t360.nodes) ? [...t360.nodes] : [];
-    const nodeObj = {
-      id: spec.roomId,
-      name: spec.roomName,
-      subtitle: `Trạm 360° — Tầng ${floorId}`,
-      category: 'Studio 3D',
-      floor: floorId,
-      roomId: spec.roomId,
-      folder: `/panos/${spec.roomId}`,
-      thumbUrl: `/panos/${spec.roomId}/thumb.jpg`,
-      heading: 0,
-      defaultYaw: 0,
-      defaultPitch: 0,
-      mapPos: { x: 50, y: 50 },
-      hotspots: [],
-    };
-    const nIdx = nodes.findIndex((n) => n.id === spec.roomId);
-    if (nIdx >= 0) nodes[nIdx] = { ...nodes[nIdx], ...nodeObj };
-    else nodes.push(nodeObj);
-    nextSite.tour360 = { ...t360, startNodeId: t360.startNodeId || spec.roomId, nodes };
-  }
+  const plan = planPublicUrl && planMeta ? { image: planPublicUrl, imageW: planMeta.w, imageH: planMeta.h } : null;
+  const node = cubemap
+    ? {
+        id: spec.roomId,
+        name: spec.roomName,
+        subtitle: `Trạm 360° — Tầng ${floorId}`,
+        category: 'Studio 3D',
+        floor: floorId,
+        roomId: spec.roomId,
+        folder: `/panos/${spec.roomId}`,
+        thumbUrl: `/panos/${spec.roomId}/thumb.jpg?v=${version}`,
+        heading: 0,
+        defaultYaw: 0,
+        defaultPitch: 0,
+        mapPos: { x: 50, y: 50 },
+        hotspots: [],
+      }
+    : null;
+  const apply = (layout, site) => applyStudioPlacement({
+    layout: normalizeLayout(layout || {}),
+    site: normalizeSite(site || {}),
+    floorId,
+    placement,
+    node,
+    plan,
+  });
 
   if (publishNow) {
-    await store.writeJson('layout', nextLayout);
-    if (cubemap) {
-      await store.writeJson('site', nextSite);
-    }
+    await store.update('layout', (cur) => apply(cur, null).layout);
+    if (node) await store.update('site', (cur) => apply(null, cur).site);
+    // Đang có bản nháp thì áp cùng thay đổi vào đó, để lần Xuất bản sau không xoá phòng vừa dựng.
+    await store.update('layout.draft', (draft) => {
+      if (!draft) return draft;
+      const out = apply(draft.layout, draft.site);
+      return { ...draft, layout: out.layout, site: out.site };
+    });
   } else {
-    await store.writeJson('layout.draft', { site: nextSite, layout: nextLayout });
+    const [curSite, curLayout] = await Promise.all([store.readJson('site'), store.readJson('layout')]);
+    await store.update('layout.draft', (draft) => {
+      const out = apply(draft?.layout ?? curLayout, draft?.site ?? curSite);
+      return { ...draft, layout: out.layout, site: out.site };
+    });
   }
 
   // 5. Lưu trọn gói ảnh tham chiếu + blueprint.json cho AI vẽ chi tiết thêm khi cần
