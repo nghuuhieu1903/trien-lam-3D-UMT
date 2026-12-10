@@ -46,6 +46,7 @@ import { sendAnalyticsHit } from '@/lib/data/visitorClient';
 import ElevatorPanel, { playTing } from '@/components/world/ElevatorPanel';
 import FloorMap, { buildFloorMapData, clampedPct, makeMapProjection } from '@/components/world/FloorMap';
 import PerfOverlay from '@/components/world/PerfOverlay';
+import { createKeyState, joystickVector } from '@/lib/world/input';
 import { isTypingTarget, perfForcedByUrl, readPerfPref, savePerfPref } from '@/lib/world/perfStats';
 import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound, Volume2, VolumeX, Armchair, ScanEye, PersonStanding, Compass, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 
@@ -458,6 +459,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   const [showPerf, setShowPerf] = useState(false);
   const pickingRef = useRef(false); // đang mở bảng chọn nhân vật: camera quay ra trước mặt nhân vật
   const joyRef = useRef({ x: 0, y: 0 });
+  const resetJoyRef = useRef(null); // nhả cần ảo (gán ở khối cần điều khiển bên dưới)
   const nearbyRef = useRef(null);
   const pointsRef = useRef([]); // assembly.points của tầng đang xem
   const exhibitRef = useRef(null); // createExhibitManager của tầng đang xem
@@ -1166,10 +1168,10 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       };
 
       /* --- Bàn phím --- */
-      const keys = {};
+      const keys = createKeyState();
       const onKeyDown = (e) => {
         if (isTypingTarget(e.target) && e.code !== 'Escape') return; // đang gõ chữ (kể cả ô bình luận): chỉ nhận Esc để đóng bảng
-        keys[e.code] = true;
+        keys.down(e.code);
         // đang mở bảng thì để phím hoạt động bình thường trên nút (Space bấm nút)
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && !(pausedRef.current && e.target instanceof HTMLButtonElement)) e.preventDefault();
         if (MOVE_KEYS.includes(e.code)) pauseGuided();
@@ -1186,9 +1188,14 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         if (e.code === 'Escape') apiRef.current.closeAll?.();
         setShowHint(false);
       };
-      const onKeyUp = (e) => { keys[e.code] = false; };
+      const onKeyUp = (e) => { keys.up(e.code); };
+      // mất focus / ẩn tab: nhả hết phím và cần ảo, không để nhân vật tự chạy tiếp
+      const releaseInput = () => { keys.clear(); resetJoyRef.current?.(); };
+      const onVisibility = () => { if (document.hidden) releaseInput(); };
       window.addEventListener('keydown', onKeyDown);
       window.addEventListener('keyup', onKeyUp);
+      window.addEventListener('blur', releaseInput);
+      document.addEventListener('visibilitychange', onVisibility);
 
       /* --- Chuột: kéo xoay camera, click chọn điểm / đi tới --- */
       const raycaster = new THREE.Raycaster(); const ndc = new THREE.Vector2();
@@ -1320,14 +1327,15 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         if (trip) state.target = null; // cửa đang đóng / đang đi: đứng yên trong cabin
         if (seat && !pausedRef.current && (Math.abs(joyRef.current.x) > 0.05 || Math.abs(joyRef.current.y) > 0.05)) standUp();
         if (!pausedRef.current && !trip && !seat) {
-          const ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joyRef.current.x;
-          const iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joyRef.current.y;
+          const kAxis = keys.axis();
+          const ix = kAxis.x + joyRef.current.x;
+          const iz = kAxis.y + joyRef.current.y;
           const fx = -Math.sin(state.camYaw), fz = -Math.cos(state.camYaw); // hướng camera nhìn tới
           const rx = Math.cos(state.camYaw), rz = -Math.sin(state.camYaw);
           if (Math.abs(ix) > 0.05 || Math.abs(iz) > 0.05) {
             state.target = null; mx = fx * -iz + rx * ix; mz = fz * -iz + rz * ix;
             const len = Math.hypot(mx, mz); const mag = Math.min(1, len); mx /= len; mz /= len;
-            speed = (keys.ShiftLeft || keys.ShiftRight ? 9 : 5) * mag;
+            speed = (kAxis.run ? 9 : 5) * mag;
           } else if (state.target) {
             const dx = state.target[0] - state.x, dz = state.target[1] - state.z, d = Math.hypot(dx, dz);
             if (d < 0.35) state.target = null; else { mx = dx / d; mz = dz / d; speed = Math.min(5, d * 3); }
@@ -1496,7 +1504,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         if (mascot.model) disposeModel(mascot.model);
         delete apiRef.current.setCharacter;
         cancelAnimationFrame(reqId);
-        window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('resize', onResize);
+        window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', releaseInput); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('resize', onResize);
         el.removeEventListener('pointerdown', onPointerDown); el.removeEventListener('pointermove', onPointerMove); el.removeEventListener('pointerup', onPointerUp); el.removeEventListener('pointercancel', onPointerCancel); el.removeEventListener('wheel', onWheel);
         disposeTree(scene);
         scene.background?.dispose?.();
@@ -1591,29 +1599,30 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   /* ---------- Cần điều khiển ảo (điện thoại) ---------- */
   // Theo đúng ngón đặt lên cần điều khiển (identifier), không phải ngón chạm màn hình sớm nhất – ngón kia có thể
   // đang vuốt trên cảnh để nhìn quanh.
-  const joyBase = useRef(null); const joyTouchId = useRef(null); const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
+  const joyBase = useRef(null); const joyTouchId = useRef(null); const knobRef = useRef(null);
+  const moveKnob = (x, y) => { if (knobRef.current) knobRef.current.style.transform = `translate(${x}px, ${y}px)`; };
   const onJoyStart = (e) => {
     apiRef.current.guided?.pause?.();
     if (joyTouchId.current == null) joyTouchId.current = e.changedTouches[0]?.identifier ?? null;
+    setShowHint(false);
     onJoy(e);
   };
   const onJoy = (e) => {
-    apiRef.current.guided?.pause?.();
     const t = [...e.touches].find((q) => q.identifier === joyTouchId.current);
     if (!t || !joyBase.current) return;
     const r = joyBase.current.getBoundingClientRect();
-    let dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2); const d = Math.hypot(dx, dy), max = r.width / 2;
-    if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; }
-    joyRef.current = { x: dx / max, y: dy / max }; setJoyKnob({ x: dx, y: dy }); setShowHint(false);
+    const v = joystickVector(t.clientX, t.clientY, r, r.width / 2);
+    joyRef.current = { x: v.x, y: v.y }; moveKnob(v.knobX, v.knobY); // ghi thẳng DOM, không setState mỗi touchmove
   };
   const endJoy = (e) => {
     if (e && ![...e.changedTouches].some((q) => q.identifier === joyTouchId.current)) return; // ngón khác nhấc lên
     joyTouchId.current = null;
-    joyRef.current = { x: 0, y: 0 }; setJoyKnob({ x: 0, y: 0 });
+    joyRef.current = { x: 0, y: 0 }; moveKnob(0, 0);
   };
+  resetJoyRef.current = () => { joyTouchId.current = null; joyRef.current = { x: 0, y: 0 }; moveKnob(0, 0); };
   // cần điều khiển bị ẩn khi đang chạm (mở bảng / bản đồ): không còn touchend, thả ngay để người chơi không tự đi
   const joyShown = isTouch && !panelOpen && !showMap;
-  useEffect(() => { if (!joyShown) { joyTouchId.current = null; joyRef.current = { x: 0, y: 0 }; setJoyKnob({ x: 0, y: 0 }); } }, [joyShown]);
+  useEffect(() => { if (!joyShown) { joyTouchId.current = null; joyRef.current = { x: 0, y: 0 }; moveKnob(0, 0); } }, [joyShown]);
 
   const photos = selected ? getPhotos(selected) : [];
   const nearNode = nearby?.startsWith('node:') ? getNodeFrom(tour, nearby.slice(5)) : null;
@@ -1944,7 +1953,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       {/* Cần điều khiển ảo */}
       {joyShown && (
         <div ref={joyBase} data-testid="joystick" onTouchStart={onJoyStart} onTouchMove={onJoy} onTouchEnd={endJoy} onTouchCancel={endJoy} className="absolute left-6 bottom-8 z-20 w-28 h-28 rounded-full bg-surface/40 border-2 border-surface/80 backdrop-blur-sm">
-          <div className="absolute left-1/2 top-1/2 w-12 h-12 -ml-6 -mt-6 rounded-full bg-surface shadow-lg" style={{ transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)` }} />
+          <div ref={knobRef} className="absolute left-1/2 top-1/2 w-12 h-12 -ml-6 -mt-6 rounded-full bg-surface shadow-lg" />
         </div>
       )}
 
