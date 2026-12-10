@@ -9,7 +9,22 @@ const tour360 = read('components/VirtualTour.jsx');
 
 describe('CampusWorld3D: tải không treo, thử lại, dọn khi lỗi', () => {
   it('lần tải tầng đầu bọc withTimeout(loadTimeoutMs())', () => {
-    expect(world).toMatch(/withTimeout\(previewRoomId \? loadPreviewFloor\(previewRoomId\) : loadFloor\(floorId, draft\), loadTimeoutMs\(\)\)/);
+    expect(world).toMatch(/withTimeout\(previewRoomId \? loadPreviewFloor\(previewRoomId\) : loadFloor\(floorId, draft, \{ retry: reloadKey \}\), loadTimeoutMs\(\)\)/);
+  });
+  it('lần tải đầu truyền retry: reloadKey để mỗi lần Thử lại phá cache import()', () => {
+    expect(world).toContain('loadFloor(floorId, draft, { retry: reloadKey })');
+  });
+  it('dọn tạm: disposeTree/disposed khai báo trước teardown tạm, không nuốt lỗi, gán ngay sau khi có renderer', () => {
+    const early = world.indexOf('teardown = () => {');
+    expect(world.indexOf('const disposeTree = (root)')).toBeGreaterThan(0);
+    expect(world.indexOf('const disposeTree = (root)')).toBeLessThan(early);
+    expect(world.indexOf('let disposed = false')).toBeLessThan(early);
+    expect(world.indexOf('renderer.setPixelRatio')).toBeGreaterThan(early);
+    expect(world.slice(early, early + 400)).toContain('disposed = true');
+    expect(world).not.toMatch(/try \{ disposeTree\(scene\); \} catch/);
+  });
+  it('ẩn nút Thử lại khi lỗi WebGL', () => {
+    expect(world).toContain('loadError !== WEBGL_ERROR');
   });
   it('có reloadKey trong deps của effect khởi tạo và nút Thử lại', () => {
     expect(world).toMatch(/\[playerStateRef, floorId, previewRoomId, draft, reloadKey\]/);

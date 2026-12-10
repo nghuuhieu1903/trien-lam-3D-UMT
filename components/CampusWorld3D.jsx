@@ -663,6 +663,24 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       }
       let reqId; // id requestAnimationFrame của vòng lặp (dọn được cả khi start() ném giữa chừng)
       let detachInput = null; // gỡ listener bàn phím / mất focus (gán sau khi đăng ký)
+      let disposed = false; // cờ "đã huỷ": kết quả async muộn (nhân vật, tầng mới) không được gắn vào cảnh đã chết
+      let disposeLook = null; // gán sau applyRenderLook
+      const disposeTree = (root) => {
+        disposeModel(root);
+        root.traverse((o) => { if (o.isLight) o.dispose?.(); });
+      };
+      // Dọn tạm, gán ngay khi có renderer: start() ném ở bất kỳ bước nào sau đây thì chỗ gọi dùng teardown này;
+      // cuối start() nó được thay bằng bản đầy đủ.
+      teardown = () => {
+        disposed = true;
+        detachInput?.();
+        cancelAnimationFrame(reqId);
+        disposeTree(scene);
+        perfInfoRef.current = null;
+        disposeLook?.();
+        renderer.dispose();
+        if (container.contains(renderer.domElement)) container.removeChild(renderer.domElement);
+      };
       const gfx = first.site?.settings?.graphics;
       const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
       const mobileCap = Math.min(2, Math.max(1, Number(gfx?.maxDprMobile) || 2));
@@ -673,21 +691,11 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.localClippingEnabled = true;
       const firstLook = resolveEnvironmentLook(first.site?.settings?.environment);
-      const disposeLook = applyRenderLook(THREE, renderer, scene, {
+      disposeLook = applyRenderLook(THREE, renderer, scene, {
         exposure: firstLook.exposure,
         envIntensity: firstLook.envIntensity,
       }); // tone mapping + phản chiếu môi trường (vật liệu PBR)
       container.appendChild(renderer.domElement);
-      // Dọn tạm: nếu start() ném giữa chừng thì chỗ gọi dùng teardown này; cuối start() nó được thay bằng bản đầy đủ.
-      teardown = () => {
-        detachInput?.();
-        cancelAnimationFrame(reqId);
-        try { disposeTree(scene); } catch { /* cảnh dựng dở */ }
-        perfInfoRef.current = null;
-        disposeLook();
-        renderer.dispose();
-        if (container.contains(renderer.domElement)) container.removeChild(renderer.domElement);
-      };
       perfInfoRef.current = renderer.info;
       const camTarget = new THREE.Vector3();
 
@@ -698,10 +706,6 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       scene.add(player.group);
 
       /* --- Tầng đang đứng: mọi thứ gắn với một tầng nằm trong `fv`, huỷ được khi đổi tầng --- */
-      const disposeTree = (root) => {
-        disposeModel(root);
-        root.traverse((o) => { if (o.isLight) o.dispose?.(); });
-      };
       // Dựng xong toàn bộ tầng mới rồi mới gắn vào cảnh: dựng lỗi thì dọn phần đã dựng, ném lỗi, cảnh không đổi.
       const mountFloor = (result, machine = null) => {
         const { assembly, floorLayout, exhibits, images } = result;
@@ -805,7 +809,6 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         setShowCharacters(chars.length > 0 && !hasCharacter(chars, rememberedCharacterId()) && !debugMode);
       }
       /* --- Nhân vật khách đã chọn (file GLB/FBX) – chưa tải được thì giữ nhân vật vẽ bằng code --- */
-      let disposed = false;
       let characterToken = 0; // chỉ lần chọn mới nhất được đưa lên cảnh
       const mascot = { id: null, mixer: null, actions: {}, current: null, ready: false, model: null, animated: false };
       const playAnim = (name) => {
@@ -1555,7 +1558,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
     };
 
     // Quá giờ thì báo lỗi + nút Thử lại, không để màn hình tải treo mãi (giống nhánh đổi tầng bằng thang máy)
-    withTimeout(previewRoomId ? loadPreviewFloor(previewRoomId) : loadFloor(floorId, draft), loadTimeoutMs())
+    withTimeout(previewRoomId ? loadPreviewFloor(previewRoomId) : loadFloor(floorId, draft, { retry: reloadKey }), loadTimeoutMs())
       .then((result) => {
         if (cancelled) {
           if (result?.assembly?.group) disposeTree(result.assembly.group);
@@ -1689,15 +1692,15 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
       {/* Đang tải tầng */}
       {(!ready || loadError) && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-sky">
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-sky sm:flex-row">
           <p className="bg-surface rounded-card shadow-xl px-6 py-4 text-sm font-semibold text-fg" role="status">
             {loadError ?? 'Đang tải mô hình tầng…'}
           </p>
-          {loadError && (
+          {loadError && loadError !== WEBGL_ERROR && (
             <button
               type="button"
               onClick={() => setReloadKey((k) => k + 1)}
-              className="ml-3 inline-flex min-h-touch items-center rounded-full bg-primary px-5 py-2 text-sm font-extrabold text-primary-foreground shadow-lg transition-transform hover:scale-105"
+              className="inline-flex min-h-touch items-center rounded-full bg-primary px-5 py-2 text-sm font-extrabold text-primary-foreground shadow-lg transition-transform hover:scale-105"
             >
               Thử lại
             </button>
