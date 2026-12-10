@@ -6,6 +6,7 @@ vi.mock('@/lib/admin/api', () => import('../../lib/admin/api.js'));
 vi.mock('@/lib/admin/dirty', () => import('../../lib/admin/dirty.js'));
 vi.mock('@/lib/admin/framePlan', () => import('../../lib/admin/framePlan.js'));
 vi.mock('@/lib/admin/frameRecommend', () => import('../../lib/admin/frameRecommend.js'));
+vi.mock('@/lib/admin/pieceLoad', () => import('../../lib/admin/pieceLoad.js'));
 vi.mock('@/lib/admin/resizeImage', () => import('../../lib/admin/resizeImage.js'));
 vi.mock('@/lib/admin/roomEdit', () => import('../../lib/admin/roomEdit.js'));
 vi.mock('@/lib/data/schema', () => import('../../lib/data/schema.js'));

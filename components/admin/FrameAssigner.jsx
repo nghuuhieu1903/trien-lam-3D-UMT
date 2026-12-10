@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getDraft, getPublic, publish, saveDraft, saveExhibits, updateImage, uploadImage } from '@/lib/admin/api';
 import { isDirty, toImageForm } from '@/lib/admin/dirty';
+import { pieceLoadKey } from '@/lib/admin/pieceLoad';
 import { framePlanShapes, nearestFrame, stripEmptyPieces } from '@/lib/admin/framePlan';
 import {
   rankFramesForImage,
@@ -490,16 +491,24 @@ export default function FrameAssigner({ onDirtyChange }) {
   const rooms = boot?.layout?.floors?.[floorId]?.rooms ?? [];
   const pieceKey = sel === 'shell' ? `shell-${floorId}` : sel;
 
+  // Chỉ nạp lại khi đổi tầng/mảnh hoặc override ĐÃ LƯU của mảnh đổi; upload ảnh / lưu chú thích
+  // (đổi boot.images) không được xoá chỉnh sửa khung chưa lưu. Đọc boot mới nhất qua ref.
+  const bootRef = useRef(boot);
+  bootRef.current = boot;
+  const loadKey = boot ? pieceLoadKey({ floorId, sel, layout: boot.layout, isShell }) : '';
+
   useEffect(() => {
-    if (!floor) return undefined;
+    const curBoot = bootRef.current;
+    const curFloor = curBoot?.site?.floors?.find((f) => f.id === floorId);
+    if (!curFloor) return undefined;
     let cancelled = false;
     setLoadedPiece({ status: 'loading', baseMeta: null });
     setSelFrame(null);
     setSearch('');
     setFilter('all');
-    const url = sel === 'shell' ? shellUrl(floor.shell || floor.id) : roomUrl(sel);
+    const url = sel === 'shell' ? shellUrl(curFloor.shell || curFloor.id) : roomUrl(sel);
     const opts = sel === 'shell' ? { isShell: true } : { expectedId: sel };
-    const override = sel === 'shell' ? boot?.layout?.shellOverrides?.[floorId] : boot?.layout?.roomOverrides?.[sel];
+    const override = sel === 'shell' ? curBoot?.layout?.shellOverrides?.[floorId] : curBoot?.layout?.roomOverrides?.[sel];
     setInitialOverride(override ?? null);
 
     loadPiece(url, opts).then((loaded) => {
@@ -513,7 +522,7 @@ export default function FrameAssigner({ onDirtyChange }) {
       }
     });
     return () => { cancelled = true; };
-  }, [floor, sel, floorId, boot]);
+  }, [loadKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const effectiveMeta = useMemo(() => {
     if (loadedPiece.status !== 'ok' || !loadedPiece.baseMeta || !editState) return null;
@@ -873,13 +882,13 @@ export default function FrameAssigner({ onDirtyChange }) {
       <div className="flex flex-wrap items-end gap-4">
         <div className="space-y-1">
           <label htmlFor="asg-floor" className={label}>Tầng</label>
-          <select id="asg-floor" value={floorId} onChange={(e) => { const v = e.target.value; guardMeta(() => { setFloorId(v); setSel('shell'); }); }} className={inputCls}>
+          <select id="asg-floor" value={floorId} onChange={(e) => { const v = e.target.value; guard(() => { setFloorId(v); setSel('shell'); }); }} className={inputCls}>
             {floors.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </div>
         <div className="space-y-1">
           <label htmlFor="asg-piece" className={label}>Khu vực</label>
-          <select id="asg-piece" value={sel} onChange={(e) => { const v = e.target.value; guardMeta(() => setSel(v)); }} className={inputCls}>
+          <select id="asg-piece" value={sel} onChange={(e) => { const v = e.target.value; guard(() => setSel(v)); }} className={inputCls}>
             <option value="shell">Sảnh</option>
             {rooms.map((r) => <option key={r.id} value={r.id}>{ROOM_NAMES[r.id] ? `${ROOM_NAMES[r.id]} (${r.id})` : r.id}</option>)}
           </select>
