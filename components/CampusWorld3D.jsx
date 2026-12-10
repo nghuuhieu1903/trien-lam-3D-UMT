@@ -1168,7 +1168,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       /* --- Bàn phím --- */
       const keys = {};
       const onKeyDown = (e) => {
-        if (e.target instanceof HTMLInputElement) return;
+        if (isTypingTarget(e.target) && e.code !== 'Escape') return; // đang gõ chữ (kể cả ô bình luận): chỉ nhận Esc để đóng bảng
         keys[e.code] = true;
         // đang mở bảng thì để phím hoạt động bình thường trên nút (Space bấm nút)
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && !(pausedRef.current && e.target instanceof HTMLButtonElement)) e.preventDefault();

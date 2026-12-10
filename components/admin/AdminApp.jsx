@@ -16,6 +16,7 @@ import {
   PanelLeft,
   Search,
   Sliders,
+  Sparkles,
   Sun,
 } from 'lucide-react';
 import AdminGate from './AdminGate';
@@ -27,6 +28,7 @@ import FrameAssigner from './FrameAssigner';
 import ImageLibrary from './ImageLibrary';
 import LayoutEditor from './LayoutEditor';
 import PasswordForm from './PasswordForm';
+import PhotoTo3DStudio from './PhotoTo3DStudio';
 import RoomEditor from './RoomEditor';
 import Tour360Editor from './Tour360Editor';
 import TourSettings from './TourSettings';
@@ -117,6 +119,7 @@ const GROUPS = [
   {
     title: 'KHÔNG GIAN & TRƯNG BÀY',
     items: [
+      { id: 'studio3d', label: 'Dựng 3D từ ảnh', icon: Sparkles, render: ({ onDirtyChange }) => <PhotoTo3DStudio onDirtyChange={onDirtyChange} /> },
       { id: 'exhibits', label: 'Ảnh trưng bày', icon: Images, render: ({ onDirtyChange }) => <ExhibitsScreen onDirtyChange={onDirtyChange} /> },
       { id: 'layout', label: 'Bố cục tầng', icon: Map, render: ({ onDirtyChange }) => <LayoutEditor onDirtyChange={onDirtyChange} /> },
       { id: 'rooms', label: 'Sửa phòng', icon: DoorOpen, render: ({ onDirtyChange }) => <RoomEditor onDirtyChange={onDirtyChange} /> },

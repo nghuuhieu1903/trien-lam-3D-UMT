@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { hashPassword, verifyPassword, signSession, verifySession, createLimiter, ensureAuth, SESSION_TTL_MS, LOCK_MS } from '../../lib/server/auth.js';
+import { hashPassword, verifyPassword, signSession, verifySession, createLimiter, ensureAuth, SESSION_TTL_MS, LOCK_MS, MAX_PASSWORD_LENGTH } from '../../lib/server/auth.js';
 import { createStore } from '../../lib/server/store.js';
 
 describe('mật khẩu', () => {
@@ -15,11 +15,14 @@ describe('mật khẩu', () => {
   it('muối ngẫu nhiên', () => {
     expect(hashPassword('a')).not.toBe(hashPassword('a'));
   });
-  it('chuỗi băm hỏng hoặc đầu vào lạ thì false, không ném', () => {
+  it('chuỗi băm hỏng hoặc đầu vào lạ / quá dài thì false hoặc từ chối trước scryptSync', () => {
+    const valid = hashPassword('a');
     expect(verifyPassword('a', 'rác')).toBe(false);
     expect(verifyPassword('a', 'scrypt$$')).toBe(false);
     expect(verifyPassword('a', undefined)).toBe(false);
-    expect(verifyPassword(undefined, hashPassword('a'))).toBe(false);
+    expect(verifyPassword(undefined, valid)).toBe(false);
+    expect(verifyPassword('x'.repeat(MAX_PASSWORD_LENGTH + 1), valid)).toBe(false);
+    expect(() => hashPassword('x'.repeat(MAX_PASSWORD_LENGTH + 1))).toThrow();
   });
 });
 

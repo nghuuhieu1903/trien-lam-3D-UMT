@@ -63,6 +63,17 @@ describe('floor 1 shell', () => {
     }
   });
 
+  // Mới vào tour nhân vật nhìn về phía Đông, camera lùi về phía Tây: không cột nào được nằm trên đường lùi đó.
+  it('has no column behind the entrance where the start camera sits', async () => {
+    const piece = await loadShell();
+    const ctx = makeCtx();
+    const shell = instantiatePiece(THREE, ctx, piece, { id: 'floor1' });
+    const { anchors } = assembleFloor(THREE, ctx, { floorId: '1', shell, rooms: {}, floorLayout: emptyLayout });
+    const { x, z } = anchors.entrance;
+    const behind = shell.colliders.filter((c) => c.x < x && Math.abs(c.z - z) < c.d / 2 + 1);
+    expect(behind).toEqual([]);
+  });
+
   it('fits all 6 rooms of the seed layout with no placeholder or OUTSIDE/OVERLAP', async () => {
     expect(ROOM_IDS).toHaveLength(6);
     expect(ROOM_IDS).not.toContain('sanh3');

@@ -1,6 +1,6 @@
-import { verifyPassword, signSession } from '@/lib/server/auth.js';
+import { MAX_PASSWORD_LENGTH, verifyPassword, signSession } from '@/lib/server/auth.js';
 import {
-  clientKey, getAuth, getLimiter, json, noPasswordResponse, readObjectBody, route, sessionCookie, tooManyAttempts,
+  clientKey, getAuth, getLimiter, json, noPasswordResponse, originMatches, readObjectBody, route, sessionCookie, tooManyAttempts,
 } from '@/lib/server/http.js';
 
 export const POST = route(async (request) => {
@@ -9,6 +9,8 @@ export const POST = route(async (request) => {
 
   const { password } = await readObjectBody(request, 8 * 1024);
   if (typeof password !== 'string' || !password) return json({ error: 'Thiếu mật khẩu' }, 400);
+  if (password.length > MAX_PASSWORD_LENGTH) return json({ error: 'Mật khẩu quá dài' }, 400);
+  if (!originMatches(request)) return json({ error: 'Nguồn gửi không hợp lệ' }, 403);
 
   const limiter = getLimiter();
   const key = clientKey(request);

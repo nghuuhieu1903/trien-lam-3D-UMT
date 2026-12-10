@@ -1,0 +1,14 @@
+Copyright (c) 2026 Trường Đại học Quản lý và Công nghệ TP.HCM
+(University of Management and Technology, Ho Chi Minh City — UMT)
+All Rights Reserved.
+
+SPDX-License-Identifier: LicenseRef-UMT-Proprietary
+
+Phần mềm, mã nguồn, bố cục kiến trúc 3D và tài nguyên thương hiệu của hệ thống
+"UMT Virtual Tour" là tài sản nội bộ của Trường Đại học Quản lý và Công nghệ
+TP.HCM (UMT). Nghiêm cấm sao chép, phân phối lại, sửa đổi hoặc khai thác thương
+mại một phần hay toàn bộ dự án khi chưa có sự chấp thuận bằng văn bản của UMT.
+
+Các thư viện mã nguồn mở bên thứ ba trong `package.json` và bộ vật liệu PBR
+trong `public/textures/` tuân theo giấy phép gốc tương ứng của từng tác giả
+(xem thêm tại `public/textures/LICENSE.md`).

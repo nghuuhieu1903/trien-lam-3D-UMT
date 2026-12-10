@@ -1,6 +1,11 @@
 // Hợp đồng API: chạy với máy chủ thật. Bản PHP sau này phải qua đúng các test này.
 // API_BASE=http://localhost:3131 ADMIN_PASSWORD=test123 npm run test:contract
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import sharp from 'sharp';
 
 const BASE = process.env.API_BASE;
 const PASSWORD = process.env.ADMIN_PASSWORD;
@@ -75,12 +80,15 @@ describe.skipIf(!BASE)('API admin', () => {
       ['/api/images/bulk-delete', 'POST'],
       ['/api/backups/site-20200101000000.json/restore', 'POST'],
       ['/api/password', 'POST'],
+      ['/api/studio-3d/blueprints', 'GET'],
+      ['/api/studio-3d/build', 'POST'],
+      ['/api/studio-3d/unity-sync', 'POST'],
     ];
     for (const [path, method] of cases) {
       const res = await call(path, {
         method,
         auth: false,
-        body: method === 'GET' || path === '/api/upload' || path === '/api/assets' ? undefined : {},
+        body: method === 'GET' || path === '/api/upload' || path === '/api/assets' || path === '/api/studio-3d/build' ? undefined : {},
       });
       expect([path, method, res.status]).toEqual([path, method, 401]);
     }
@@ -111,10 +119,13 @@ describe.skipIf(!BASE)('API admin', () => {
     expect(res.headers.get('set-cookie')).toMatch(/Secure/i);
   });
 
-  it('thân JSON hỏng hoặc thiếu mật khẩu: 400', async () => {
+  it('thân JSON hỏng, thiếu mật khẩu hoặc quá dài: 400; Origin lạ trên login: 403', async () => {
     const bad = await fetch(`${BASE}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' });
     await expectError(bad, 400);
     await expectError(await call('/api/login', { method: 'POST', body: {}, auth: false }), 400);
+    await expectError(await call('/api/login', { method: 'POST', body: { password: 'a'.repeat(300) }, auth: false }), 400);
+    await expectError(await call('/api/login', { method: 'POST', body: { password: 'sai' }, auth: false, origin: 'https://evil.example' }), 403);
+    await expectError(await call('/api/login', { method: 'POST', body: { password: 'sai' }, auth: false, origin: null }), 403);
   });
 
   describe('Origin', () => {
@@ -711,15 +722,189 @@ describe.skipIf(!BASE)('API admin', () => {
       });
       expect(hitRes.status).toBe(200);
       expect((await hitRes.json()).ok).toBe(true);
+
+      await expectError(
+        await call('/api/engagement', {
+          method: 'POST',
+          auth: false,
+          origin: 'https://evil.example',
+          body: { action: 'like', imageId: 'img_contract_1', visitorId: 'visitor_contract_1' },
+        }),
+        403,
+      );
+      await expectError(
+        await call('/api/analytics/hit', {
+          method: 'POST',
+          auth: false,
+          origin: 'https://evil.example',
+          body: { event: 'visit', visitorId: 'visitor_contract_1', sessionId: 'session_contract_1', floorId: '1' },
+        }),
+        403,
+      );
+
+      const adminPage = await call('/admin', { auth: false });
+      expect(adminPage.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+      expect(adminPage.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(adminPage.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    }, 25000);
+  });
+
+  // Studio "Dựng 3D từ ảnh": server ghi vào public/rooms, public/panos và unity-export của thư mục dự án,
+  // nên test chạy cùng máy với server và tự dọn mọi file nó tạo ra.
+  describe('studio-3d', () => {
+    const ROOM = `ctstudio${Date.now().toString(36)}`;
+    const ROOT = process.cwd();
+    const roomFile = path.join(ROOT, 'public', 'rooms', `${ROOM}.js`);
+    const panoDir = path.join(ROOT, 'public', 'panos', ROOM);
+    const campusManifest = path.join(ROOT, 'unity-export', 'project-campus.unity.json');
+    let campusBackup = null;
+    let unityDir = '';
+    let notUnityDir = '';
+
+    const pano = () =>
+      sharp({ create: { width: 512, height: 256, channels: 3, background: { r: 40, g: 120, b: 200 } } }).jpeg().toBuffer();
+
+    function buildForm(fields = {}, files = {}) {
+      const f = new FormData();
+      for (const [k, v] of Object.entries({ roomId: ROOM, roomName: 'Phòng thử Studio', floorId: '1', publishNow: '0', ...fields })) {
+        f.set(k, String(v));
+      }
+      for (const [k, list] of Object.entries(files)) {
+        for (const [buf, name] of list) f.append(k, new Blob([buf]), name);
+      }
+      return f;
+    }
+    const build = (fields, files) => call('/api/studio-3d/build', { method: 'POST', form: buildForm(fields, files) });
+    const sync = (body) => call('/api/studio-3d/unity-sync', { method: 'POST', body });
+    // .glb hợp lệ tối thiểu: header 12 byte "glTF", version 2, tổng độ dài.
+    const glb = () => {
+      const b = Buffer.alloc(12);
+      b.write('glTF', 0, 'ascii');
+      b.writeUInt32LE(2, 4);
+      b.writeUInt32LE(12, 8);
+      return b.toString('base64');
+    };
+
+    beforeAll(async () => {
+      campusBackup = existsSync(campusManifest) ? await readFile(campusManifest) : null;
+      unityDir = await mkdtemp(path.join(os.tmpdir(), 'ct-unity-'));
+      await mkdir(path.join(unityDir, 'Assets'));
+      await mkdir(path.join(unityDir, 'ProjectSettings'));
+      notUnityDir = await mkdtemp(path.join(os.tmpdir(), 'ct-notunity-'));
+    });
+
+    afterAll(async () => {
+      await rm(roomFile, { force: true });
+      await rm(panoDir, { recursive: true, force: true });
+      await rm(path.join(ROOT, 'unity-export', 'rooms', `${ROOM}.glb`), { force: true });
+      await rm(path.join(ROOT, 'unity-export', 'rooms', `${ROOM}.unity.json`), { force: true });
+      if (campusBackup) await writeFile(campusManifest, campusBackup);
+      else await rm(campusManifest, { force: true });
+      await rm(unityDir, { recursive: true, force: true });
+      await rm(notUnityDir, { recursive: true, force: true });
+    });
+
+    it('build: Origin lạ 403; mã tầng sai, mã phòng hệ thống hoặc nguy hiểm 400; tệp không phải ảnh 415', async () => {
+      await expectError(await call('/api/studio-3d/build', { method: 'POST', form: buildForm(), origin: 'https://evil.example' }), 403);
+      await expectError(await build({ floorId: '../1' }), 400);
+      await expectError(await build({ roomId: '_sample' }), 400);
+      await expectError(await build({ roomId: '../hack' }), 400);
+      await expectError(await build({}, { pano360Image: [[Buffer.from('khong phai anh'), 'x.jpg']] }), 415);
+      expect(existsSync(roomFile)).toBe(false);
+    });
+
+    it('build: dựng phòng từ ảnh 360° + ảnh tham chiếu, lưu bản nháp, sinh file phòng và cubemap', async () => {
+      const res = await build(
+        { w: 10, d: 8, h: 4, x: 3, z: -2, rot: 90, doorWall: 'E' },
+        { pano360Image: [[await pano(), 'pano.jpg']], refImages: [[PNG, 'ref1.png'], [PNG, 'ref2.png']] },
+      );
+      expect(res.status).toBe(200);
+      const j = await res.json();
+      expect(j).toMatchObject({ ok: true, roomId: ROOM, floorId: '1', published: false, placement: { id: ROOM, x: 3, z: -2, rot: 90 } });
+      expect(j.pageUrl).toBe('/?draft=1&floor=1');
+      expect(j.blueprint.files.refs).toHaveLength(2);
+      expect(j.blueprint.files.pano360).toBeTruthy();
+
+      const code = await readFile(roomFile, 'utf8');
+      expect(code).toMatch(/export const meta/);
+      expect(code).toMatch(/export function build/);
+      expect(code).not.toMatch(/from 'three'/);
+      for (const face of ['f', 'r', 'b', 'l', 'u', 'd']) expect(existsSync(path.join(panoDir, `pano_${face}.jpg`))).toBe(true);
+      expect(existsSync(path.join(panoDir, 'thumb.jpg'))).toBe(true);
+
+      const draft = await getJson('/api/layout/draft');
+      expect(draft.layout.floors['1'].rooms).toContainEqual({ id: ROOM, x: 3, z: -2, rot: 90 });
+      expect(draft.site.tour360.nodes.some((n) => n.id === ROOM)).toBe(true);
+      // publishNow=0: bố cục đã xuất bản không bị đụng tới
+      const live = await getJson('/data/layout.json');
+      expect(live.floors['1'].rooms.some((r) => r.id === ROOM)).toBe(false);
+    }, 30000);
+
+    it('build: phòng đã tồn tại thì 409 nếu chưa cho ghi đè, 200 khi overwrite=1', async () => {
+      const before = await readFile(roomFile, 'utf8');
+      await expectError(await build({ w: 14 }), 409);
+      expect(await readFile(roomFile, 'utf8')).toBe(before);
+      const res = await build({ w: 14, overwrite: '1' });
+      expect(res.status).toBe(200);
+      expect(await readFile(roomFile, 'utf8')).not.toBe(before);
+    }, 30000);
+
+    it('blueprints: liệt kê gói ảnh đã dựng, mới nhất trước', async () => {
+      const { jobs } = await getJson('/api/studio-3d/blueprints');
+      const mine = jobs.filter((x) => x.roomId === ROOM);
+      expect(mine).toHaveLength(2);
+      expect(mine[1]).toMatchObject({ floorId: '1', published: false, has360: true, hasPlan: false, refCount: 2, unitySyncedAt: null });
+      expect(mine[1].aiPrompt).toContain(ROOM);
+      expect(mine[0].createdAt >= mine[1].createdAt).toBe(true);
+    });
+
+    it('unity-sync: JSON hỏng, thiếu glb, glb quá ngắn, mã phòng sai, thư mục không phải Unity project: 400', async () => {
+      const bad = await fetch(`${BASE}/api/studio-3d/unity-sync`, {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: BASE, 'Content-Type': 'application/json' },
+        body: '{',
+      });
+      await expectError(bad, 400);
+      await expectError(await sync({ roomId: ROOM }), 400);
+      await expectError(await sync({ roomId: ROOM, glbBase64: 'AAAA' }), 400);
+      await expectError(await sync({ roomId: '../hack', glbBase64: glb() }), 400);
+      await expectError(await sync({ roomId: ROOM, glbBase64: glb(), unityProjectPath: notUnityDir }), 400);
+      expect(existsSync(path.join(notUnityDir, 'Temp'))).toBe(false);
+    });
+
+    it('unity-sync: ghi .glb + manifest, cập nhật project-campus, kích hoạt Unity và đánh dấu blueprint', async () => {
+      const res = await sync({
+        roomId: ROOM,
+        floorId: '1',
+        glbBase64: glb(),
+        manifest: { id: ROOM, name: 'Phòng thử Studio' },
+        placement: { x: 3, z: -2, rot: 90 },
+        unityProjectPath: unityDir,
+      });
+      expect(res.status).toBe(200);
+      const j = await res.json();
+      expect(j).toMatchObject({ ok: true, roomId: ROOM, bytes: 12, triggeredUnity: true, glbRelPath: `unity-export/rooms/${ROOM}.glb` });
+      expect(existsSync(path.join(ROOT, 'unity-export', 'rooms', `${ROOM}.glb`))).toBe(true);
+
+      const campus = JSON.parse(await readFile(campusManifest, 'utf8'));
+      const room = campus.floors.find((f) => f.id === '1').rooms.find((r) => r.id === ROOM);
+      expect(room).toMatchObject({ glb: `rooms/${ROOM}.glb`, x: 3, z: -2, rot: 90, name: 'Phòng thử Studio' });
+
+      const trigger = JSON.parse(await readFile(path.join(unityDir, 'Temp', 'umt-auto-sync-trigger.json'), 'utf8'));
+      expect(trigger).toMatchObject({ roomId: ROOM, projectSlug: 'umt-virtual-tour' });
+
+      const { jobs } = await getJson('/api/studio-3d/blueprints');
+      expect(jobs.find((x) => x.roomId === ROOM).unitySyncedAt).toBeTruthy();
     });
   });
 
   describe('đổi mật khẩu', () => {
     const NEW_PASSWORD = 'mat-khau-moi-123';
 
-    it('sai mật khẩu hiện tại: 403; mới quá ngắn: 400', async () => {
+    it('sai mật khẩu hiện tại: 403; mới quá ngắn hoặc quá dài: 400', async () => {
       await expectError(await call('/api/password', { method: 'POST', body: { current: 'sai', next: NEW_PASSWORD } }), 403);
       await expectError(await call('/api/password', { method: 'POST', body: { current: PASSWORD, next: 'ngan' } }), 400);
+      await expectError(await call('/api/password', { method: 'POST', body: { current: PASSWORD, next: 'x'.repeat(300) } }), 400);
     });
 
     it('đổi xong: phiên cũ mất hiệu lực, cookie mới dùng được, đăng nhập bằng mật khẩu mới', async () => {

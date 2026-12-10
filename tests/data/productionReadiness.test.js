@@ -81,6 +81,9 @@ describe('production data readiness, clean docs, and asset delivery', () => {
       ]),
     );
 
+    expect(bySource.get('/:path*')?.['x-frame-options']).toBe('SAMEORIGIN');
+    expect(bySource.get('/:path*')?.['x-content-type-options']).toBe('nosniff');
+    expect(bySource.get('/:path*')?.['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(bySource.get('/')?.['cache-control']).toContain('no-store');
     expect(bySource.get('/admin')?.['cache-control']).toContain('no-store');
     expect(bySource.get('/textures/:path*')?.['cache-control']).toMatch(/max-age=\d+/);
@@ -88,19 +91,29 @@ describe('production data readiness, clean docs, and asset delivery', () => {
     expect(bySource.get('/models/:path*')?.['cache-control']).toMatch(/max-age=\d+/);
   });
 
-  it('removes obsolete unused markdown docs/dirs and keeps active docs free of stale references', () => {
+  it('removes obsolete unused markdown docs/dirs, legacy root scratch files, and enforces UMT LICENSE', () => {
     const obsoletePaths = [
       'PROMPT_virtual_campus_tour.md',
       'production_100ccu_sizing_report.md',
       'prompts',
       'docs/superpowers',
       '.superpowers',
+      'gemini-code-1793844477215.js',
+      'gemini-code-1793844482532.js',
+      'gemini-code-1793844496384.js',
     ];
     for (const p of obsoletePaths) {
       expect(existsSync(path.resolve(p)), `Expected obsolete path removed: ${p}`).toBe(false);
     }
 
+    const rootGeminiScratch = readdirSync(path.resolve('.')).filter((n) => n.startsWith('gemini-code-'));
+    expect(rootGeminiScratch).toEqual([]);
+
+    const pkg = readJson('package.json');
+    expect(pkg.license).toBe('UNLICENSED');
+
     const activeDocs = [
+      'LICENSE',
       'GEMINI.md',
       'DESIGN.md',
       'README.md',

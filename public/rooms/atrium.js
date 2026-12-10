@@ -47,7 +47,7 @@ export const meta = {
       id: 'atr-bookstore',
       title: 'Không Gian Sách & Học Liệu UMT BOOKSTORE',
       tag: 'Cánh Phải Sảnh Chính',
-      desc: 'Phân khu UMT BOOKSTORE (nằm ở mũi đảo Pod bên phải trên sơ đồ.jpg) nổi bật với mặt tiền ốp gỗ sáng uốn cong, dòng chữ nổi 3D phát sáng "UMT BOOKSTORE", hệ vách kính trưng bày hàng trăm đầu sách đa sắc màu và dải lồng đèn đỏ trang trí ngay lối vào.',
+      desc: 'Phân khu UMT BOOKSTORE nổi bật với mặt tiền ốp gỗ sáng uốn cong, dòng chữ nổi 3D phát sáng "UMT BOOKSTORE", hệ vách kính trưng bày hàng trăm đầu sách đa sắc màu và dải lồng đèn đỏ trang trí ngay lối vào.',
       specs: [
         { label: 'Vị trí Sơ đồ', value: 'Đảo BOOK STORE (Góc phải dưới)' },
         { label: 'Trưng bày', value: 'Sách chuyên ngành & Ấn phẩm UMT' },

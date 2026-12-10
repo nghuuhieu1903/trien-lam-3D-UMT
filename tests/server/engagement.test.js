@@ -591,4 +591,47 @@ describe('API Routes Integration', () => {
     const protoData = await protoGet.json();
     expect(protoData).toEqual({ imageId: '', likesCount: 0, liked: false, views: 0, comments: [] });
   });
+
+  it('clientKey bỏ qua X-Real-IP khi chưa bật TRUST_PROXY và publicOriginAllowed chặn Origin chéo miền', async () => {
+    const { clientKey } = await import('../../lib/server/http.js');
+    const { POST: postEng } = await import('../../app/api/engagement/route.node.js');
+    const { POST: postHit } = await import('../../app/api/analytics/hit/route.node.js');
+
+    const prevTrust = process.env.TRUST_PROXY;
+    try {
+      delete process.env.TRUST_PROXY;
+      const spoofed = new Request('http://localhost:3000/api/engagement', {
+        headers: { 'x-real-ip': '203.0.113.55', 'x-forwarded-for': '198.51.100.9' },
+      });
+      expect(clientKey(spoofed)).toBe('direct');
+
+      process.env.TRUST_PROXY = '1';
+      expect(clientKey(spoofed)).toBe('203.0.113.55');
+    } finally {
+      if (prevTrust === undefined) delete process.env.TRUST_PROXY;
+      else process.env.TRUST_PROXY = prevTrust;
+    }
+
+    const crossEng = await postEng(new Request('http://localhost:3000/api/engagement', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://evil.example',
+        Host: 'localhost:3000',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ action: 'like', imageId: 'img_test_1', visitorId: 'visitor_api_3' }),
+    }));
+    expect(crossEng.status).toBe(403);
+
+    const crossHit = await postHit(new Request('http://localhost:3000/api/analytics/hit', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://evil.example',
+        Host: 'localhost:3000',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ event: 'visit', visitorId: 'visitor_api_3', sessionId: 'session_api_3', floorId: '1' }),
+    }));
+    expect(crossHit.status).toBe(403);
+  });
 });

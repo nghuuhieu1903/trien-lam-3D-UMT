@@ -1,5 +1,5 @@
 import { addImageComment, getPublicEngagement, toggleImageLike } from '../../../lib/data/engagement.js';
-import { checkRateBucket, clientKey, getRateBucket, getStore, json, readObjectBody, route } from '../../../lib/server/http.js';
+import { checkRateBucket, clientKey, getRateBucket, getStore, json, publicOriginAllowed, readObjectBody, route } from '../../../lib/server/http.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +14,9 @@ export const GET = route(async (request) => {
 });
 
 export const POST = route(async (request) => {
+  if (!publicOriginAllowed(request)) {
+    return json({ error: 'Nguồn gửi không hợp lệ' }, 403);
+  }
   const body = await readObjectBody(request, 32 * 1024);
   const { action } = body;
   const store = getStore();

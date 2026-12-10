@@ -36,7 +36,8 @@ export const meta = {
   walkable: OUTLINE.map(([x, y]) => P(x, y)),
   elevators: [{ x: P(...ELEVATOR_PX)[0], z: P(...ELEVATOR_PX)[1], rot: 270 }],
   anchors: {
-    entrance: { x: P(200, 975)[0], z: P(200, 975)[1] },
+    // trước ô cửa phía Nam; không thẳng hàng cột (145, 978) để camera sau lưng không chui vào cột lúc mới vào tour
+    entrance: { x: P(250, 1060)[0], z: P(250, 1060)[1] },
     hall: { x: P(860, 975)[0], z: P(860, 975)[1] },
     elevator: { x: P(1490, 720)[0], z: P(1490, 720)[1] },
   },

@@ -835,7 +835,7 @@ export default function RoomEditor({ onDirtyChange }) {
   const hasPlan = hasExplicit || ((meta?.points?.length ?? 0) > 0) || ((meta?.props?.length ?? 0) > 0) || sceneItems.length > 0 || Boolean(meta && !data.isShell && ['N', 'E', 'S', 'W'].some((w) => isWallOpen(meta, w)));
   const planViewProps = {
     meta,
-    isShell: data.isShell,
+    isShell: data?.isShell,
     selected: item,
     selectedPoint: pointSel,
     selectedProp: propSel,
