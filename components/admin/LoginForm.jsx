@@ -5,7 +5,7 @@ import { KeyRound, ShieldCheck } from 'lucide-react';
 import { login } from '@/lib/admin/api';
 import { btnPrimary, inputCls } from './ui';
 
-export default function LoginForm({ notice, onSuccess }) {
+export default function LoginForm({ notice, onSuccess, embedded = false }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -25,8 +25,13 @@ export default function LoginForm({ notice, onSuccess }) {
     }
   }
 
+  const Wrapper = embedded ? 'div' : 'main';
+  const wrapperCls = embedded
+    ? 'flex w-full items-center justify-center p-4'
+    : 'flex min-h-screen items-center justify-center bg-canvas p-4 md:p-8';
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas p-4 md:p-8">
+    <Wrapper className={wrapperCls}>
       <div className="w-full max-w-md rounded-panel border border-line bg-surface p-6 shadow-2xl md:p-8">
         <div className="mb-6 flex items-center gap-3 border-b border-line pb-5">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-card bg-success text-success-foreground shadow-sm font-black text-2xl">
@@ -94,6 +99,6 @@ export default function LoginForm({ notice, onSuccess }) {
           Đại học Quản lý và Công nghệ TP.HCM · UMT
         </div>
       </div>
-    </main>
+    </Wrapper>
   );
 }

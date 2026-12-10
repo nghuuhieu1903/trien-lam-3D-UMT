@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useReducer, useState } from 'react';
 import { getSession, logout as apiLogout, setUnauthorizedHandler } from '@/lib/admin/api';
+import { gateReducer, INITIAL_GATE } from '@/lib/admin/gate';
 import LoginForm from './LoginForm';
 
 // Cổng đăng nhập Gentelella v4: chỉ vẽ `children` khi đã có phiên.
 export default function AdminGate({ children }) {
-  const [state, setState] = useState('loading'); // loading | login | in | error
+  const [gate, dispatch] = useReducer(gateReducer, INITIAL_GATE);
+  const [fatal, setFatal] = useState(false); // lỗi khi đọc phiên
   const [message, setMessage] = useState('');
   const [theme, setTheme] = useState('dark');
 
@@ -24,11 +26,11 @@ export default function AdminGate({ children }) {
   useEffect(() => {
     let alive = true;
     getSession()
-      .then(({ loggedIn }) => alive && setState(loggedIn ? 'in' : 'login'))
+      .then(({ loggedIn }) => alive && dispatch(loggedIn ? 'session-ok' : 'session-none'))
       .catch((e) => {
         if (!alive) return;
         setMessage(e.message);
-        setState('error');
+        setFatal(true);
       });
     return () => { alive = false; };
   }, []);
@@ -36,7 +38,7 @@ export default function AdminGate({ children }) {
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setMessage('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.');
-      setState('login');
+      dispatch('unauthorized');
     });
     return () => setUnauthorizedHandler(null);
   }, []);
@@ -48,12 +50,24 @@ export default function AdminGate({ children }) {
       // Dù lỗi mạng vẫn quay về form đăng nhập
     }
     setMessage('');
-    setState('login');
+    dispatch('logout');
   }, []);
 
   const wrapperCls = `admin-gentelella ${theme === 'dark' ? 'dark' : ''}`;
 
-  if (state === 'loading') {
+  if (fatal) {
+    return (
+      <div className={wrapperCls}>
+        <main className="flex min-h-screen items-center justify-center bg-canvas p-6">
+          <div role="alert" className="w-full max-w-md rounded-panel border border-line bg-surface p-6 shadow-xl">
+            <p className="font-semibold text-fg">{message}</p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (gate.phase === 'checking') {
     return (
       <div className={wrapperCls}>
         <main className="flex min-h-screen items-center justify-center bg-canvas text-fg-muted" role="status">
@@ -66,25 +80,35 @@ export default function AdminGate({ children }) {
     );
   }
 
-  if (state === 'error') {
+  if (gate.phase === 'login') {
     return (
       <div className={wrapperCls}>
-        <main className="flex min-h-screen items-center justify-center bg-canvas p-6">
-          <div role="alert" className="w-full max-w-md rounded-panel border border-line bg-surface p-6 shadow-xl">
-            <p className="font-semibold text-fg">{message}</p>
-          </div>
-        </main>
+        <LoginForm notice={message} onSuccess={() => { setMessage(''); dispatch('login-ok'); }} />
       </div>
     );
   }
 
-  if (state === 'login') {
-    return (
-      <div className={wrapperCls}>
-        <LoginForm notice={message} onSuccess={() => { setMessage(''); setState('in'); }} />
-      </div>
-    );
-  }
+  const content = typeof children === 'function' ? children({ logout }) : children;
+  if (!gate.reauth) return content;
 
-  return typeof children === 'function' ? children({ logout }) : children;
+  // Hết phiên giữa chừng: giữ nguyên Shell (không mất chỉnh sửa), phủ form đăng nhập lên trên.
+  return (
+    <>
+      {content}
+      <div className={wrapperCls}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Đăng nhập lại"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-canvas/80 backdrop-blur-sm"
+        >
+          <LoginForm
+            embedded
+            notice="Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục — chỉnh sửa của bạn vẫn được giữ."
+            onSuccess={() => { setMessage(''); dispatch('login-ok'); }}
+          />
+        </div>
+      </div>
+    </>
+  );
 }
