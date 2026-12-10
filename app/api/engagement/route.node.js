@@ -1,5 +1,5 @@
 import { addImageComment, getPublicEngagement, toggleImageLike } from '../../../lib/data/engagement.js';
-import { checkRateBucket, clientKey, getRateBucket, getStore, json, publicOriginAllowed, readObjectBody, route } from '../../../lib/server/http.js';
+import { checkRateLimit, clientKey, getRateBucket, getStore, json, publicOriginAllowed, readObjectBody, route } from '../../../lib/server/http.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +24,7 @@ export const POST = route(async (request) => {
   if (action === 'like') {
     const ip = clientKey(request);
     const likeRateCounts = getRateBucket('umt.engagementLikeRate');
-    if (!checkRateBucket(likeRateCounts, ip, 60, 60000, 5000)) {
+    if (!checkRateLimit(likeRateCounts, ip, 60, 60000, 5000)) {
       return json({ error: 'Thao tác quá nhanh, vui lòng thử lại sau 1 phút' }, 429);
     }
 
@@ -41,7 +41,7 @@ export const POST = route(async (request) => {
   if (action === 'comment') {
     const ip = clientKey(request);
     const commentRateCounts = getRateBucket('umt.engagementCommentRate');
-    if (!checkRateBucket(commentRateCounts, ip, 10, 60000, 5000)) {
+    if (!checkRateLimit(commentRateCounts, ip, 10, 60000, 5000)) {
       return json({ error: 'Gửi bình luận quá nhanh, vui lòng thử lại sau 1 phút' }, 429);
     }
 

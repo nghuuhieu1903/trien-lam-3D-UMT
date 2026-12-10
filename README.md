@@ -31,6 +31,7 @@ npm start        # Bản production cổng 3011 – tự `next build` khi chưa 
 | `ADMIN_PASSWORD` | – | Mật khẩu admin khởi tạo (băm scrypt vào `storage/data/auth.json` ở lần đầu; sau đó đổi trong `/admin`). |
 | `STORAGE_DIR` | `./storage` | Thư mục dữ liệu chạy thật (JSON, ảnh upload, sao lưu). Lần đầu được seed từ `storage-seed/`. |
 | `PORT` | `3011` (`start`) · `3130` (`dev:test`) | Cổng server. |
+| `TRUST_PROXY` | – | Đặt `1` khi chạy sau reverse proxy tin cậy để ưu tiên `X-Real-IP`; không đặt thì khoá giới hạn theo từng khách lấy mục cuối `X-Forwarded-For` (`next start` tự điền bằng địa chỉ socket), vắng header thì dùng chung khoá `direct`; thêm trần toàn cục (đăng nhập sai 50 lần/15 phút, like/bình luận/analytics 20 × giới hạn mỗi khoá). |
 | `NEXT_DIST_DIR` | `.next` / `.next-dev` | Thư mục build (đặt sẵn trong script). |
 | `BUILD_TARGET=static` | – | Xuất tĩnh (`output: 'export'`) cho hosting không có Node; bỏ toàn bộ API và `/admin` ghi dữ liệu. |
 

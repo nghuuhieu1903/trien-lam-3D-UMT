@@ -74,9 +74,11 @@ describe('createLimiter', () => {
     l.reset('a');
     expect(l.fail('a', t0).locked).toBe(false);
   });
-  it('tổng 20 lần sai trong 15 phút thì khoá mọi địa chỉ', () => {
+  it('tổng 50 lần sai trong 15 phút thì khoá mọi địa chỉ', () => {
     const l = createLimiter();
-    for (let i = 0; i < 20; i++) l.fail(`ip${i}`, t0 + i);
+    for (let i = 0; i < 49; i++) l.fail(`ip${i}`, t0 + i);
+    expect(l.check('hoàn-toàn-mới', t0 + 100).locked).toBe(false);
+    for (let i = 49; i < 50; i++) l.fail(`ip${i}`, t0 + i);
     const st = l.check('hoàn-toàn-mới', t0 + 100);
     expect(st.locked).toBe(true);
     expect(st.retryAfterMs).toBe(LOCK_MS - 100);
@@ -84,9 +86,43 @@ describe('createLimiter', () => {
   });
   it('reset không xoá bộ đếm toàn cục', () => {
     const l = createLimiter();
-    for (let i = 0; i < 20; i++) l.fail(`ip${i}`, t0);
+    for (let i = 0; i < 50; i++) l.fail(`ip${i}`, t0);
     l.reset('ip0');
     expect(l.check('ip0', t0).locked).toBe(true);
+  });
+});
+
+describe('createLimiter.attempt', () => {
+  const t0 = 1_000_000;
+  const ok = () => true;
+  const bad = () => false;
+  it('5 lần sai từ khoá A không khoá khoá B', () => {
+    const l = createLimiter();
+    for (let i = 0; i < 5; i++) expect(l.attempt('A', bad, t0).status).toBe('bad');
+    expect(l.attempt('A', ok, t0).status).toBe('locked');
+    expect(l.attempt('B', ok, t0).status).toBe('ok');
+  });
+  it('vượt trần toàn cục: sai tiếp là locked kể cả khoá mới, đúng mật khẩu vẫn qua', () => {
+    const l = createLimiter();
+    for (let i = 0; i < 50; i++) expect(l.attempt(`ip${i}`, bad, t0).status).toBe('bad');
+    const st = l.attempt('khoá-mới', bad, t0 + 100);
+    expect(st.status).toBe('locked');
+    expect(st.retryAfterMs).toBe(LOCK_MS - 100);
+    expect(l.attempt('khoá-mới-2', ok, t0 + 100).status).toBe('ok');
+  });
+  it('khoá theo khoá vẫn chặn cả mật khẩu đúng; lần sai bị chặn không ghi nhận thêm', () => {
+    const l = createLimiter();
+    for (let i = 0; i < 50; i++) l.attempt(`ip${i}`, bad, t0);
+    l.attempt('x', bad, t0 + 1);
+    expect(l.check('x', t0 + 1).locked).toBe(true);
+    expect(l.attempt('x', bad, t0 + 1).status).toBe('locked');
+  });
+  it('đúng mật khẩu thì xoá số lần sai của khoá', () => {
+    const l = createLimiter();
+    for (let i = 0; i < 4; i++) l.attempt('a', bad, t0);
+    expect(l.attempt('a', ok, t0).status).toBe('ok');
+    expect(l.attempt('a', bad, t0).status).toBe('bad');
+    expect(l.check('a', t0).locked).toBe(false);
   });
 });
 

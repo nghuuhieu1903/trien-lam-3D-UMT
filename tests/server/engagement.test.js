@@ -603,7 +603,7 @@ describe('API Routes Integration', () => {
       const spoofed = new Request('http://localhost:3000/api/engagement', {
         headers: { 'x-real-ip': '203.0.113.55', 'x-forwarded-for': '198.51.100.9' },
       });
-      expect(clientKey(spoofed)).toBe('direct');
+      expect(clientKey(spoofed)).toBe('198.51.100.9'); // x-real-ip bị bỏ qua, khoá = mục cuối x-forwarded-for
 
       process.env.TRUST_PROXY = '1';
       expect(clientKey(spoofed)).toBe('203.0.113.55');

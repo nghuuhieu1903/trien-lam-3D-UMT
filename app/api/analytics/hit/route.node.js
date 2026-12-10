@@ -1,5 +1,5 @@
 import { recordAnalyticsHit, recordExhibitView } from '../../../../lib/data/engagement.js';
-import { checkRateBucket, clientKey, getRateBucket, getStore, json, publicOriginAllowed, readObjectBody, route } from '../../../../lib/server/http.js';
+import { checkRateLimit, clientKey, getRateBucket, getStore, json, publicOriginAllowed, readObjectBody, route } from '../../../../lib/server/http.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +9,7 @@ export const POST = route(async (request) => {
   }
   const ip = clientKey(request);
   const hitCounts = getRateBucket('umt.analyticsHitRate');
-  if (!checkRateBucket(hitCounts, ip, 120, 60000, 10000)) {
+  if (!checkRateLimit(hitCounts, ip, 120, 60000, 10000)) {
     return json({ error: 'Quá nhiều yêu cầu, vui lòng thử lại sau' }, 429);
   }
 
