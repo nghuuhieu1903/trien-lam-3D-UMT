@@ -415,7 +415,7 @@ async function loadFloor(floorId, draft, { retry = 0 } = {}) {
   if (!shellPiece.ok) throw new Error(shellPiece.errors.join('; '));
   const rooms = {};
   await Promise.all(floorLayout.rooms.map(async (pl) => {
-    let piece = applyOverride(await loadPiece(roomUrl(pl.id), { expectedId: pl.id }), layout.roomOverrides?.[pl.id], { expectedId: pl.id });
+    let piece = applyOverride(await loadPiece(roomUrl(pl.id) + (retry ? `?retry=${retry}` : ''), { expectedId: pl.id }), layout.roomOverrides?.[pl.id], { expectedId: pl.id });
     if (unityRooms[pl.id]?.url) {
       piece = await withUnityGlbOverride(THREE, piece, unityRooms[pl.id].url);
     }
@@ -1557,6 +1557,12 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       };
     };
 
+    // Chạy teardown đúng một lần; lỗi ném ra thì ghi log, không để lọt vào cleanup của React
+    const runTeardownOnce = () => {
+      const t = teardown;
+      teardown = null;
+      try { t?.(); } catch (e) { console.error(e); }
+    };
     // Quá giờ thì báo lỗi + nút Thử lại, không để màn hình tải treo mãi (giống nhánh đổi tầng bằng thang máy)
     withTimeout(previewRoomId ? loadPreviewFloor(previewRoomId) : loadFloor(floorId, draft, { retry: reloadKey }), loadTimeoutMs())
       .then((result) => {
@@ -1569,8 +1575,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         } catch (err) {
           // start() ném sau khi đã dựng một phần: dọn sạch (RAF, listener, renderer, canvas) rồi báo lỗi
           console.error('Không khởi động được cảnh 3D:', err);
-          teardown?.();
-          teardown = null;
+          runTeardownOnce();
           if (result?.assembly?.group) disposeTree(result.assembly.group);
           if (!cancelled) setLoadError(err?.userMessage ?? LOAD_ERROR);
           return;
@@ -1584,8 +1589,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
     return () => {
       cancelled = true;
-      teardown?.();
-      teardown = null;
+      runTeardownOnce();
     };
   }, [playerStateRef, floorId, previewRoomId, draft, reloadKey]);
 

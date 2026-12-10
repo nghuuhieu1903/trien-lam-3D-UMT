@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, getSession, setFetchForTest, uploadBinaryAsset } from '../../lib/admin/api.js';
+import { ApiError, getSession, syncStudio3DToUnity, setFetchForTest, uploadBinaryAsset } from '../../lib/admin/api.js';
 
 // fetch thật reject với AbortError khi signal bị abort; giả lập đúng như vậy.
 const hangingFetch = (onInit) => (url, init) => {
@@ -30,6 +30,17 @@ describe('request: timeout, lỗi mạng, JSON hỏng', () => {
     expect(err.status).toBe(0);
     expect(err.message).toBe('Máy chủ không phản hồi, vui lòng thử lại');
     expect(signal.aborted).toBe(true);
+  });
+
+  it('syncStudio3DToUnity (≈35 MB) không hết giờ ở 30 giây', async () => {
+    let signal;
+    setFetchForTest(hangingFetch((init) => { signal = init.signal; }));
+    const p = syncStudio3DToUnity({ a: 1 }).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(150_000);
+    expect(signal.aborted).toBe(true);
+    expect(await p).toBeInstanceOf(ApiError);
   });
 
   it('upload (form) chờ tới 180 giây', async () => {

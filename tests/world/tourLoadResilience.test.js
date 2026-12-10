@@ -8,6 +8,13 @@ const page = read('app/page.js');
 const tour360 = read('components/VirtualTour.jsx');
 
 describe('CampusWorld3D: tải không treo, thử lại, dọn khi lỗi', () => {
+  it('mảnh phòng cũng phá cache import() khi Thử lại (?retry=)', () => {
+    expect(world).toContain("loadPiece(roomUrl(pl.id) + (retry ? `?retry=${retry}` : '')");
+  });
+  it('teardown chạy một lần, lỗi được log, không ném ra cleanup', () => {
+    expect(world).toMatch(/const t = teardown;\s*teardown = null;\s*try \{ t\?\.\(\); \} catch \(e\) \{ console\.error\(e\); \}/);
+    expect(world).not.toMatch(/\n\s*teardown\?\.\(\);/);
+  });
   it('lần tải tầng đầu bọc withTimeout(loadTimeoutMs())', () => {
     expect(world).toMatch(/withTimeout\(previewRoomId \? loadPreviewFloor\(previewRoomId\) : loadFloor\(floorId, draft, \{ retry: reloadKey \}\), loadTimeoutMs\(\)\)/);
   });
@@ -35,7 +42,7 @@ describe('CampusWorld3D: tải không treo, thử lại, dọn khi lỗi', () =>
     expect(world).toContain('Trình duyệt đang tắt WebGL hoặc không hỗ trợ đồ hoạ 3D.');
   });
   it('start() ném thì gọi dọn idempotent (teardown) trước khi báo lỗi', () => {
-    expect(world).toMatch(/catch \(err\)[\s\S]{0,300}teardown\?\.\(\)/);
+    expect(world).toMatch(/catch \(err\)[\s\S]{0,300}runTeardownOnce\(\)/);
   });
   it('teardown reset travel, inCabin, nearby, floorError', () => {
     const body = world.slice(world.lastIndexOf('teardown = () => {'), world.indexOf('withTimeout(previewRoomId'));
