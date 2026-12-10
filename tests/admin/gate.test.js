@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { gateReducer, INITIAL_GATE } from '../../lib/admin/gate.js';
 
@@ -28,5 +29,15 @@ describe('gateReducer', () => {
   it('sự kiện lạ giữ nguyên state', () => {
     const s = { phase: 'in', reauth: false };
     expect(gateReducer(s, 'xyz')).toBe(s);
+  });
+});
+
+describe('AdminGate giữ Shell khi hết phiên (hồi quy cấu trúc)', () => {
+  const src = readFileSync(new URL('../../components/admin/AdminGate.jsx', import.meta.url), 'utf8');
+  it('nhánh in luôn trả cùng một fragment: content rồi overlay có điều kiện', () => {
+    expect(src).toMatch(/\{content\}\s*\{gate\.reauth\s*&&/);
+  });
+  it('không có đường return content riêng cho phase in', () => {
+    expect(src).not.toMatch(/return content;/);
   });
 });

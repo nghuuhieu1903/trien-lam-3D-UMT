@@ -37,7 +37,6 @@ export default function AdminGate({ children }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      setMessage('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.');
       dispatch('unauthorized');
     });
     return () => setUnauthorizedHandler(null);
@@ -89,12 +88,13 @@ export default function AdminGate({ children }) {
   }
 
   const content = typeof children === 'function' ? children({ logout }) : children;
-  if (!gate.reauth) return content;
 
-  // Hết phiên giữa chừng: giữ nguyên Shell (không mất chỉnh sửa), phủ form đăng nhập lên trên.
+  // Luôn cùng một cấu trúc để Shell không bị remount; hết phiên giữa chừng chỉ mount/unmount lớp phủ.
+  // Giữ nguyên Shell (không mất chỉnh sửa), phủ form đăng nhập lên trên.
   return (
     <>
       {content}
+      {gate.reauth && (
       <div className={wrapperCls}>
         <div
           role="dialog"
@@ -109,6 +109,7 @@ export default function AdminGate({ children }) {
           />
         </div>
       </div>
+      )}
     </>
   );
 }
