@@ -1892,7 +1892,11 @@ const scenarios = {
     await clickByText('nav button', 'Sao lưu');
     await page.waitForSelector('[role=dialog]', { timeout: 5000 }).catch(() => errors.push('Sửa dở rồi rời màn hình mà không hỏi'));
     await page.keyboard.press('Escape');
+    // Còn chỉnh sửa chưa lưu nên trình duyệt hỏi "Rời trang?" (beforeunload) – đồng ý để bỏ thay đổi thử
+    let askedBeforeUnload = false;
+    page.once('dialog', (d) => { askedBeforeUnload = d.type() === 'beforeunload'; d.accept(); });
     await page.reload({ waitUntil: 'load', timeout: 60000 });
+    if (!askedBeforeUnload) errors.push('Tải lại khi còn sửa dở mà trình duyệt không hỏi rời trang');
     await page.waitForSelector('nav', { timeout: 30000 });
     await openFloors();
     if (await page.$('[data-floor-id="tmp"]')) errors.push('Tầng thử vẫn còn sau khi tải lại mà chưa lưu');
