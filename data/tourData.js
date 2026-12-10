@@ -22,7 +22,7 @@
 
 export const TOUR_DATA = {
   logos: {
-    primary: '/panos/logo-primary.png',
+    primary: '/panos/umt-logo.png', // logo UMT sạch, nền trong suốt (logo-primary.png là trang hướng dẫn nhận diện, không dùng làm logo)
     secondary: '/panos/logo-secondary.png',
   },
   floorplan: {

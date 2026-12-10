@@ -47,6 +47,7 @@ import ElevatorPanel, { playTing } from '@/components/world/ElevatorPanel';
 import FloorMap, { buildFloorMapData, clampedPct, makeMapProjection } from '@/components/world/FloorMap';
 import PerfOverlay from '@/components/world/PerfOverlay';
 import { createKeyState, joystickVector } from '@/lib/world/input';
+import { LICENSE_INFO, copyrightLine } from '@/lib/license';
 import { isTypingTarget, perfForcedByUrl, readPerfPref, savePerfPref } from '@/lib/world/perfStats';
 import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound, Volume2, VolumeX, Armchair, ScanEye, PersonStanding, Compass, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 
@@ -1726,6 +1727,16 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
             </span>
           )}
         </div>
+        {!preview && (
+          <a
+            href="/license"
+            data-testid="copyright"
+            className="pointer-events-auto max-w-[calc(100vw-2rem)] truncate rounded-full bg-surface/80 px-2.5 py-0.5 text-[10px] md:text-[11px] font-medium text-fg-muted shadow hover:text-fg"
+          >
+            <span className="sm:hidden">© {LICENSE_INFO.year} UMT · Giấy phép</span>
+            <span className="hidden sm:inline">{copyrightLine()}</span>
+          </a>
+        )}
         {!preview && ready && waypoints.length > 0 && !guidedTour && !panelOpen && !showMap && (
           <button
             type="button"

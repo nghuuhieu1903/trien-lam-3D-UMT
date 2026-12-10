@@ -9,6 +9,7 @@ import { fetchPublicData } from '@/lib/data/client';
 import { getDraft, getSession } from '@/lib/admin/api';
 import { normalizeSite } from '@/lib/data/schema';
 import { sendAnalyticsHit } from '@/lib/data/visitorClient';
+import { copyrightLine } from '@/lib/license';
 import { tokenHex, tokenRgb, MAP_BACKDROP } from '@/lib/tokens';
 import {
   Map as MapIcon, Image as ImageIcon, Compass, RotateCw, Maximize2, Navigation,
@@ -510,7 +511,7 @@ export default function VirtualTour({ initialNodeId, draft = false, onBack }) {
         <img
           src={tour.logos.primary}
           alt="Logo"
-          className="h-9 md:h-12 w-auto object-contain bg-on-overlay/10 rounded-lg p-1"
+          className="h-9 md:h-12 w-auto object-contain bg-surface rounded-lg p-1"
           onError={(e) => (e.currentTarget.style.display = 'none')}
         />
         <div className="min-w-0">
@@ -518,6 +519,9 @@ export default function VirtualTour({ initialNodeId, draft = false, onBack }) {
             {currentNode?.category}
           </span>
           <h1 className="text-sm md:text-lg font-bold text-on-overlay leading-tight truncate">{currentNode?.name}</h1>
+          <a href="/license" data-testid="copyright" className="block truncate text-[10px] text-on-overlay-muted hover:text-on-overlay">
+            {copyrightLine()}
+          </a>
         </div>
       </div>
 

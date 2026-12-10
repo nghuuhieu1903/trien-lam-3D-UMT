@@ -111,3 +111,11 @@ unity/               Script Editor Unity + hướng dẫn
 ## Dành cho AI agent
 
 Quy tắc điều phối, guardrail và phân vai subagent nằm trong [`GEMINI.md`](GEMINI.md) và `.agents/` (skills, subagents, rules). Đồ thị tri thức mã nguồn: `graphify-out/`.
+
+## Bản quyền & giấy phép
+
+© 2026 Trường Đại học Quản lý và Công nghệ TP.HCM (UMT). Bảo lưu mọi quyền — giấy phép độc quyền `LicenseRef-UMT-Proprietary`, xem [`LICENSE`](LICENSE).
+
+- Website hiển thị dòng bản quyền trên tour 3D và tour 360°, liên kết tới trang `/license` (chủ sở hữu, điều khoản tóm tắt, thành phần bên thứ ba). Thông tin hiển thị lấy từ `lib/license.js`; sửa `LICENSE` thì sửa cả file này (`tests/data/license.test.js` kiểm tra hai bên khớp nhau và khớp giấy phép thư viện trong `node_modules`).
+- Logo dùng trên website: `public/panos/umt-logo.png` (logo UMT nền trong suốt). Favicon `app/icon.png` và `app/apple-icon.png` dựng từ logo này. `public/panos/logo-primary.png` là trang hướng dẫn nhận diện thương hiệu, không dùng làm logo.
+- Thành phần bên thứ ba giữ giấy phép gốc: thư viện npm (MIT / ISC / Apache-2.0 / GSAP Standard), texture ambientCG (CC0, `public/textures/LICENSE.md`), hoạt ảnh nhân vật Adobe Mixamo (`public/models/hiphop.fbx`, `slowrun.fbx`).

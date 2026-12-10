@@ -547,7 +547,7 @@ export default function TourSettings({ onDirtyChange }) {
               <p className="text-sm font-semibold text-fg">Logo góc trên trái</p>
               <div className="flex flex-wrap items-center gap-4">
                 <img
-                  src={form.branding.logoUrl || '/panos/logo-primary.png'}
+                  src={form.branding.logoUrl || '/panos/umt-logo.png'}
                   alt="Logo hiện tại"
                   className="h-12 max-w-[10rem] rounded-control border border-line bg-surface object-contain p-1.5"
                 />
