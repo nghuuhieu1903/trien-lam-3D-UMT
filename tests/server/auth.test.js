@@ -108,7 +108,28 @@ describe('createLimiter.attempt', () => {
     const st = l.attempt('khoá-mới', bad, t0 + 100);
     expect(st.status).toBe('locked');
     expect(st.retryAfterMs).toBe(LOCK_MS - 100);
-    expect(l.attempt('khoá-mới-2', ok, t0 + 100).status).toBe('ok');
+    expect(l.attempt('khoá-mới-2', ok, t0 + 2100).status).toBe('ok');
+  });
+  it('khi khoá toàn cục: verify tối đa 1 lần mỗi 2 s, còn lại locked không gọi verify', () => {
+    const l = createLimiter();
+    for (let i = 0; i < 50; i++) l.attempt(`ip${i}`, bad, t0);
+    let calls = 0;
+    const counting = () => { calls++; return false; };
+    for (let i = 0; i < 100; i++) {
+      const r = l.attempt(`rnd${i}`, counting, t0 + 10 + i * 10);
+      expect(r.status).toBe('locked');
+      expect(r.retryAfterMs).toBeGreaterThan(0);
+    }
+    expect(calls).toBe(1);
+    l.attempt('rndx', counting, t0 + 2010);
+    expect(calls).toBe(2);
+  });
+  it('mật khẩu đúng ở khe verify được phép vẫn vào được', () => {
+    const l = createLimiter();
+    for (let i = 0; i < 50; i++) l.attempt(`ip${i}`, bad, t0);
+    expect(l.attempt('k1', bad, t0 + 10).status).toBe('locked');
+    expect(l.attempt('k2', ok, t0 + 500).status).toBe('locked');
+    expect(l.attempt('k3', ok, t0 + 2010).status).toBe('ok');
   });
   it('khoá theo khoá vẫn chặn cả mật khẩu đúng; lần sai bị chặn không ghi nhận thêm', () => {
     const l = createLimiter();

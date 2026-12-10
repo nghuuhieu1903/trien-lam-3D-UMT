@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pieceLoadKey } from '../../lib/admin/pieceLoad.js';
+import { pieceLoadKey, switchLosesEdits } from '../../lib/admin/pieceLoad.js';
 
 const layout = (extra = {}) => ({
   roomOverrides: { r1: { frames: [{ id: 'khung1', x: 1 }] }, r2: { frames: [] } },
@@ -51,5 +51,16 @@ describe('pieceLoadKey', () => {
     expect(pieceLoadKey({ floorId: 'f1', sel: 'r9', layout: null, isShell: false })).toBe(
       pieceLoadKey({ floorId: 'f1', sel: 'r9', layout: {}, isShell: false }),
     );
+  });
+});
+
+describe('switchLosesEdits', () => {
+  it('chỉ metaDirty hoặc layoutFrameDirty mới mất khi đổi tầng/khu vực', () => {
+    expect(switchLosesEdits({ metaDirty: false, layoutFrameDirty: false })).toBe(false);
+    expect(switchLosesEdits({ metaDirty: true, layoutFrameDirty: false })).toBe(true);
+    expect(switchLosesEdits({ metaDirty: false, layoutFrameDirty: true })).toBe(true);
+  });
+  it('bỏ qua frameDirty (từ điển gán ảnh không bị reset khi đổi)', () => {
+    expect(switchLosesEdits({ frameDirty: true, metaDirty: false, layoutFrameDirty: false })).toBe(false);
   });
 });

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getDraft, getPublic, publish, saveDraft, saveExhibits, updateImage, uploadImage } from '@/lib/admin/api';
 import { isDirty, toImageForm } from '@/lib/admin/dirty';
-import { pieceLoadKey } from '@/lib/admin/pieceLoad';
+import { pieceLoadKey, switchLosesEdits } from '@/lib/admin/pieceLoad';
 import { framePlanShapes, nearestFrame, stripEmptyPieces } from '@/lib/admin/framePlan';
 import {
   rankFramesForImage,
@@ -575,6 +575,7 @@ export default function FrameAssigner({ onDirtyChange }) {
   };
 
   const guard = (action) => (dirty ? setPending(() => action) : action());
+  const guardSwitch = (action) => (switchLosesEdits({ metaDirty, layoutFrameDirty }) ? setPending(() => action) : action());
   const guardMeta = (action) => (metaDirty ? setPending(() => action) : action());
   const cancelPending = useCallback(() => setPending(null), []);
   const selectFrame = (id) => { if (id !== selFrame) guardMeta(() => setSelFrame(id)); };
@@ -882,13 +883,13 @@ export default function FrameAssigner({ onDirtyChange }) {
       <div className="flex flex-wrap items-end gap-4">
         <div className="space-y-1">
           <label htmlFor="asg-floor" className={label}>Tầng</label>
-          <select id="asg-floor" value={floorId} onChange={(e) => { const v = e.target.value; guard(() => { setFloorId(v); setSel('shell'); }); }} className={inputCls}>
+          <select id="asg-floor" value={floorId} onChange={(e) => { const v = e.target.value; guardSwitch(() => { setFloorId(v); setSel('shell'); }); }} className={inputCls}>
             {floors.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </div>
         <div className="space-y-1">
           <label htmlFor="asg-piece" className={label}>Khu vực</label>
-          <select id="asg-piece" value={sel} onChange={(e) => { const v = e.target.value; guard(() => setSel(v)); }} className={inputCls}>
+          <select id="asg-piece" value={sel} onChange={(e) => { const v = e.target.value; guardSwitch(() => setSel(v)); }} className={inputCls}>
             <option value="shell">Sảnh</option>
             {rooms.map((r) => <option key={r.id} value={r.id}>{ROOM_NAMES[r.id] ? `${ROOM_NAMES[r.id]} (${r.id})` : r.id}</option>)}
           </select>
