@@ -452,7 +452,7 @@ export default function VirtualTour({ initialNodeId, draft = false, onBack }) {
   );
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-canvas font-sans select-none">
+    <div className="relative w-screen h-dvh overflow-hidden bg-canvas font-sans select-none">
       {/* VÙNG CHỨA CANVAS 3D */}
       <div
         ref={mountRef}

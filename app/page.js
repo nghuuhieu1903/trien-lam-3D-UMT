@@ -5,8 +5,14 @@ import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 
 // three.js chỉ chạy trên trình duyệt → tắt render phía server
-const CampusWorld3D = dynamic(() => import('@/components/CampusWorld3D'), { ssr: false });
-const VirtualTour = dynamic(() => import('@/components/VirtualTour'), { ssr: false });
+// Khung chờ khi đang tải mã tour (thay vì màn trắng)
+const TourLoading = () => (
+  <div className="flex h-dvh w-screen items-center justify-center bg-sky">
+    <p className="rounded-card bg-surface px-6 py-4 text-sm font-semibold text-fg shadow-xl" role="status">Đang tải tour 3D…</p>
+  </div>
+);
+const CampusWorld3D = dynamic(() => import('@/components/CampusWorld3D'), { ssr: false, loading: TourLoading });
+const VirtualTour = dynamic(() => import('@/components/VirtualTour'), { ssr: false, loading: TourLoading });
 
 function Tour() {
   const params = useSearchParams();
@@ -25,7 +31,7 @@ function Tour() {
   };
 
   return (
-    <main className="w-screen h-screen overflow-hidden">
+    <main className="w-screen h-dvh overflow-hidden">
       {view.mode === '3d' ? (
         <CampusWorld3D playerStateRef={playerStateRef} floorId={returnFloor ?? urlFloor} draft={draft} onOpen360={open360} />
       ) : (

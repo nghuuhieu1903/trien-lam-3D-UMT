@@ -374,6 +374,8 @@ const loadTimeoutMs = () => {
   const ms = Number(q.get('loadTimeout'));
   return q.has('debug') && ms > 0 ? ms : LOAD_TIMEOUT_MS;
 };
+const LOAD_ERROR = 'Không tải được mô hình tầng. Vui lòng thử lại.';
+const WEBGL_ERROR = 'Trình duyệt đang tắt WebGL hoặc không hỗ trợ đồ hoạ 3D.';
 const loadFailures = new Map(); // mã tầng → số lần nạp lỗi / quá giờ (để thêm ?retry=n)
 
 /**
@@ -466,6 +468,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0); // tăng lên để chạy lại toàn bộ khởi tạo (nút Thử lại)
   const [isDraft, setIsDraft] = useState(false); // đang xem bản nháp (đã đăng nhập, ?draft=1)
   const [floorSpots, setFloorSpots] = useState([]); // điểm tham quan trên tầng này: { node, x, z, pct }
   const [selected, setSelected] = useState(null); // node đang mở bảng ảnh thật
@@ -651,7 +654,15 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       const draftData = !!first.isDraft;
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 400);
-      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+      } catch (err) {
+        console.error('Không tạo được WebGLRenderer:', err);
+        throw Object.assign(new Error('webgl'), { userMessage: WEBGL_ERROR });
+      }
+      let reqId; // id requestAnimationFrame của vòng lặp (dọn được cả khi start() ném giữa chừng)
+      let detachInput = null; // gỡ listener bàn phím / mất focus (gán sau khi đăng ký)
       const gfx = first.site?.settings?.graphics;
       const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
       const mobileCap = Math.min(2, Math.max(1, Number(gfx?.maxDprMobile) || 2));
@@ -667,6 +678,16 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         envIntensity: firstLook.envIntensity,
       }); // tone mapping + phản chiếu môi trường (vật liệu PBR)
       container.appendChild(renderer.domElement);
+      // Dọn tạm: nếu start() ném giữa chừng thì chỗ gọi dùng teardown này; cuối start() nó được thay bằng bản đầy đủ.
+      teardown = () => {
+        detachInput?.();
+        cancelAnimationFrame(reqId);
+        try { disposeTree(scene); } catch { /* cảnh dựng dở */ }
+        perfInfoRef.current = null;
+        disposeLook();
+        renderer.dispose();
+        if (container.contains(renderer.domElement)) container.removeChild(renderer.domElement);
+      };
       perfInfoRef.current = renderer.info;
       const camTarget = new THREE.Vector3();
 
@@ -1196,6 +1217,10 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       window.addEventListener('keyup', onKeyUp);
       window.addEventListener('blur', releaseInput);
       document.addEventListener('visibilitychange', onVisibility);
+      detachInput = () => {
+        window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp);
+        window.removeEventListener('blur', releaseInput); document.removeEventListener('visibilitychange', onVisibility);
+      };
 
       /* --- Chuột: kéo xoay camera, click chọn điểm / đi tới --- */
       const raycaster = new THREE.Raycaster(); const ndc = new THREE.Vector2();
@@ -1259,7 +1284,6 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
       /* --- Vòng lặp --- */
       const clock = new THREE.Clock();
-      let reqId;
       let inCabinNow = false;
       const tick = () => {
         reqId = requestAnimationFrame(tick);
@@ -1504,7 +1528,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         if (mascot.model) disposeModel(mascot.model);
         delete apiRef.current.setCharacter;
         cancelAnimationFrame(reqId);
-        window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', releaseInput); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('resize', onResize);
+        detachInput(); window.removeEventListener('resize', onResize);
         el.removeEventListener('pointerdown', onPointerDown); el.removeEventListener('pointermove', onPointerMove); el.removeEventListener('pointerup', onPointerUp); el.removeEventListener('pointercancel', onPointerCancel); el.removeEventListener('wheel', onWheel);
         disposeTree(scene);
         scene.background?.dispose?.();
@@ -1517,6 +1541,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
         delete apiRef.current.sit;
         delete apiRef.current.standUp;
         setSeated(false); // tầng dựng lại (hoặc lỗi) thì không còn ghế đang ngồi
+        setTravel(null); setInCabin(false); setNearby(null); setFloorError(null); // không để lại trạng thái thang máy / gợi ý của lần chạy cũ
+        nearbyRef.current = null;
         delete window.__umtDebug;
         exhibitRef.current = null;
         glowTex = null;
@@ -1528,18 +1554,29 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       };
     };
 
-    (previewRoomId ? loadPreviewFloor(previewRoomId) : loadFloor(floorId, draft))
+    // Quá giờ thì báo lỗi + nút Thử lại, không để màn hình tải treo mãi (giống nhánh đổi tầng bằng thang máy)
+    withTimeout(previewRoomId ? loadPreviewFloor(previewRoomId) : loadFloor(floorId, draft), loadTimeoutMs())
       .then((result) => {
         if (cancelled) {
           if (result?.assembly?.group) disposeTree(result.assembly.group);
           return;
         }
-        start(result);
+        try {
+          start(result);
+        } catch (err) {
+          // start() ném sau khi đã dựng một phần: dọn sạch (RAF, listener, renderer, canvas) rồi báo lỗi
+          console.error('Không khởi động được cảnh 3D:', err);
+          teardown?.();
+          teardown = null;
+          if (result?.assembly?.group) disposeTree(result.assembly.group);
+          if (!cancelled) setLoadError(err?.userMessage ?? LOAD_ERROR);
+          return;
+        }
         setReady(true);
       })
       .catch((err) => {
         console.error('Không tải được tầng:', err);
-        if (!cancelled) setLoadError('Không tải được mô hình tầng. Vui lòng thử lại.');
+        if (!cancelled) setLoadError(LOAD_ERROR);
       });
 
     return () => {
@@ -1547,7 +1584,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       teardown?.();
       teardown = null;
     };
-  }, [playerStateRef, floorId, previewRoomId, draft]);
+  }, [playerStateRef, floorId, previewRoomId, draft, reloadKey]);
 
   // Hàm cho vòng lặp 3D gọi ngược ra giao diện
   apiRef.current.open = openTarget;
@@ -1647,7 +1684,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   };
 
   return (
-    <div data-floor-id={currentFloor ?? ''} className={`relative ${preview ? 'w-full h-full' : 'w-screen h-screen'} overflow-hidden bg-sky select-none font-sans`}>
+    <div data-floor-id={currentFloor ?? ''} className={`relative ${preview ? 'w-full h-full' : 'w-screen h-dvh'} overflow-hidden bg-sky select-none font-sans`}>
       <div ref={mountRef} className="absolute inset-0" />
 
       {/* Đang tải tầng */}
@@ -1656,6 +1693,15 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           <p className="bg-surface rounded-card shadow-xl px-6 py-4 text-sm font-semibold text-fg" role="status">
             {loadError ?? 'Đang tải mô hình tầng…'}
           </p>
+          {loadError && (
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="ml-3 inline-flex min-h-touch items-center rounded-full bg-primary px-5 py-2 text-sm font-extrabold text-primary-foreground shadow-lg transition-transform hover:scale-105"
+            >
+              Thử lại
+            </button>
+          )}
         </div>
       )}
 
