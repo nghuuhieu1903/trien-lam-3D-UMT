@@ -8,6 +8,26 @@ const isStatic = process.env.BUILD_TARGET === 'static';
 // - server chạy thử (npm run dev:test, cổng 3130): .next-test (đặt qua NEXT_DIST_DIR)
 const distDir = process.env.NEXT_DIST_DIR || (process.env.NODE_ENV === 'development' ? '.next-dev' : '.next');
 
+// Content-Security-Policy: mọi tài nguyên chỉ từ chính site (font Be Vietnam Pro được next/font
+// tự host). 'unsafe-inline' cho script vì Next chèn script hydrate nội tuyến; 'unsafe-eval' chỉ
+// cần cho next dev (HMR/React Refresh). blob:/data: cho ảnh/GLB xem trước trong admin, texture
+// nhúng trong GLB và URL.createObjectURL.
+const isDev = process.env.NODE_ENV === 'development';
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "connect-src 'self' blob: data:",
+  "font-src 'self' data:",
+  "worker-src 'self' blob:",
+  "frame-ancestors 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = isStatic
   ? { output: 'export', pageExtensions: ['jsx', 'js'], images: { unoptimized: true } }
@@ -15,11 +35,15 @@ const nextConfig = isStatic
       distDir,
       pageExtensions: ['node.js', 'jsx', 'js'],
       images: { unoptimized: true },
+      poweredByHeader: false,
       async headers() {
         const securityHeaders = [
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Content-Security-Policy', value: contentSecurityPolicy },
+          // Trình duyệt bỏ qua HSTS khi trang chạy http (mạng nội bộ), chỉ có hiệu lực sau HTTPS.
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
         ];
         return [
           {
