@@ -63,6 +63,11 @@ describe('security headers', () => {
     }
   });
 
+  it("allows 'wasm-unsafe-eval' so the meshopt decoder can unpack compressed .glb (mascot.glb)", () => {
+    const csp = parseCsp(global['content-security-policy'] || '');
+    expect(csp['script-src']).toContain("'wasm-unsafe-eval'");
+  });
+
   it("only allows 'unsafe-eval' in development (Next dev/HMR needs it)", () => {
     const csp = parseCsp(global['content-security-policy'] || '');
     const hasEval = csp['script-src'].includes("'unsafe-eval'");

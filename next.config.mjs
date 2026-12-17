@@ -15,7 +15,9 @@ const distDir = process.env.NEXT_DIST_DIR || (process.env.NODE_ENV === 'developm
 const isDev = process.env.NODE_ENV === 'development';
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  // 'wasm-unsafe-eval': chỉ cho biên dịch WebAssembly (không mở eval JS), cần cho bộ giải nén
+  // meshopt của GLTFLoader; thiếu nó mọi .glb nén meshopt (mascot.glb…) đều không nạp được.
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
