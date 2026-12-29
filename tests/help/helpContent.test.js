@@ -1,7 +1,8 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ADMIN_HELP, TOUR_HELP } from '../../data/helpContent.js';
+import sizes from '../../data/helpImages.json';
 import { plain, searchHelp, splitUi } from '../../lib/help/search.js';
 
 const read = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -10,7 +11,7 @@ const read = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   return /\.jsx?$/.test(e.name) ? [readFileSync(p, 'utf8')] : [];
 });
 const uiSource = read('components').join('\n');
-const texts = (t) => [...(t.steps ?? []), ...t.faqs.flatMap((f) => [f.q, f.a])];
+const texts = (t) => [...(t.steps ?? []).map((s) => s.text), ...t.faqs.flatMap((f) => [f.q, f.a])];
 
 describe('data/helpContent.js', () => {
   it('mỗi màn hình quản trị có đúng một mục trợ giúp cùng mã và cùng tên', () => {
@@ -25,6 +26,13 @@ describe('data/helpContent.js', () => {
       expect(new Set(list.map((t) => t.id)).size).toBe(list.length);
       for (const t of list) expect(t.faqs.length, t.id).toBeGreaterThan(0);
     }
+  });
+
+  it('bước nào cũng có ảnh minh hoạ, không thừa ảnh', () => {
+    const imgs = [...TOUR_HELP, ...ADMIN_HELP].flatMap((t) => (t.steps ?? []).map((s) => s.img));
+    expect(new Set(imgs).size).toBe(imgs.length);
+    expect(imgs.filter((n) => !sizes[n] || !existsSync(`public/help/${n}.webp`))).toEqual([]);
+    expect(Object.keys(sizes).filter((n) => !imgs.includes(n))).toEqual([]);
   });
 
   it('tên nút, tên mục trong [[ ]] có thật trên giao diện', () => {

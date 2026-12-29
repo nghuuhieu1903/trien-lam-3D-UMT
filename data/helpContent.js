@@ -1,11 +1,15 @@
 // Nội dung trợ giúp hiện trên web: TOUR_HELP cho khách tham quan, ADMIN_HELP cho người quản trị.
 // Tên nút, tên mục viết trong [[ ]] phải đúng chữ trên giao diện (tests/help/helpContent.test.js kiểm tra).
-// steps: các bước theo thứ tự; keys: [phím hoặc thao tác, tác dụng]; faqs: điều hay bị hiểu lầm.
+// steps: các bước theo thứ tự, img là tên ảnh trong public/help (chụp lại bằng scripts/help-shots.mjs khi đổi giao diện); keys: [phím hoặc thao tác, tác dụng]; faqs: điều hay bị hiểu lầm.
 
 export const TOUR_HELP = [
   {
     id: 'move',
     label: 'Di chuyển',
+    steps: [
+      { img: 'move-1', text: 'Khi mới vào, chọn nhân vật rồi bấm [[Đi tham quan]].' },
+      { img: 'move-2', text: 'Các nút ở góc trên, từ trái sang: hướng dẫn, âm thanh, góc nhìn và menu.' },
+    ],
     keys: [
       ['Điện thoại', 'Kéo cần tròn ở góc trái để đi, vuốt màn hình để nhìn quanh'],
       ['W A S D hoặc phím mũi tên', 'Đi lại, giữ thêm Shift để chạy'],
@@ -28,9 +32,10 @@ export const TOUR_HELP = [
     id: 'places',
     label: 'Đến nơi muốn xem',
     steps: [
-      'Bấm [[MAP VIEW]], rồi bấm tên khu vực để đến ngay. Chấm đỏ là vị trí của bạn.',
-      'Muốn sang tầng khác, bấm tên tầng trên bản đồ hoặc trong menu ba gạch. Bạn cũng có thể đi vào cabin thang máy và chọn số tầng.',
-      'Nếu có nút [[Hành trình gợi ý]], bấm vào để nhân vật tự dẫn bạn đi qua từng trạm.',
+      { img: 'places-1', text: 'Bấm [[MAP VIEW]] ở giữa cạnh dưới màn hình.' },
+      { img: 'places-2', text: 'Bấm tên khu vực để đến ngay. Chấm đỏ là vị trí của bạn.' },
+      { img: 'places-3', text: 'Muốn sang tầng khác, bấm tên tầng trên bản đồ hoặc trong menu ba gạch. Bạn cũng có thể đi vào cabin thang máy và chọn số tầng.' },
+      { img: 'places-4', text: 'Nếu có nút [[Hành trình gợi ý]], bấm vào để nhân vật tự dẫn bạn đi qua từng trạm.' },
     ],
     faqs: [
       { q: 'Vì sao có tầng bấm không được?', a: 'Tầng ghi [[Sắp mở]] chưa đón khách. Đây không phải lỗi, bạn hãy chọn tầng khác.' },
@@ -42,9 +47,9 @@ export const TOUR_HELP = [
     id: 'exhibits',
     label: 'Xem tranh, bình luận',
     steps: [
-      'Đến gần khung ảnh rồi nhấn E, hoặc bấm thẳng vào ảnh.',
-      'Bấm [[Thích]] để thả tim, bấm lần nữa để bỏ thích.',
-      'Muốn bình luận, viết cảm nhận rồi bấm [[Gửi]]. Tên không bắt buộc.',
+      { img: 'visit-1', text: 'Đến gần khung ảnh rồi nhấn E, hoặc bấm thẳng vào ảnh.' },
+      { img: 'visit-2', text: 'Bấm [[Thích]] để thả tim, bấm lần nữa để bỏ thích.' },
+      { img: 'visit-3', text: 'Muốn bình luận, viết cảm nhận rồi bấm [[Gửi]]. Tên không bắt buộc.' },
     ],
     faqs: [
       { q: 'Ai đọc được bình luận của tôi?', a: 'Mọi người xem ảnh đó đều đọc được ngay. Vui lòng không ghi số điện thoại, email hay thông tin cá nhân.' },
@@ -56,10 +61,10 @@ export const TOUR_HELP = [
     id: 'pano',
     label: 'Ảnh thật và ảnh 360°',
     steps: [
-      'Chọn một điểm tham quan trên bản đồ hoặc trong menu để xem ảnh chụp thật.',
-      'Bấm [[Xem ảnh 360°]], rồi kéo chuột hoặc vuốt để nhìn quanh.',
-      'Bấm mũi tên trong ảnh để sang nơi khác.',
-      'Bấm [[Về mô hình 3D]] để quay lại đi dạo.',
+      { img: 'pano-1', text: 'Chọn một điểm tham quan trên bản đồ hoặc trong menu để xem ảnh chụp thật.' },
+      { img: 'pano-2', text: 'Bấm [[Xem ảnh 360°]], rồi kéo chuột hoặc vuốt để nhìn quanh.' },
+      { img: 'pano-3', text: 'Bấm mũi tên trong ảnh để sang nơi khác.' },
+      { img: 'pano-4', text: 'Bấm [[Về mô hình 3D]] để quay lại đi dạo.' },
     ],
     faqs: [
       { q: 'Vì sao trong ảnh 360° tôi không đi lại được?', a: 'Ảnh 360° là ảnh chụp tại một điểm cố định, bạn chỉ xoay để nhìn quanh. Muốn đi lại tự do, bấm [[Về mô hình 3D]].' },
@@ -96,10 +101,10 @@ export const ADMIN_HELP = [
     id: 'start',
     label: 'Lưu nháp và Xuất bản',
     steps: [
-      'Sửa nội dung, rồi bấm [[Lưu nháp]]. Lúc này khách chưa thấy gì thay đổi.',
-      'Mở bản xem thử để kiểm tra. Tour xem thử có dải chữ [[Bản nháp]].',
-      'Đạt yêu cầu thì bấm [[Xuất bản]]. Khách sẽ thấy nội dung mới.',
-      'Riêng [[Ảnh trưng bày]] không có bản nháp: bấm [[Lưu]] là khách thấy.',
+      { img: 'start-1', text: 'Sửa nội dung, rồi bấm [[Lưu nháp]]. Lúc này khách chưa thấy gì thay đổi.' },
+      { img: 'start-2', text: 'Mở bản xem thử để kiểm tra. Tour xem thử có dải chữ [[Bản nháp]].' },
+      { img: 'start-3', text: 'Đạt yêu cầu thì bấm [[Xuất bản]]. Khách sẽ thấy nội dung mới.' },
+      { img: 'start-4', text: 'Riêng [[Ảnh trưng bày]] không có bản nháp: bấm [[Lưu]] là khách thấy.' },
     ],
     faqs: [
       { q: 'Tôi đã lưu nháp mà khách không thấy?', a: 'Lưu nháp chỉ cất lại để xem thử. Bấm [[Xuất bản]], rồi tải lại trang tour. Dữ liệu có thể chậm khoảng 1 phút.' },
@@ -113,9 +118,9 @@ export const ADMIN_HELP = [
     label: 'Dashboard',
     screen: true,
     steps: [
-      'Chọn [[7 ngày]], [[30 ngày]] hoặc [[90 ngày]] để đổi khoảng thời gian của biểu đồ.',
-      'Kéo xuống [[Hoạt động gần đây]] để xem và duyệt bình luận.',
-      'Bấm [[Làm mới]] để lấy số liệu mới nhất, [[Xuất báo cáo CSV]] để tải báo cáo.',
+      { img: 'dashboard-1', text: 'Chọn [[7 ngày]], [[30 ngày]] hoặc [[90 ngày]] để đổi khoảng thời gian của biểu đồ.' },
+      { img: 'dashboard-2', text: 'Kéo xuống [[Hoạt động gần đây]] để xem và duyệt bình luận.' },
+      { img: 'dashboard-3', text: 'Bấm [[Làm mới]] để lấy số liệu mới nhất, [[Xuất báo cáo CSV]] để tải báo cáo.' },
     ],
     faqs: [
       { q: 'Bình luận có chờ tôi duyệt mới hiện không?', a: 'Không. Bình luận của khách hiện công khai ngay khi gửi, nên cần kiểm tra thường xuyên.' },
@@ -129,10 +134,10 @@ export const ADMIN_HELP = [
     label: 'Dựng 3D từ ảnh',
     screen: true,
     steps: [
-      'Chọn ít nhất một ảnh: sa bàn, ảnh 360° hoặc ảnh nội thất.',
-      'Nhập tên phòng, mã phòng không dấu, tầng, kích thước và vị trí.',
-      'Bỏ dấu [[Xuất bản lên Page ngay]] nếu muốn xem thử trước khi khách thấy.',
-      'Bấm nút dựng 3D, chờ báo hoàn tất rồi bấm [[Mở xem trên Page]].',
+      { img: 'studio3d-1', text: 'Chọn ít nhất một ảnh: sa bàn, ảnh 360° hoặc ảnh nội thất.' },
+      { img: 'studio3d-2', text: 'Nhập tên phòng, mã phòng không dấu, tầng, kích thước và vị trí.' },
+      { img: 'studio3d-3', text: 'Bỏ dấu [[Xuất bản lên Page ngay]] nếu muốn xem thử trước khi khách thấy.' },
+      { img: 'studio3d-4', text: 'Bấm nút dựng 3D, chờ báo hoàn tất rồi bấm [[Mở xem trên Page]].' },
     ],
     faqs: [
       { q: 'Phòng dựng ra có giống hệt ảnh chụp không?', a: 'Không. Hệ thống tạo một phòng cơ bản theo kích thước và chủ đề bạn chọn. Ảnh nội thất chỉ được lưu làm tư liệu. Sau đó bạn chỉnh tiếp ở Sửa phòng.' },
@@ -145,10 +150,10 @@ export const ADMIN_HELP = [
     label: 'Ảnh trưng bày',
     screen: true,
     steps: [
-      'Ở thẻ [[Kho ảnh]], chọn thư mục phòng rồi tải ảnh lên. Mỗi ảnh tối đa 10 MB.',
-      'Bấm vào ảnh để điền tên, tác giả và mô tả, rồi bấm [[Lưu]].',
-      'Sang thẻ [[Treo ảnh]], chọn tầng, khu vực và khung.',
-      'Bấm [[Gắn ảnh này vào khung]], rồi bấm [[Lưu]].',
+      { img: 'exhibits-1', text: 'Ở thẻ [[Kho ảnh]], chọn thư mục phòng rồi tải ảnh lên. Mỗi ảnh tối đa 10 MB.' },
+      { img: 'exhibits-2', text: 'Bấm vào ảnh để điền tên, tác giả và mô tả, rồi bấm [[Lưu]].' },
+      { img: 'exhibits-3', text: 'Sang thẻ [[Treo ảnh]], chọn tầng, khu vực và khung.' },
+      { img: 'exhibits-4', text: 'Bấm [[Gắn ảnh này vào khung]], rồi bấm [[Lưu]].' },
     ],
     faqs: [
       { q: 'Tôi đã tải ảnh lên mà tour không có?', a: 'Ảnh mới chỉ nằm trong kho. Bạn cần sang thẻ Treo ảnh, gắn ảnh vào khung rồi bấm Lưu.' },
@@ -163,9 +168,9 @@ export const ADMIN_HELP = [
     label: 'Bố cục tầng',
     screen: true,
     steps: [
-      'Chọn tầng, kéo phòng để dời, kéo tay nắm tròn để xoay.',
-      'Đọc mục [[Cảnh báo]] bên phải và chỉnh nếu lối đi quá hẹp.',
-      'Bấm [[Lưu nháp]], [[Xem thử 3D]], rồi [[Xuất bản]].',
+      { img: 'layout-1', text: 'Chọn tầng, kéo phòng để dời, kéo tay nắm tròn để xoay.' },
+      { img: 'layout-2', text: 'Đọc mục [[Cảnh báo]] bên phải và chỉnh nếu lối đi quá hẹp.' },
+      { img: 'layout-3', text: 'Bấm [[Lưu nháp]], [[Xem thử 3D]], rồi [[Xuất bản]].' },
     ],
     faqs: [
       { q: 'Tôi bấm Delete, phòng có bị xoá mất không?', a: 'Không. Phòng chỉ rời khỏi tầng và nằm ở mục [[Phòng chưa đặt]]. Bạn đặt lại lúc nào cũng được.' },
@@ -178,10 +183,10 @@ export const ADMIN_HELP = [
     label: 'Sửa phòng',
     screen: true,
     steps: [
-      'Lọc theo tầng, rồi chọn phòng hoặc sảnh tầng cần sửa.',
-      'Chọn thẻ theo việc cần làm: [[Trực quan 3D & Thay hình]], [[Tường, cửa & khung ảnh]], [[Điểm thông tin 3D]] hoặc [[Đạo cụ & Vật liệu]].',
-      'Kiểm tra số lỗi và cảnh báo ở cột phải.',
-      'Bấm [[Lưu nháp]], [[Xem trong tour]], rồi [[Xuất bản]].',
+      { img: 'rooms-1', text: 'Lọc theo tầng, rồi chọn phòng hoặc sảnh tầng cần sửa.' },
+      { img: 'rooms-2', text: 'Chọn thẻ theo việc cần làm: [[Trực quan 3D & Thay hình]], [[Tường, cửa & khung ảnh]], [[Điểm thông tin 3D]] hoặc [[Đạo cụ & Vật liệu]].' },
+      { img: 'rooms-3', text: 'Kiểm tra số lỗi và cảnh báo ở cột phải.' },
+      { img: 'rooms-4', text: 'Bấm [[Lưu nháp]], [[Xem trong tour]], rồi [[Xuất bản]].' },
     ],
     keys: [
       ['Phím mũi tên', 'Dời 0,05 m, giữ Shift dời 0,25 m'],
@@ -200,9 +205,9 @@ export const ADMIN_HELP = [
     label: 'Tầng & thang máy',
     screen: true,
     steps: [
-      'Sửa [[Tên tầng]], [[Số trên nút]] và ảnh sa bàn.',
-      'Chọn trạng thái [[Mở]] để đón khách, hoặc [[Sắp mở]] để khoá tạm.',
-      'Bấm [[Lưu nháp]], rồi [[Xuất bản]].',
+      { img: 'floors-1', text: 'Sửa [[Tên tầng]], [[Số trên nút]] và ảnh sa bàn.' },
+      { img: 'floors-2', text: 'Chọn trạng thái [[Mở]] để đón khách, hoặc [[Sắp mở]] để khoá tạm.' },
+      { img: 'floors-3', text: 'Bấm [[Lưu nháp]], rồi [[Xuất bản]].' },
     ],
     faqs: [
       { q: 'Tôi thêm tầng mới mà khách không vào được?', a: 'Tầng mới luôn ở trạng thái Sắp mở. Đổi sang Mở rồi xuất bản.' },
@@ -214,11 +219,11 @@ export const ADMIN_HELP = [
     label: 'Tour 360°',
     screen: true,
     steps: [
-      'Chọn một trạm hoặc bấm [[Thêm trạm]], rồi điền tên và phòng gắn trong 3D.',
-      'Tải ảnh toàn cảnh 360°, tối đa 25 MB.',
-      'Xoay đến góc đẹp, bấm [[Lấy góc nhìn hiện tại làm góc mở đầu]].',
-      'Bấm [[Đặt hotspot trên ảnh 360°]], rồi bấm vào ảnh để tạo lối sang trạm khác.',
-      'Bấm [[Lưu nháp]], [[Xem trong tour]], rồi [[Xuất bản]].',
+      { img: 'tour360-1', text: 'Chọn một trạm hoặc bấm [[Thêm trạm]], rồi điền tên và phòng gắn trong 3D.' },
+      { img: 'tour360-2', text: 'Tải ảnh toàn cảnh 360°, tối đa 25 MB.' },
+      { img: 'tour360-3', text: 'Xoay đến góc đẹp, bấm [[Lấy góc nhìn hiện tại làm góc mở đầu]].' },
+      { img: 'tour360-4', text: 'Bấm [[Đặt hotspot trên ảnh 360°]], rồi bấm vào ảnh để tạo lối sang trạm khác.' },
+      { img: 'tour360-5', text: 'Bấm [[Lưu nháp]], [[Xem trong tour]], rồi [[Xuất bản]].' },
     ],
     faqs: [
       { q: 'Vì sao ảnh tải lên bị méo?', a: 'Ảnh cần là toàn cảnh 360° trải phẳng (equirectangular), chiều ngang gấp đôi chiều cao. Ảnh chụp thường hoặc ảnh panorama một phần sẽ bị méo.' },
@@ -230,9 +235,9 @@ export const ADMIN_HELP = [
     label: 'Giao diện & 3D',
     screen: true,
     steps: [
-      'Chọn thẻ: thương hiệu và âm thanh, ánh sáng, nhân vật hoặc hành trình tự động.',
-      'Chỉnh nội dung, rồi bấm [[Lưu nháp]] và [[Xem trong tour]].',
-      'Bấm [[Xuất bản]] để áp dụng cho khách.',
+      { img: 'settings-1', text: 'Chọn thẻ: thương hiệu và âm thanh, ánh sáng, nhân vật hoặc hành trình tự động.' },
+      { img: 'settings-2', text: 'Chỉnh nội dung, rồi bấm [[Lưu nháp]] và [[Xem trong tour]].' },
+      { img: 'settings-3', text: 'Bấm [[Xuất bản]] để áp dụng cho khách.' },
     ],
     faqs: [
       { q: 'Tôi đã bật tự phát nhạc mà vào tour không nghe?', a: 'Trình duyệt chặn âm thanh cho tới khi khách bấm vào trang lần đầu. Đây là quy định của trình duyệt, không phải lỗi.' },
@@ -245,9 +250,9 @@ export const ADMIN_HELP = [
     label: 'Sao lưu',
     screen: true,
     steps: [
-      'Tìm đúng loại dữ liệu và thời điểm cần quay lại.',
-      'Bấm [[Khôi phục]] và xác nhận.',
-      'Mở tour để kiểm tra kết quả.',
+      { img: 'backups-1', text: 'Tìm đúng loại dữ liệu và thời điểm cần quay lại.' },
+      { img: 'backups-2', text: 'Bấm [[Khôi phục]] và xác nhận.' },
+      { img: 'backups-3', text: 'Mở tour để kiểm tra kết quả.' },
     ],
     faqs: [
       { q: 'Sao lưu có lấy lại được ảnh đã xoá không?', a: 'Không. Sao lưu chỉ giữ thông tin và cách bố trí, không giữ tệp ảnh, nhạc hay mô hình.' },
@@ -260,8 +265,8 @@ export const ADMIN_HELP = [
     label: 'Đổi mật khẩu',
     screen: true,
     steps: [
-      'Nhập mật khẩu hiện tại, rồi nhập mật khẩu mới hai lần. Mật khẩu mới có ít nhất 8 ký tự.',
-      'Bấm [[Đổi mật khẩu]].',
+      { img: 'password-1', text: 'Nhập mật khẩu hiện tại, rồi nhập mật khẩu mới hai lần. Mật khẩu mới có ít nhất 8 ký tự.' },
+      { img: 'password-2', text: 'Bấm [[Đổi mật khẩu]].' },
     ],
     faqs: [
       { q: 'Đổi mật khẩu có ảnh hưởng người khác không?', a: 'Có. Mọi người dùng chung một mật khẩu, nên các máy khác sẽ phải đăng nhập lại bằng mật khẩu mới. Hãy báo trước cho mọi người.' },

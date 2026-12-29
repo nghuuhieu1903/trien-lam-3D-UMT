@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search, X } from 'lucide-react';
+import imageSizes from '@/data/helpImages.json';
 import { searchHelp, splitUi } from '@/lib/help/search';
 
 const ring = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
@@ -10,7 +11,9 @@ function Rich({ text }) {
   return splitUi(text).map((p, i) => (p.ui ? <strong key={i} className="font-semibold text-brand">{p.text}</strong> : <React.Fragment key={i}>{p.text}</React.Fragment>));
 }
 
-function Topic({ topic, open, action }) {
+const imageUrl = (name) => `/help/${name}.webp`;
+
+function Topic({ topic, open, action, onZoom }) {
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -19,8 +22,16 @@ function Topic({ topic, open, action }) {
       </div>
 
       {topic.steps?.length > 0 && (
-        <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-fg-secondary marker:font-semibold marker:text-fg-muted">
-          {topic.steps.map((s) => <li key={s} className="pl-1"><Rich text={s} /></li>)}
+        <ol className="list-decimal space-y-5 pl-5 text-sm leading-relaxed text-fg-secondary marker:font-semibold marker:text-fg-muted">
+          {topic.steps.map((s) => (
+            <li key={s.img} className="pl-1">
+              <Rich text={s.text} />
+              {/* Chữ của bước đã nói đủ nội dung nên ảnh không cần mô tả riêng */}
+              <button type="button" onClick={() => onZoom(s.img)} aria-label="Phóng to ảnh minh hoạ" className={`mt-2 block w-full max-w-lg cursor-zoom-in overflow-hidden rounded-control border border-line bg-surface-muted ${ring}`}>
+                <img src={imageUrl(s.img)} alt="" width={imageSizes[s.img]?.[0]} height={imageSizes[s.img]?.[1]} loading="lazy" className="h-auto w-full" />
+              </button>
+            </li>
+          ))}
         </ol>
       )}
 
@@ -65,6 +76,7 @@ export default function HelpCenter({ title, topics, initialId, currentScreen, on
   const titleId = useId();
   const [active, setActive] = useState(() => (topics.some((t) => t.id === initialId) ? initialId : topics[0].id));
   const [query, setQuery] = useState('');
+  const [zoom, setZoom] = useState(null); // tên ảnh đang phóng to
   const results = useMemo(() => searchHelp(topics, query), [topics, query]);
   const searching = query.trim() !== '';
   const single = topics.length === 1; // một mục: hộp gọn, không cần ô tìm và danh sách
@@ -98,6 +110,7 @@ export default function HelpCenter({ title, topics, initialId, currentScreen, on
       aria-labelledby={titleId}
       data-testid="help-center"
       onClose={onClose}
+      onCancel={(e) => { if (zoom) { e.preventDefault(); setZoom(null); } }}
       onClick={(e) => { if (e.target === dialogRef.current) dialogRef.current.close(); }}
       className={`m-auto max-w-none ${single ? 'max-h-[calc(100dvh-1.5rem)] w-[min(34rem,calc(100vw-1.5rem))]' : 'h-[min(44rem,calc(100dvh-1.5rem))] w-[min(60rem,calc(100vw-1.5rem))]'} select-text overflow-hidden rounded-panel border border-line bg-surface p-0 text-left font-sans text-fg shadow-2xl backdrop:bg-overlay/60`}
     >
@@ -141,12 +154,17 @@ export default function HelpCenter({ title, topics, initialId, currentScreen, on
           )}
 
           <div ref={bodyRef} className="min-h-0 flex-1 space-y-8 overflow-y-auto p-4 md:p-6">
-            {!searching && <Topic key={topic.id} topic={topic} open={single} action={goButton(topic)} />}
-            {searching && results.map((t) => <Topic key={`${t.id}?${query}`} topic={t} open action={goButton(t)} />)}
+            {!searching && <Topic key={topic.id} topic={topic} open={single} action={goButton(topic)} onZoom={setZoom} />}
+            {searching && results.map((t) => <Topic key={`${t.id}?${query}`} topic={t} open action={goButton(t)} onZoom={setZoom} />)}
             {searching && <p role="status" className={results.length ? 'sr-only' : 'text-sm text-fg-secondary'}>{results.length ? `Có ${results.length} mục khớp` : 'Không tìm thấy nội dung khớp. Thử từ ngắn hơn, hoặc chọn một mục trong danh sách.'}</p>}
           </div>
         </div>
       </div>
+      {zoom && (
+        <button type="button" autoFocus onClick={() => setZoom(null)} aria-label="Đóng ảnh phóng to" className="absolute inset-0 flex cursor-zoom-out items-center justify-center bg-surface p-3">
+          <img src={imageUrl(zoom)} alt="" className="max-h-full max-w-full object-contain" />
+        </button>
+      )}
     </dialog>
   );
 }
