@@ -33,9 +33,10 @@ import RoomEditor from './RoomEditor';
 import Tour360Editor from './Tour360Editor';
 import TourSettings from './TourSettings';
 import { shouldBlockUnload } from '@/lib/admin/dirty';
-import { focusRing } from './ui';
+import { readTheme, saveTheme, themeClass } from '@/lib/admin/theme';
+import { focusRing, segmentCls, segmentedCls } from './ui';
 
-// Màn "Ảnh trưng bày": thẻ Kho ảnh / Treo ảnh chuẩn phong cách Gentelella v4.
+// Màn "Ảnh trưng bày": thẻ Kho ảnh / Treo ảnh.
 const TABS = [
   { id: 'library', label: 'Kho ảnh' },
   { id: 'assign', label: 'Treo ảnh' },
@@ -59,23 +60,16 @@ function ExhibitsScreen({ onDirtyChange }) {
     else setTab(id);
   };
 
-  const tabBtn = (selected) =>
-    `inline-flex min-h-touch items-center rounded-control px-5 font-semibold transition-all duration-fast ${focusRing} ${
-      selected
-        ? 'border border-success/40 bg-success/15 font-bold text-success shadow-sm'
-        : 'border border-line text-fg-secondary hover:bg-surface-hover hover:text-fg'
-    }`;
-
   return (
     <div className="space-y-5">
-      <div role="group" aria-label="Chọn thẻ" className="flex gap-2">
+      <div role="group" aria-label="Chọn thẻ" className={segmentedCls}>
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             aria-pressed={tab === t.id}
             onClick={() => goto(t.id)}
-            className={tabBtn(tab === t.id)}
+            className={`${segmentCls(tab === t.id)} min-h-touch px-5`}
           >
             {t.label}
           </button>
@@ -109,16 +103,16 @@ function ExhibitsScreen({ onDirtyChange }) {
   );
 }
 
-// 3 Nhóm màn hình chuẩn Gentelella v4.2
+// 3 nhóm màn hình trong thanh bên
 const GROUPS = [
   {
-    title: 'TỔNG QUAN',
+    title: 'Tổng quan',
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, render: ({ onNavigate }) => <DashboardPanel onNavigate={onNavigate} /> },
     ],
   },
   {
-    title: 'KHÔNG GIAN & TRƯNG BÀY',
+    title: 'Không gian & trưng bày',
     items: [
       { id: 'studio3d', label: 'Dựng 3D từ ảnh', icon: Sparkles, render: ({ onDirtyChange }) => <PhotoTo3DStudio onDirtyChange={onDirtyChange} /> },
       { id: 'exhibits', label: 'Ảnh trưng bày', icon: Images, render: ({ onDirtyChange }) => <ExhibitsScreen onDirtyChange={onDirtyChange} /> },
@@ -129,7 +123,7 @@ const GROUPS = [
     ],
   },
   {
-    title: 'CẤU HÌNH & HỆ THỐNG',
+    title: 'Cấu hình & hệ thống',
     items: [
       { id: 'settings', label: 'Giao diện & 3D', icon: Sliders, render: ({ onDirtyChange }) => <TourSettings onDirtyChange={onDirtyChange} /> },
       { id: 'backups', label: 'Sao lưu', icon: DatabaseBackup, render: () => <BackupsPanel /> },
@@ -138,13 +132,16 @@ const GROUPS = [
   },
 ];
 
+// Bỏ dấu để gõ "phong" vẫn ra "Sửa phòng".
+const plain = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+
 const ALL_SCREENS = GROUPS.flatMap((g) => g.items);
 
 function Shell({ logout }) {
   // Xác định màn hình ban đầu:
   // Nếu là Puppeteer chạy smoke test (navigator.webdriver = true) và không có query param cụ thể,
   // mặc định là 'exhibits' để giữ tương thích 100% với kịch bản smoke cũ.
-  // Đối với người dùng thông thường, mặc định là 'dashboard' chuẩn Gentelella v4.2!
+  // Đối với người dùng thông thường, mặc định là 'dashboard'.
   const [active, setActive] = useState(() => {
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search).get('screen');
@@ -156,33 +153,24 @@ function Shell({ logout }) {
     return 'dashboard';
   });
 
-  const [theme, setTheme] = useState('dark');
+  const [theme, setTheme] = useState('light');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef(null);
 
-  // Đọc theme từ localStorage khi khởi động
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('umt_admin_theme');
-      if (saved === 'light' || saved === 'dark') {
-        setTheme(saved);
-      }
-    } catch {
-      // bỏ qua lỗi
-    }
-  }, []);
+  useEffect(() => setTheme(readTheme()), []);
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
-    try {
-      localStorage.setItem('umt_admin_theme', next);
-    } catch {
-      // bỏ qua lỗi
-    }
+    saveTheme(next);
   };
+
+  // Điện thoại: bắt đầu với ngăn kéo đóng, tránh che nội dung.
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 767px)').matches) setSidebarOpen(false);
+  }, []);
 
   // Phím tắt Ctrl+K mở tìm kiếm nhanh
   useEffect(() => {
@@ -222,137 +210,100 @@ function Shell({ logout }) {
   const leave = (action) => (dirtyRef.current ? setPending(() => action) : action());
   const cancelLeave = useCallback(() => setPending(null), []);
 
+  const goScreen = (id) => {
+    // Điện thoại: chọn xong thì cất ngăn kéo để thấy nội dung.
+    if (window.matchMedia('(max-width: 767px)').matches) setSidebarOpen(false);
+    if (id !== active) leave(() => setActive(id));
+  };
+
   const filteredScreens = useMemo(() => {
     if (!searchQuery.trim()) return ALL_SCREENS;
-    const q = searchQuery.toLowerCase().trim();
-    return ALL_SCREENS.filter((s) => s.label.toLowerCase().includes(q));
+    const q = plain(searchQuery.trim());
+    return ALL_SCREENS.filter((s) => plain(s.label).includes(q));
   }, [searchQuery]);
 
+  const iconBtn = `flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-sidebar-fg/20 bg-sidebar-fg/10 text-sidebar-fg transition-colors duration-fast hover:bg-sidebar-fg/20 ${focusRing}`;
+
   return (
-    <div className={`admin-gentelella ${theme === 'dark' ? 'dark' : ''} flex h-screen w-full overflow-hidden bg-canvas text-fg`}>
-      {/* 1. Sidebar trái phong cách Gentelella v4.2 */}
+    <div className={`${themeClass(theme)} admin-backdrop flex h-screen w-full gap-4 overflow-hidden p-2.5 text-fg md:p-4`}>
+      {/* 1. Thanh bên kính sẫm (ngăn kéo trên điện thoại) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-sidebar-line bg-sidebar text-sidebar-fg transition-all duration-normal md:static ${
-          sidebarOpen ? 'w-64 translate-x-0' : '-translate-x-full md:w-0 md:translate-x-0 md:overflow-hidden md:border-r-0'
+        className={`admin-dark-glass fixed inset-y-2.5 left-2.5 z-40 w-60 shrink-0 flex-col gap-4 rounded-[26px] p-3.5 md:relative md:inset-auto md:z-10 ${
+          sidebarOpen ? 'flex' : 'hidden'
         }`}
       >
-        {/* Brand Header */}
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-sidebar-line px-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-success font-black text-success-foreground shadow-sm text-lg">
-              U
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-black tracking-tight text-sidebar-fg text-sm">UMT Admin</span>
-                <span className="rounded bg-success/20 px-1.5 py-0.2 text-[10px] font-bold text-success border border-success/30">
-                  v4.2
-                </span>
-              </div>
-            </div>
+        <div className="shrink-0 space-y-2">
+          <div className="flex items-center justify-center rounded-control bg-on-overlay py-1">
+            <img src="/panos/umt-logo.png" alt="Logo UMT" className="h-14 w-auto" />
           </div>
+          <p className="text-center text-sm font-semibold">Quản trị không gian 3D</p>
         </div>
 
-        {/* Navigation Menu */}
-        <nav aria-label="Menu quản trị" className="flex flex-1 flex-col justify-between overflow-y-auto px-3 py-4">
-          <div className="space-y-6">
+        <nav aria-label="Menu quản trị" className="flex min-h-0 flex-1 flex-col gap-4">
+          <div className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1">
             {GROUPS.map((grp) => (
-              <div key={grp.title} className="space-y-1.5">
-                <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-sidebar-muted select-none">
-                  {grp.title}
-                </p>
-                <div className="space-y-1">
-                  {grp.items.map((s) => {
-                    const Icon = s.icon;
-                    const isSelected = active === s.id;
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => (s.id === active ? null : leave(() => setActive(s.id)))}
-                        aria-current={isSelected ? 'page' : undefined}
-                        className={`group flex min-h-touch w-full items-center gap-3 rounded-control px-3.5 text-left text-xs font-semibold transition-all duration-fast ${focusRing} ${
-                          isSelected
-                            ? 'border-l-4 border-success bg-success/15 font-bold text-success shadow-sm'
-                            : 'border-l-4 border-transparent text-sidebar-fg/80 hover:bg-sidebar-hover hover:text-sidebar-fg'
-                        }`}
-                      >
-                        <Icon
-                          className={`h-4 w-4 shrink-0 transition-colors duration-fast ${
-                            isSelected ? 'text-success' : 'text-sidebar-muted group-hover:text-sidebar-fg'
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span>{s.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+              <div key={grp.title} className="space-y-0.5">
+                <p className="select-none px-3 py-1 text-xs font-semibold text-sidebar-muted">{grp.title}</p>
+                {grp.items.map((s) => {
+                  const Icon = s.icon;
+                  const isSelected = active === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => goScreen(s.id)}
+                      aria-current={isSelected ? 'page' : undefined}
+                      className={`flex min-h-touch w-full items-center gap-3 rounded-control border px-3 text-left text-sm font-semibold transition-colors duration-fast ${focusRing} ${
+                        isSelected ? 'admin-nav-active' : 'border-transparent hover:bg-sidebar-fg/10'
+                      }`}
+                    >
+                      <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                      <span>{s.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             ))}
           </div>
 
-          {/* Footer Sidebar: Avatar + Nút Đăng xuất */}
-          <div className="border-t border-sidebar-line/70 pt-4 mt-6">
-            <div className="mb-3 flex items-center gap-3 px-2">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground font-black text-xs shadow-sm">
-                QT
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-bold text-sidebar-fg">Quản trị viên UMT</p>
-                <p className="truncate text-[10px] text-sidebar-muted">admin@umt.edu.vn</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => leave(logout)}
-              className={`group flex min-h-touch w-full items-center gap-3 rounded-control px-3.5 text-left text-xs font-semibold border-l-4 border-transparent text-sidebar-fg/80 hover:bg-sidebar-hover hover:text-warning-foreground transition-all duration-fast ${focusRing}`}
-            >
-              <LogOut
-                className="h-4 w-4 shrink-0 text-sidebar-muted group-hover:text-warning-foreground transition-colors duration-fast"
-                aria-hidden="true"
-              />
-              <span>Đăng xuất</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => leave(logout)}
+            className={`flex min-h-touch w-full shrink-0 items-center gap-3 rounded-control border border-sidebar-fg/20 bg-sidebar-fg/10 px-3 text-left text-sm font-semibold transition-colors duration-fast hover:bg-sidebar-fg/20 ${focusRing}`}
+          >
+            <LogOut className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+            <span>Đăng xuất</span>
+          </button>
         </nav>
       </aside>
 
-      {/* Lớp mờ nền khi mở sidebar trên màn hình di động */}
+      {/* Lớp mờ nền khi mở thanh bên trên điện thoại */}
       {sidebarOpen && (
         <div
           role="presentation"
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 z-30 bg-overlay/50 backdrop-blur-xs md:hidden"
+          className="fixed inset-0 z-30 bg-overlay/50 md:hidden"
         />
       )}
 
-      {/* 2. Khung nội dung chính */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Topbar Header */}
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-4 md:px-6 z-20">
-          <div className="flex items-center gap-3">
+      {/* 2. Thanh trên + tấm nội dung */}
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5 md:gap-4">
+        <header className="admin-dark-glass relative z-20 flex shrink-0 items-center justify-between gap-3 rounded-full p-2 md:pr-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen((v) => !v)}
+              aria-expanded={sidebarOpen}
               aria-label="Thu gọn hoặc mở rộng thanh điều hướng"
-              className={`flex h-9 w-9 items-center justify-center rounded-control border border-line bg-surface text-fg-secondary hover:bg-surface-hover hover:text-fg transition-colors duration-fast ${focusRing}`}
+              className={iconBtn}
             >
-              <PanelLeft className="h-4 w-4" aria-hidden="true" />
+              <PanelLeft className="h-[18px] w-[18px]" aria-hidden="true" />
             </button>
-            <div className="flex items-center gap-2 text-xs font-medium text-fg-muted">
-              <span>Tổng quan</span>
-              <span className="text-fg-subtle">/</span>
-              <span className="font-bold text-fg">{currentScreen.label}</span>
-            </div>
-          </div>
+            <p className="truncate text-sm font-semibold sm:hidden">{currentScreen.label}</p>
 
-          {/* Quick Search */}
-          <div className="relative hidden sm:block max-w-sm flex-1 mx-4">
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-fg-subtle">
-                <Search className="h-4 w-4" aria-hidden="true" />
-              </div>
+            {/* Tìm nhanh màn hình */}
+            <div className="relative hidden max-w-[430px] flex-1 sm:block">
+              <Search className="pointer-events-none absolute left-3.5 top-3 h-[18px] w-[18px] text-sidebar-muted" aria-hidden="true" />
               <input
                 type="search"
                 ref={searchInputRef}
@@ -362,93 +313,87 @@ function Shell({ logout }) {
                   setSearchOpen(true);
                 }}
                 onFocus={() => setSearchOpen(true)}
-                placeholder="Tìm nhanh công cụ quản trị… (Ctrl+K)"
-                className={`w-full h-9 rounded-control border border-line bg-surface-muted pl-9 pr-14 text-xs text-fg placeholder:text-fg-subtle ${focusRing}`}
+                aria-label="Tìm màn hình quản trị"
+                placeholder="Tìm màn hình quản trị"
+                className={`h-[42px] w-full rounded-full border border-sidebar-fg/20 bg-overlay/30 pl-11 pr-20 text-sm text-sidebar-fg placeholder:text-sidebar-muted ${focusRing}`}
               />
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-mono text-fg-subtle shadow-xs">
-                  Ctrl K
-                </kbd>
-              </div>
-            </div>
+              <kbd className="pointer-events-none absolute right-3 top-2.5 rounded-md border border-sidebar-fg/30 px-1.5 py-0.5 font-sans text-[11px] text-sidebar-muted">
+                Ctrl K
+              </kbd>
 
-            {searchOpen && (
-              <>
-                <div
-                  role="presentation"
-                  className="fixed inset-0 z-30"
-                  onClick={() => setSearchOpen(false)}
-                />
-                <div className="absolute left-0 right-0 top-11 z-40 max-h-60 overflow-y-auto rounded-card border border-line bg-surface p-1 shadow-2xl">
-                  {filteredScreens.length === 0 ? (
-                    <div className="p-3 text-center text-xs text-fg-muted">Không tìm thấy màn hình nào</div>
-                  ) : (
-                    filteredScreens.map((s) => {
-                      const Icon = s.icon;
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => {
-                            setSearchOpen(false);
-                            setSearchQuery('');
-                            leave(() => setActive(s.id));
-                          }}
-                          className={`flex w-full items-center gap-2.5 rounded-control px-3 py-2 text-left text-xs font-semibold hover:bg-surface-hover ${
-                            active === s.id ? 'bg-success/15 text-success' : 'text-fg'
-                          }`}
-                        >
-                          <Icon className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />
-                          <span>{s.label}</span>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </>
-            )}
+              {searchOpen && (
+                <>
+                  <div role="presentation" className="fixed inset-0 z-30" onClick={() => setSearchOpen(false)} />
+                  <div className="absolute inset-x-0 top-12 z-40 max-h-80 overflow-y-auto rounded-panel border border-line bg-surface p-1.5 text-fg shadow-2xl">
+                    {filteredScreens.length === 0 ? (
+                      <p className="p-3 text-center text-sm text-fg-muted">Không có màn hình nào khớp</p>
+                    ) : (
+                      filteredScreens.map((s) => {
+                        const Icon = s.icon;
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => {
+                              setSearchOpen(false);
+                              setSearchQuery('');
+                              goScreen(s.id);
+                            }}
+                            className={`flex min-h-touch w-full items-center gap-3 rounded-control px-3 text-left text-sm font-semibold hover:bg-surface-hover ${
+                              active === s.id ? 'bg-brand-subtle text-brand' : ''
+                            }`}
+                          >
+                            <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                            <span>{s.label}</span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
 
-          {/* Right Header: Theme Toggle + Tour Link + Avatar */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2.5">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Chuyển sang chế độ Sáng' : 'Chuyển sang chế độ Tối'}
-              className={`flex h-9 w-9 items-center justify-center rounded-control border border-line bg-surface text-fg-secondary hover:bg-surface-hover hover:text-fg transition-colors duration-fast ${focusRing}`}
-              title={theme === 'dark' ? 'Đang ở chế độ Tối (bấm để chuyển Sáng)' : 'Đang ở chế độ Sáng (bấm để chuyển Tối)'}
+              title={theme === 'dark' ? 'Chuyển sang chế độ Sáng' : 'Chuyển sang chế độ Tối'}
+              className={iconBtn}
             >
               {theme === 'dark' ? (
-                <Sun className="h-4 w-4 text-warning" aria-hidden="true" />
+                <Sun className="h-[18px] w-[18px]" aria-hidden="true" />
               ) : (
-                <Moon className="h-4 w-4 text-fg-secondary" aria-hidden="true" />
+                <Moon className="h-[18px] w-[18px]" aria-hidden="true" />
               )}
             </button>
-
             <a
               href="/"
               target="_blank"
               rel="noopener noreferrer"
-              className={`inline-flex h-9 items-center gap-2 rounded-control border border-line bg-surface px-3 text-xs font-bold text-fg-secondary hover:bg-surface-hover hover:text-fg transition-colors duration-fast ${focusRing}`}
               title="Mở không gian 3D ở tab mới"
+              className={`inline-flex h-10 items-center gap-2 rounded-full border border-sidebar-fg/20 bg-sidebar-fg/10 px-3.5 text-sm font-semibold transition-colors duration-fast hover:bg-sidebar-fg/20 ${focusRing}`}
             >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
               <span className="hidden md:inline">Xem Tour 3D</span>
             </a>
-
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-success text-success-foreground font-black text-xs shadow-sm select-none">
-              QT
+            <div className="hidden items-center gap-2.5 lg:flex">
+              <span className="admin-nav-active flex h-10 w-10 items-center justify-center rounded-full border text-sm font-bold" aria-hidden="true">
+                QT
+              </span>
+              <p className="text-sm font-semibold">Quản trị viên</p>
             </div>
           </div>
         </header>
 
-        {/* Main Content Area */}
-        <main className="min-h-0 flex-1 overflow-y-auto p-4 md:p-8">
-          {currentScreen.render({
-            onDirtyChange,
-            onNavigate: (screenId) => leave(() => setActive(screenId)),
-          })}
-        </main>
+        <div className="relative min-h-0 flex-1">
+          <div className="admin-sheet-glass absolute inset-0 rounded-[30px]" aria-hidden="true" />
+          <main className="admin-sheet absolute inset-0 overflow-y-auto rounded-[30px] p-4 md:p-6">
+            {currentScreen.render({ onDirtyChange, onNavigate: goScreen })}
+          </main>
+        </div>
       </div>
 
       {/* Xác nhận khi rời màn hình khi chưa lưu */}

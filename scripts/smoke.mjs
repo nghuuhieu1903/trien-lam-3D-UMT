@@ -414,7 +414,7 @@ const scenarios = {
       await page.waitForFunction((sel) => document.querySelector(sel)?.dataset.loading === 'false', { timeout: 90000, polling: 200 }, picker);
       await sleep(2500);
     };
-    await page.goto(BASE_URL, { waitUntil: 'load', timeout: 60000 });
+    await page.goto(`${BASE_URL}/?tour=1`, { waitUntil: 'load', timeout: 60000 });
     await waitForCanvas(page);
     if (!(await page.$(picker))) { errors.push('Lần đầu vào không thấy bảng chọn nhân vật'); return; }
     await sleep(3000);
@@ -2064,6 +2064,17 @@ const scenarios = {
       return { ok: pub.ok, step: 'publish', status: pub.status };
     }, initialDraft.site, initialDraft.layout);
     if (!restoreRes.ok) errors.push(`Không khôi phục được trạng thái sạch: ${JSON.stringify(restoreRes)}`);
+  },
+
+  // Trang chủ vào thẳng tour 3D, không còn bảng "Không gian Văn hóa Hồ Chí Minh" che phía trước
+  async 'home-tour'(page, shot, errors) {
+    await page.goto(`${BASE_URL}/`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    await page.waitForSelector('[data-floor-id]:not([data-floor-id=""])', { timeout: 45000 });
+    await sleep(1500);
+    if (await page.$('[data-testid="cultural-portal"]')) errors.push('Trang chủ vẫn hiện bảng Không gian Văn hóa');
+    if (await page.$('[data-testid="open-cultural-portal"]')) errors.push('Tour 3D vẫn còn nút mở bảng Không gian Văn hóa');
+    await shot('desktop');
   },
 };
 

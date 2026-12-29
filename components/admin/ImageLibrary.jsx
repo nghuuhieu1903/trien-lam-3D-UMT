@@ -1,10 +1,21 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Folder, FolderOpen, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { deleteImage, deleteImagesBulk, getPublic, updateImage, uploadImage } from '@/lib/admin/api';
 import { hasImageContent, isDirty, toImageForm } from '@/lib/admin/dirty';
+import {
+  FOLDER_ALL,
+  FOLDER_UNFILED,
+  buildFolderTree,
+  countByFolder,
+  effectiveFolder,
+  folderLabels,
+  matchesFolder,
+  uploadFolderFor,
+} from '@/lib/admin/imageFolders';
 import { ImageError, prepareImage } from '@/lib/admin/resizeImage';
+import { ROOM_NAMES } from '@/lib/admin/roomEdit';
 import { imageUsage } from '@/lib/admin/usage';
 import { TEXT_LIMITS, safeExternalUrl } from '@/lib/data/schema';
 import ConfirmDialog from './ConfirmDialog';
@@ -22,6 +33,7 @@ const STATUS_TEXT = {
 const STATUS_PERCENT = { pending: 0, resizing: 35, uploading: 70, done: 100, error: 100 };
 
 const EMPTY_BATCH_META = {
+  folder: '',
   tag: '',
   author: '',
   year: '',
@@ -31,6 +43,27 @@ const EMPTY_BATCH_META = {
 };
 
 const baseName = (name) => name.replace(/\.[^.]+$/, '');
+const LIB_DRAG_TYPE = 'application/x-umt-library-image';
+
+// Danh sách <option> thư mục dùng chung cho ô chọn "Thư mục phòng" và "Chuyển vào thư mục".
+function FolderOptions({ tree, extraKeys = [] }) {
+  return (
+    <>
+      {tree.map((fl) => (
+        <optgroup key={fl.floorId} label={fl.floorName}>
+          {fl.folders.map((fo) => (
+            <option key={fo.key} value={fo.key}>{fo.label}</option>
+          ))}
+        </optgroup>
+      ))}
+      {extraKeys.length > 0 && (
+        <optgroup label="Thư mục khác">
+          {extraKeys.map((k) => <option key={k} value={k}>{k}</option>)}
+        </optgroup>
+      )}
+    </>
+  );
+}
 
 function UploadRow({ item, canConfigure, onConfigure }) {
   return (
@@ -70,12 +103,13 @@ function UploadRow({ item, canConfigure, onConfigure }) {
   );
 }
 
-function EditPanel({ id, image, usedAt, onSaved, onAskDelete, onClose, onDirtyChange }) {
+function EditPanel({ id, image, usedAt, folderTree, extraFolderKeys, autoFolderLabel, onSaved, onAskDelete, onClose, onDirtyChange }) {
   const [form, setForm] = useState(() => toImageForm(image));
+  const [folder, setFolder] = useState(() => image?.folder || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
-  const dirty = isDirty(form, image);
+  const dirty = isDirty(form, image) || folder !== (image?.folder || '');
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -98,9 +132,10 @@ function EditPanel({ id, image, usedAt, onSaved, onAskDelete, onClose, onDirtyCh
     setBusy(true);
     setError('');
     try {
-      const { image: next } = await updateImage(id, { ...form, link: linkTrim });
+      const { image: next } = await updateImage(id, { ...form, link: linkTrim, folder });
       onSaved(id, next);
       setForm(toImageForm(next));
+      setFolder(next?.folder || '');
       setSaved(true);
     } catch (err) {
       setError(err.message);
@@ -119,6 +154,19 @@ function EditPanel({ id, image, usedAt, onSaved, onAskDelete, onClose, onDirtyCh
         showThumb
         showLivePreview
       />
+      <div className="space-y-1">
+        <label htmlFor="img-folder" className="block text-sm font-semibold text-fg">Thư mục phòng</label>
+        <select
+          id="img-folder"
+          data-testid="edit-folder-select"
+          value={folder}
+          onChange={(e) => { setSaved(false); setFolder(e.target.value); }}
+          className={inputCls}
+        >
+          <option value="">{autoFolderLabel ? `Tự động theo nơi treo (${autoFolderLabel})` : 'Chưa phân loại'}</option>
+          <FolderOptions tree={folderTree} extraKeys={extraFolderKeys} />
+        </select>
+      </div>
       <p className="text-sm text-fg-muted">
         {usedAt?.length ? `Đang treo ở: ${usedAt.join(', ')}` : 'Chưa treo ở đâu.'}
       </p>
@@ -130,6 +178,40 @@ function EditPanel({ id, image, usedAt, onSaved, onAskDelete, onClose, onDirtyCh
         <button type="button" onClick={onAskDelete} className={`${btnDanger} ml-auto`}>Xoá ảnh</button>
       </div>
     </form>
+  );
+}
+
+// Nút thư mục ở cột trái: bấm để lọc, thả ảnh vào để chuyển thư mục.
+function FolderButton({ folderKey, label, count, active, dropActive, droppable, indent = false, onSelect, onDragState, onDropImage }) {
+  const Icon = active ? FolderOpen : Folder;
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={active}
+      data-folder={folderKey}
+      onDragOver={(e) => {
+        if (!droppable || !e.dataTransfer.types.includes(LIB_DRAG_TYPE)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        onDragState(true);
+      }}
+      onDragLeave={() => onDragState(false)}
+      onDrop={(e) => droppable && onDropImage(e)}
+      className={`flex min-h-touch w-full items-center gap-2 rounded-control border px-2.5 py-1.5 text-left text-sm transition-colors duration-fast ${focusRing} ${
+        indent ? 'pl-4' : ''
+      } ${
+        dropActive
+          ? 'border-brand bg-brand-subtle text-brand'
+          : active
+            ? 'border-brand bg-brand-subtle font-bold text-brand'
+            : 'border-transparent text-fg hover:bg-surface-hover'
+      }`}
+    >
+      <Icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${active || dropActive ? 'text-brand' : 'text-fg-muted'}`} />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className={`shrink-0 rounded-control px-1.5 text-xs font-semibold ${count ? 'bg-surface-muted text-fg' : 'text-fg-subtle'}`}>{count}</span>
+    </button>
   );
 }
 
@@ -161,6 +243,12 @@ export default function ImageLibrary({ onDirtyChange }) {
   const lastCheckedRef = useRef(null);
   const shiftPressedRef = useRef(false);
 
+  // Thư mục theo phòng
+  const [folderFilter, setFolderFilter] = useState(FOLDER_ALL);
+  const [moveTarget, setMoveTarget] = useState('');
+  const [moving, setMoving] = useState(false);
+  const [dropFolder, setDropFolder] = useState(null);
+
   const markDirty = useCallback((v) => {
     setDirty(v);
     onDirtyChange?.(v);
@@ -175,8 +263,8 @@ export default function ImageLibrary({ onDirtyChange }) {
 
   const load = useCallback(async () => {
     try {
-      const { images, exhibits } = await getPublic();
-      setData({ images, exhibits });
+      const { images, exhibits, site, layout } = await getPublic();
+      setData({ images, exhibits, site, layout });
       setLoadError('');
     } catch (e) {
       setLoadError(e.message);
@@ -192,10 +280,20 @@ export default function ImageLibrary({ onDirtyChange }) {
     () => Object.entries(data?.images?.items ?? {}).sort((a, b) => String(b[1].createdAt).localeCompare(String(a[1].createdAt))),
     [data],
   );
+  const folderTree = useMemo(() => buildFolderTree(data?.site, data?.layout, ROOM_NAMES), [data?.site, data?.layout]);
+  const labels = useMemo(() => folderLabels(folderTree), [folderTree]);
+  const folderCounts = useMemo(() => countByFolder(list, data?.exhibits), [list, data?.exhibits]);
+  // Thư mục còn ảnh nhưng không còn trong bố cục (phòng đã gỡ / đổi mã)
+  const extraFolderKeys = useMemo(
+    () => Object.keys(folderCounts).filter((k) => k && !labels[k]).sort(),
+    [folderCounts, labels],
+  );
+  const folderName = useCallback((key) => (key ? labels[key] || key : 'Chưa phân loại'), [labels]);
 
   const visibleList = useMemo(() => {
     const q = search.trim().toLowerCase();
     return list.filter(([id, img]) => {
+      if (!matchesFolder(folderFilter, id, img, data?.exhibits)) return false;
       const isUsed = Boolean(usage[id]?.length);
       const hasContent = hasImageContent(img);
       if (statusFilter === 'no-desc' && hasContent) return false;
@@ -209,7 +307,7 @@ export default function ImageLibrary({ onDirtyChange }) {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [list, usage, search, statusFilter]);
+  }, [list, usage, search, statusFilter, folderFilter, data?.exhibits]);
 
   const patchUpload = (key, patch) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
@@ -229,6 +327,7 @@ export default function ImageLibrary({ onDirtyChange }) {
           caption: metaDefaults.caption,
           description: metaDefaults.description,
           credit: metaDefaults.credit,
+          folder: metaDefaults.folder,
           w,
           h,
         },
@@ -244,7 +343,8 @@ export default function ImageLibrary({ onDirtyChange }) {
     const files = [...fileList];
     if (!files.length || !data) return;
     setBulkNotice('');
-    const metaDefaults = { ...batchMeta };
+    const targetFolder = batchMeta.folder || uploadFolderFor(folderFilter);
+    const metaDefaults = { ...batchMeta, folder: targetFolder };
     const stamp = Date.now();
     const items = files.map((f, i) => ({ key: `${stamp}-${i}`, name: f.name, status: 'pending', error: '', imageId: '' }));
     setUploads((u) => [...items, ...u]);
@@ -261,6 +361,45 @@ export default function ImageLibrary({ onDirtyChange }) {
   const onSaved = useCallback((id, image) => {
     setData((d) => ({ ...d, images: { ...d.images, items: { ...d.images.items, [id]: image } } }));
   }, []);
+
+  // Chuyển nhiều ảnh vào một thư mục ('' = bỏ khỏi thư mục). Gọi tuần tự để không tranh khoá ghi.
+  async function moveImages(ids, folder) {
+    const targets = ids.filter((id) => data?.images?.items?.[id] && (data.images.items[id].folder || '') !== folder);
+    if (!targets.length || moving) {
+      if (ids.length && !targets.length) setBulkNotice(`Ảnh đã nằm trong thư mục “${folderName(folder)}”.`);
+      return;
+    }
+    setMoving(true);
+    setBulkError('');
+    setBulkNotice('');
+    let ok = 0;
+    try {
+      for (const id of targets) {
+        const { image: next } = await updateImage(id, { folder });
+        onSaved(id, next);
+        ok++;
+      }
+      setBulkNotice(
+        folder
+          ? `Đã chuyển ${ok} ảnh vào thư mục “${folderName(folder)}”.`
+          : `Đã bỏ ${ok} ảnh khỏi thư mục (tự xếp theo nơi treo nếu có).`,
+      );
+    } catch (e) {
+      setBulkNotice(ok ? `Đã chuyển ${ok}/${targets.length} ảnh.` : '');
+      setBulkError(`Không chuyển được thư mục: ${e.message}`);
+    } finally {
+      setMoving(false);
+    }
+  }
+
+  function dropOnFolder(e, folderKey) {
+    const id = e.dataTransfer.getData(LIB_DRAG_TYPE);
+    setDropFolder(null);
+    if (!id) return;
+    e.preventDefault();
+    const ids = checkedIds.includes(id) ? checkedIds : [id];
+    moveImages(ids, folderKey);
+  }
 
   async function confirmDelete() {
     setDeleting(true);
@@ -409,6 +548,12 @@ export default function ImageLibrary({ onDirtyChange }) {
       >
         <span className="font-bold text-fg">Kéo ảnh vào đây hoặc bấm để chọn</span>
         <span className="text-sm text-fg-muted">Chọn được nhiều ảnh, mỗi ảnh tối đa 10 MB</span>
+        <span className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-brand" data-testid="upload-folder-hint">
+          <Folder aria-hidden="true" className="h-4 w-4" />
+          {(batchMeta.folder || uploadFolderFor(folderFilter))
+            ? `Ảnh tải lên sẽ vào thư mục: ${folderName(batchMeta.folder || uploadFolderFor(folderFilter))}`
+            : 'Chọn một thư mục phòng bên dưới để ảnh tải lên vào thẳng phòng đó'}
+        </span>
         <input
           ref={inputRef}
           type="file"
@@ -444,6 +589,19 @@ export default function ImageLibrary({ onDirtyChange }) {
             <p className="text-xs text-fg-muted">
               Các thông tin dưới đây sẽ tự động gắn cho tất cả ảnh tải lên trong lần chọn tiếp theo (tiêu đề từng ảnh vẫn lấy theo tên file).
             </p>
+            <div className="space-y-1">
+              <label htmlFor="batch-folder" className={labelCls}>Thư mục phòng</label>
+              <select
+                id="batch-folder"
+                data-testid="batch-folder-select"
+                value={batchMeta.folder}
+                onChange={(e) => setBatchMeta((m) => ({ ...m, folder: e.target.value }))}
+                className={inputCls}
+              >
+                <option value="">Theo thư mục đang mở bên dưới</option>
+                <FolderOptions tree={folderTree} extraKeys={extraFolderKeys} />
+              </select>
+            </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="space-y-1">
                 <label htmlFor="batch-tag" className={labelCls}>Nhãn danh mục</label>
@@ -564,6 +722,12 @@ export default function ImageLibrary({ onDirtyChange }) {
           id={selected}
           image={data.images.items[selected]}
           usedAt={usage[selected]}
+          folderTree={folderTree}
+          extraFolderKeys={extraFolderKeys}
+          autoFolderLabel={(() => {
+            const ef = effectiveFolder(selected, { ...data.images.items[selected], folder: '' }, data.exhibits);
+            return ef.key ? folderName(ef.key) : '';
+          })()}
           onSaved={onSaved}
           onAskDelete={() => guard(() => setToDelete(selected))}
           onClose={() => guard(() => setSelected(null))}
@@ -571,125 +735,286 @@ export default function ImageLibrary({ onDirtyChange }) {
         />
       )}
 
-      {/* Thanh công cụ Lọc & Xoá hàng loạt */}
-      {list.length > 0 && (
-        <div
-          data-testid="bulk-toolbar"
-          className="space-y-3 rounded-panel border border-line bg-surface-muted p-4"
+      {/* Cây thư mục theo phòng + Danh sách ảnh */}
+      <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
+        <aside
+          aria-label="Thư mục theo phòng"
+          data-testid="folder-sidebar"
+          className="self-start space-y-2 rounded-panel border border-line bg-surface p-3"
         >
-          <div className="grid gap-3 md:grid-cols-[1fr_220px]">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-muted" />
-              <input
-                type="search"
-                aria-label="Tìm nhanh ảnh"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm theo tiêu đề, tác giả, nhãn, mô tả…"
-                className={`${inputCls} pl-9`}
-              />
+          <div className="px-1">
+            <h2 className="text-sm font-extrabold text-fg">Thư mục theo phòng</h2>
+            <p className="text-xs text-fg-muted">Bấm để lọc · Kéo ảnh thả vào phòng</p>
+          </div>
+          <div className="space-y-1">
+            <FolderButton
+              folderKey={FOLDER_ALL}
+              label="Tất cả ảnh"
+              count={list.length}
+              active={folderFilter === FOLDER_ALL}
+              dropActive={false}
+              droppable={false}
+              onSelect={() => setFolderFilter(FOLDER_ALL)}
+              onDragState={() => {}}
+              onDropImage={() => {}}
+            />
+            <FolderButton
+              folderKey={FOLDER_UNFILED}
+              label="Chưa phân loại"
+              count={folderCounts[''] ?? 0}
+              active={folderFilter === FOLDER_UNFILED}
+              dropActive={dropFolder === FOLDER_UNFILED}
+              droppable
+              onSelect={() => setFolderFilter(FOLDER_UNFILED)}
+              onDragState={(on) => setDropFolder(on ? FOLDER_UNFILED : null)}
+              onDropImage={(e) => dropOnFolder(e, '')}
+            />
+          </div>
+          {folderTree.map((fl) => (
+            <div key={fl.floorId} className="space-y-0.5 pt-1">
+              <p className="px-2 py-1 text-xs font-extrabold uppercase tracking-wider text-fg-muted">
+                {fl.floorName}
+              </p>
+              {fl.folders.map((fo) => (
+                <FolderButton
+                  key={fo.key}
+                  folderKey={fo.key}
+                  label={fo.label}
+                  count={folderCounts[fo.key] ?? 0}
+                  active={folderFilter === fo.key}
+                  dropActive={dropFolder === fo.key}
+                  droppable
+                  indent
+                  onSelect={() => setFolderFilter(fo.key)}
+                  onDragState={(on) => setDropFolder(on ? fo.key : null)}
+                  onDropImage={(e) => dropOnFolder(e, fo.key)}
+                />
+              ))}
             </div>
-            <select
-              aria-label="Lọc trạng thái ảnh"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className={inputCls}
+          ))}
+          {extraFolderKeys.length > 0 && (
+            <div className="space-y-0.5 pt-1">
+              <p className="px-2 py-1 text-xs font-extrabold uppercase tracking-wider text-fg-muted">
+                Thư mục khác
+              </p>
+              {extraFolderKeys.map((k) => (
+                <FolderButton
+                  key={k}
+                  folderKey={k}
+                  label={k}
+                  count={folderCounts[k] ?? 0}
+                  active={folderFilter === k}
+                  dropActive={dropFolder === k}
+                  droppable
+                  indent
+                  onSelect={() => setFolderFilter(k)}
+                  onDragState={(on) => setDropFolder(on ? k : null)}
+                  onDropImage={(e) => dropOnFolder(e, k)}
+                />
+              ))}
+            </div>
+          )}
+        </aside>
+
+        <div className="min-w-0 space-y-4">
+          {/* Thanh công cụ Lọc & Xoá hàng loạt */}
+          {list.length > 0 && (
+            <div
+              data-testid="bulk-toolbar"
+              className="space-y-3 rounded-panel border border-line bg-surface-muted p-4"
             >
-              <option value="all">Tất cả ({list.length})</option>
-              <option value="no-desc">Chưa có mô tả</option>
-              <option value="has-desc">Đã có mô tả</option>
-              <option value="used">Đang treo</option>
-              <option value="unused">Chưa treo</option>
-            </select>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={selectAllVisible} disabled={visibleList.length === 0} className={`${btnSecondary} px-3 text-sm`}>
-              Chọn tất cả
-            </button>
-            <button type="button" onClick={selectUnusedVisible} disabled={visibleList.length === 0} className={`${btnSecondary} px-3 text-sm`}>
-              Chọn ảnh chưa treo
-            </button>
-            {checkedIds.length >= 1 && (
-              <button type="button" onClick={clearSelection} className={`${btnSecondary} px-3 text-sm`}>
-                Bỏ chọn
-              </button>
-            )}
-            <span className="text-sm font-semibold text-fg">
-              Đã chọn {checkedIds.length} ảnh
-            </span>
-            <button
-              type="button"
-              data-testid="bulk-delete-btn"
-              disabled={checkedIds.length === 0 || bulkDeleting}
-              onClick={() => { setBulkError(''); setBulkConfirm(true); }}
-              className={`${btnDanger} ml-auto gap-1.5 px-4 text-sm`}
-            >
-              <Trash2 className="h-4 w-4 shrink-0" />
-              <span>Xoá {checkedIds.length} ảnh đã chọn</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {bulkNotice && (
-        <p role="status" className="rounded-control border border-line bg-brand-subtle px-4 py-2 text-sm font-semibold text-brand">
-          {bulkNotice}
-        </p>
-      )}
-
-      {list.length === 0 ? (
-        <p className="text-fg-muted">Chưa có ảnh nào. Hãy tải ảnh đầu tiên lên.</p>
-      ) : visibleList.length === 0 ? (
-        <p className="text-fg-muted">Không tìm thấy ảnh nào khớp bộ lọc.</p>
-      ) : (
-        <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4" data-testid="image-grid">
-          {visibleList.map(([id, img]) => {
-            const isChecked = checkedSet.has(id);
-            const hasDesc = hasImageContent(img);
-            return (
-              <li key={id} className="relative">
-                <label className="absolute left-2 top-2 z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-control border border-line bg-surface/90 shadow-sm">
+              <div className="grid gap-3 md:grid-cols-[1fr_220px_190px]">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-muted" />
                   <input
-                    type="checkbox"
-                    data-testid={`select-image-${id}`}
-                    aria-label={`Chọn ảnh ${img.title || 'chưa có tiêu đề'}`}
-                    checked={isChecked}
-                    onClick={(e) => { shiftPressedRef.current = e.shiftKey; }}
-                    onChange={() => {
-                      const shift = shiftPressedRef.current;
-                      shiftPressedRef.current = false;
-                      toggleCheck(id, shift);
-                    }}
-                    className="h-4 w-4 accent-primary"
+                    type="search"
+                    aria-label="Tìm nhanh ảnh"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Tìm theo tiêu đề, tác giả, nhãn, mô tả…"
+                    className={`${inputCls} pl-9`}
                   />
-                </label>
+                </div>
+                <select
+                  aria-label="Lọc theo thư mục phòng"
+                  data-testid="folder-filter-select"
+                  value={folderFilter}
+                  onChange={(e) => setFolderFilter(e.target.value)}
+                  className={inputCls}
+                >
+                  <option value={FOLDER_ALL}>Tất cả thư mục ({list.length})</option>
+                  <option value={FOLDER_UNFILED}>Chưa phân loại ({folderCounts[''] ?? 0})</option>
+                  <FolderOptions tree={folderTree} extraKeys={extraFolderKeys} />
+                </select>
+                <select
+                  aria-label="Lọc trạng thái ảnh"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="all">Tất cả ({list.length})</option>
+                  <option value="no-desc">Chưa có mô tả</option>
+                  <option value="has-desc">Đã có mô tả</option>
+                  <option value="used">Đang treo</option>
+                  <option value="unused">Chưa treo</option>
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={selectAllVisible} disabled={visibleList.length === 0} className={`${btnSecondary} px-3 text-sm`}>
+                  Chọn tất cả
+                </button>
+                <button type="button" onClick={selectUnusedVisible} disabled={visibleList.length === 0} className={`${btnSecondary} px-3 text-sm`}>
+                  Chọn ảnh chưa treo
+                </button>
+                {checkedIds.length >= 1 && (
+                  <button type="button" onClick={clearSelection} className={`${btnSecondary} px-3 text-sm`}>
+                    Bỏ chọn
+                  </button>
+                )}
+                <span className="text-sm font-semibold text-fg">
+                  Đã chọn {checkedIds.length} ảnh
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Thư mục đích để chuyển ảnh"
+                    data-testid="bulk-move-select"
+                    value={moveTarget}
+                    onChange={(e) => setMoveTarget(e.target.value)}
+                    disabled={checkedIds.length === 0 || moving}
+                    className={`${inputCls} w-auto max-w-[220px]`}
+                  >
+                    <option value="">-- Chuyển vào phòng --</option>
+                    <option value="__clear__">Bỏ khỏi thư mục</option>
+                    <FolderOptions tree={folderTree} extraKeys={extraFolderKeys} />
+                  </select>
+                  <button
+                    type="button"
+                    data-testid="bulk-move-btn"
+                    disabled={checkedIds.length === 0 || !moveTarget || moving}
+                    onClick={() => moveImages(checkedIds, moveTarget === '__clear__' ? '' : moveTarget)}
+                    className={`${btnSecondary} px-3 text-sm`}
+                  >
+                    {moving ? 'Đang chuyển…' : 'Chuyển'}
+                  </button>
+                </div>
                 <button
                   type="button"
-                  onClick={() => (id === selected ? null : guard(() => setSelected(id)))}
-                  aria-pressed={selected === id}
-                  data-image-id={id}
-                  className={`block w-full overflow-hidden rounded-card border text-left transition-colors duration-fast hover:bg-surface-hover ${focusRing} ${
-                    selected === id ? 'border-primary' : isChecked ? 'border-brand' : 'border-line'
-                  }`}
+                  data-testid="bulk-delete-btn"
+                  disabled={checkedIds.length === 0 || bulkDeleting}
+                  onClick={() => { setBulkError(''); setBulkConfirm(true); }}
+                  className={`${btnDanger} ml-auto gap-1.5 px-4 text-sm`}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/uploads/${id}-512.webp`} alt="" loading="lazy" className="aspect-square w-full bg-surface-muted object-cover" />
-                  <span className="block space-y-0.5 p-3">
-                    <span className="block truncate font-semibold text-fg">{img.title || 'Chưa có tiêu đề'}</span>
-                    <span className="block text-sm text-fg-muted">
-                      {usage[id]?.length ? `Đang treo (${usage[id].length})` : 'Chưa treo'}
-                    </span>
-                    <span className={`block text-xs font-semibold ${hasDesc ? 'text-brand' : 'text-fg-muted'}`}>
-                      {hasDesc ? 'Đã có mô tả' : 'Chưa có mô tả'}
-                    </span>
-                  </span>
+                  <Trash2 className="h-4 w-4 shrink-0" />
+                  <span>Xoá {checkedIds.length} ảnh đã chọn</span>
                 </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+              </div>
+            </div>
+          )}
+
+          {folderFilter !== FOLDER_ALL && (
+            <div
+              data-testid="active-folder-bar"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-surface px-4 py-2.5"
+            >
+              <span className="inline-flex items-center gap-2 text-sm font-bold text-fg">
+                <FolderOpen aria-hidden="true" className="h-4 w-4 text-brand" />
+                <span>
+                  {folderFilter === FOLDER_UNFILED ? 'Chưa phân loại' : folderName(folderFilter)} ({visibleList.length})
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setFolderFilter(FOLDER_ALL)}
+                className={`${btnSecondary} px-3 py-1 text-xs`}
+              >
+                Xem tất cả ảnh
+              </button>
+            </div>
+          )}
+
+          {bulkNotice && (
+            <p role="status" className="rounded-control border border-line bg-brand-subtle px-4 py-2 text-sm font-semibold text-brand">
+              {bulkNotice}
+            </p>
+          )}
+          {!bulkConfirm && bulkError && (
+            <p role="alert" className="rounded-control border border-warning bg-warning-soft px-4 py-2 text-sm font-semibold text-warning-foreground">
+              {bulkError}
+            </p>
+          )}
+
+          {list.length === 0 ? (
+            <p className="text-fg-muted">Chưa có ảnh nào. Hãy tải ảnh đầu tiên lên.</p>
+          ) : visibleList.length === 0 ? (
+            <p className="text-fg-muted">
+              {folderFilter !== FOLDER_ALL
+                ? `Thư mục “${folderFilter === FOLDER_UNFILED ? 'Chưa phân loại' : folderName(folderFilter)}” chưa có ảnh khớp bộ lọc. Bạn có thể kéo thả ảnh vào khung tải lên phía trên để thêm thẳng vào thư mục này.`
+                : 'Không tìm thấy ảnh nào khớp bộ lọc.'}
+            </p>
+          ) : (
+            <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4" data-testid="image-grid">
+              {visibleList.map(([id, img]) => {
+                const isChecked = checkedSet.has(id);
+                const hasDesc = hasImageContent(img);
+                const ef = effectiveFolder(id, img, data.exhibits);
+                return (
+                  <li key={id} className="relative">
+                    <label className="absolute left-2 top-2 z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-control border border-line bg-surface/90 shadow-sm">
+                      <input
+                        type="checkbox"
+                        data-testid={`select-image-${id}`}
+                        aria-label={`Chọn ảnh ${img.title || 'chưa có tiêu đề'}`}
+                        checked={isChecked}
+                        onClick={(e) => { shiftPressedRef.current = e.shiftKey; }}
+                        onChange={() => {
+                          const shift = shiftPressedRef.current;
+                          shiftPressedRef.current = false;
+                          toggleCheck(id, shift);
+                        }}
+                        className="h-4 w-4 accent-primary"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData(LIB_DRAG_TYPE, id);
+                        e.dataTransfer.effectAllowed = 'move';
+                      }}
+                      onDragEnd={() => setDropFolder(null)}
+                      onClick={() => (id === selected ? null : guard(() => setSelected(id)))}
+                      aria-pressed={selected === id}
+                      data-image-id={id}
+                      className={`block w-full overflow-hidden rounded-card border text-left transition-colors duration-fast hover:bg-surface-hover ${focusRing} ${
+                        selected === id ? 'border-primary' : isChecked ? 'border-brand' : 'border-line'
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`/uploads/${id}-512.webp`} alt="" loading="lazy" draggable={false} className="aspect-square w-full bg-surface-muted object-cover" />
+                      <span className="block space-y-0.5 p-3">
+                        <span className="block truncate font-semibold text-fg">{img.title || 'Chưa có tiêu đề'}</span>
+                        <span className="inline-flex max-w-full items-center gap-1 text-xs font-medium text-fg-secondary">
+                          <Folder aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-brand" />
+                          <span className="truncate">
+                            {ef.key ? `${folderName(ef.key)}${ef.auto ? ' · tự động' : ''}` : 'Chưa phân loại'}
+                          </span>
+                        </span>
+                        <span className="block text-sm text-fg-muted">
+                          {usage[id]?.length ? `Đang treo (${usage[id].length})` : 'Chưa treo'}
+                        </span>
+                        <span className={`block text-xs font-semibold ${hasDesc ? 'text-brand' : 'text-fg-muted'}`}>
+                          {hasDesc ? 'Đã có mô tả' : 'Chưa có mô tả'}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
 
       {pending && (
         <ConfirmDialog title="Bỏ các thay đổi chưa lưu?" confirmLabel="Bỏ thay đổi" cancelLabel="Tiếp tục sửa" onConfirm={confirmDiscard} onCancel={cancelDiscard}>

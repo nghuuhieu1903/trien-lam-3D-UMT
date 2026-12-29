@@ -22,42 +22,198 @@ html, body {
   to { transform: scale(1) translateY(0); opacity: 1; }
 }
 
-/* Giao diện quản trị Gentelella v4 (chỉ dùng biến token từ tokens.css, không ảnh hưởng Tour 3D) */
-.admin-gentelella {
-  --color-brand: var(--primitive-color-emerald-600);
-  --color-brand-subtle: var(--primitive-color-emerald-50);
-  --color-canvas: var(--primitive-color-gslate-100);
-  --color-surface: var(--primitive-color-neutral-0);
-  --color-surface-hover: var(--primitive-color-gslate-50);
-  --color-surface-muted: var(--primitive-color-gslate-100);
-  --color-fg: var(--primitive-color-gslate-900);
-  --color-fg-secondary: var(--primitive-color-gslate-700);
-  --color-fg-muted: var(--primitive-color-gslate-500);
-  --color-fg-subtle: var(--primitive-color-gslate-400);
-  --color-line: var(--primitive-color-gslate-200);
-  --color-line-strong: var(--primitive-color-gslate-300);
+/* Chất liệu kính mờ ấm chuẩn Glassy Dashboard v58 (chỉ dùng biến token từ tokens.css) */
+.glass-shell-glow {
+  background-image:
+    radial-gradient(62% 54% at 86% 14%, rgb(var(--color-glass-gold) / 0.22) 0%, transparent 72%),
+    linear-gradient(135deg, rgb(var(--color-glass-shell) / 0.52) 0%, rgb(var(--color-glass-card-warm) / 0.36) 58%, rgb(var(--color-glass-shell) / 0.48) 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgb(var(--color-glass-border) / 0.88),
+    0 36px 85px -32px rgb(var(--color-glass-ink) / 0.48);
 }
 
-.admin-gentelella.dark {
+.glass-bento-card {
+  box-shadow:
+    inset 0 1px 0 rgb(var(--color-glass-border) / 0.84),
+    0 18px 38px -26px rgb(var(--color-glass-ink) / 0.26);
+}
+
+.glass-dark-stack {
+  box-shadow:
+    inset 0 1px 0 rgb(var(--color-glass-border) / 0.14),
+    0 22px 44px -20px rgb(var(--color-glass-ink) / 0.65);
+}
+
+.glass-hatch {
+  background-color: rgb(var(--color-glass-card) / 0.38);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(var(--color-glass-ink) / 0.09) 0px,
+    rgb(var(--color-glass-ink) / 0.09) 2px,
+    transparent 2px,
+    transparent 7px
+  );
+}
+
+.glass-portal-scope ::selection {
+  background: rgb(var(--color-glass-gold) / 0.55);
+  color: rgb(var(--color-glass-ink));
+}
+
+.glass-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--color-glass-ink) / 0.24) transparent;
+}
+.glass-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.glass-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.glass-scroll::-webkit-scrollbar-thumb {
+  background: rgb(var(--color-glass-ink) / 0.22);
+  border-radius: 9999px;
+}
+
+/* Giao diện quản trị kính lỏng theo Dashboard V7, màu nhận diện UMT (chỉ dùng biến token, không ảnh hưởng Tour 3D).
+   Ảnh nền: đặt file vào public/admin/ rồi đổi --admin-backdrop-image: none thành url('/admin/<tên file>'). */
+.admin-v7 {
+  --admin-backdrop-image: none;
+  --admin-sheet-alpha: 0.95;
+  --admin-card-alpha: 0.76;
+  --radius-control: 0.8125rem;
+  --radius-panel: 1.375rem;
+  --radius-card: 1.375rem;
+  --color-brand: var(--primitive-color-navy-500);
+  --color-brand-foreground: var(--primitive-color-neutral-0);
+  --color-brand-subtle: var(--primitive-color-navy-100);
+  --color-success: var(--primitive-color-emerald-700);
+  --color-success-hover: var(--primitive-color-emerald-900);
+  --color-success-soft: var(--primitive-color-emerald-100);
+  --color-success-strong: var(--primitive-color-emerald-900);
+  --color-success-foreground: var(--primitive-color-neutral-0);
+  --color-accent: var(--primitive-color-cyan-800);
+  --color-canvas: var(--primitive-color-navy-950);
+  --color-overlay: var(--primitive-color-navy-950);
+  --color-surface: var(--primitive-color-neutral-0);
+  --color-surface-hover: var(--primitive-color-navy-50);
+  --color-surface-muted: var(--primitive-color-navy-50);
+  --color-fg: var(--primitive-color-navy-ink);
+  --color-fg-secondary: var(--primitive-color-gslate-800);
+  --color-fg-muted: var(--primitive-color-gslate-700);
+  --color-fg-subtle: var(--primitive-color-gslate-600);
+  --color-line: var(--primitive-color-navy-200);
+  --color-line-strong: var(--primitive-color-navy-300);
+  --color-warning: var(--primitive-color-ochre-600);
+  --color-warning-soft: var(--primitive-color-ochre-100);
+  --color-warning-foreground: var(--primitive-color-red-700);
+  --color-sidebar-fg: var(--primitive-color-navy-50);
+  --color-sidebar-muted: var(--primitive-color-navy-200);
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--color-fg) / 0.35) transparent;
+}
+
+.admin-v7.dark {
   color-scheme: dark;
-  --color-brand: var(--primitive-color-emerald-400);
-  --color-brand-subtle: var(--primitive-color-emerald-900);
-  --color-success: var(--primitive-color-emerald-500);
-  --color-success-hover: var(--primitive-color-emerald-400);
+  --admin-card-alpha: 0.82;
+  --color-brand: var(--primitive-color-cyan-400);
+  --color-brand-foreground: var(--primitive-color-navy-950);
+  --color-brand-subtle: var(--primitive-color-navy-500);
+  --color-success: var(--primitive-color-emerald-400);
+  --color-success-hover: var(--primitive-color-emerald-500);
   --color-success-soft: var(--primitive-color-emerald-900);
-  --color-success-strong: var(--primitive-color-emerald-400);
-  --color-canvas: var(--primitive-color-gslate-950);
-  --color-surface: var(--primitive-color-gslate-850);
-  --color-surface-hover: var(--primitive-color-gslate-800);
-  --color-surface-muted: var(--primitive-color-gslate-900);
-  --color-fg: var(--primitive-color-gslate-100);
-  --color-fg-secondary: var(--primitive-color-gslate-300);
-  --color-fg-muted: var(--primitive-color-gslate-400);
-  --color-fg-subtle: var(--primitive-color-gslate-500);
-  --color-line: var(--primitive-color-gslate-800);
-  --color-line-strong: var(--primitive-color-gslate-700);
-  --color-warning-soft: var(--primitive-color-navy-900);
+  --color-success-strong: var(--primitive-color-emerald-100);
+  --color-success-foreground: var(--primitive-color-navy-950);
+  --color-accent: var(--primitive-color-navy-200);
+  --color-surface: var(--primitive-color-navy-700);
+  --color-surface-hover: var(--primitive-color-navy-500);
+  --color-surface-muted: var(--primitive-color-navy-800);
+  --color-fg: var(--primitive-color-navy-50);
+  --color-fg-secondary: var(--primitive-color-navy-100);
+  --color-fg-muted: var(--primitive-color-navy-200);
+  --color-fg-subtle: var(--primitive-color-navy-300);
+  --color-line: var(--primitive-color-navy-500);
+  --color-line-strong: var(--primitive-color-navy-400);
+  --color-primary-strong: var(--primitive-color-red-300);
+  --color-warning: var(--primitive-color-amber-400);
+  --color-warning-soft: var(--primitive-color-ochre-900);
   --color-warning-foreground: var(--primitive-color-amber-400);
+}
+
+.admin-backdrop {
+  background:
+    var(--admin-backdrop-image) center / cover no-repeat,
+    radial-gradient(55% 65% at 104% 30%, rgb(var(--primitive-color-red-800) / 0.75) 0%, transparent 62%),
+    radial-gradient(60% 60% at 4% 6%, rgb(var(--primitive-color-cyan-800) / 0.8) 0%, transparent 68%),
+    linear-gradient(160deg, rgb(var(--primitive-color-navy-500)), rgb(var(--primitive-color-navy-800)) 48%, rgb(var(--primitive-color-navy-500)));
+}
+
+/* Kính mờ đặt ở ::before: backdrop-filter trên chính phần tử sẽ nhốt các lớp phủ position: fixed bên trong nó.
+   Phần tử dùng lớp này phải có position và z-index riêng. */
+.admin-dark-glass {
+  border: 1px solid rgb(var(--primitive-color-navy-200) / 0.36);
+  color: rgb(var(--color-sidebar-fg));
+  box-shadow: inset 0 1px 0 rgb(var(--primitive-color-neutral-0) / 0.2), 0 14px 40px rgb(var(--primitive-color-navy-950) / 0.25);
+}
+.admin-dark-glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgb(var(--primitive-color-navy-500) / 0.78), rgb(var(--primitive-color-navy-600) / 0.8) 30%, rgb(var(--primitive-color-navy-700) / 0.84));
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+.admin-dark-glass :focus-visible { outline-color: rgb(var(--primitive-color-cyan-400)); }
+
+.admin-nav-active {
+  border-color: rgb(var(--primitive-color-red-400) / 0.6);
+  background: rgb(var(--primitive-color-red-600));
+  color: rgb(var(--primitive-color-neutral-0));
+}
+
+/* Tấm nền nội dung là lớp anh em nằm dưới <main>, để hộp thoại trong <main> vẫn phủ kín màn hình. */
+.admin-sheet-glass {
+  border: 1px solid rgb(var(--primitive-color-neutral-0) / 0.36);
+  background: linear-gradient(135deg,
+    rgb(var(--primitive-color-navy-50) / var(--admin-sheet-alpha)),
+    rgb(var(--primitive-color-navy-100) / var(--admin-sheet-alpha)) 55%,
+    rgb(var(--primitive-color-cyan-100) / var(--admin-sheet-alpha)));
+  backdrop-filter: blur(22px);
+}
+.admin-v7.dark .admin-sheet-glass {
+  border-color: rgb(var(--primitive-color-navy-200) / 0.24);
+  background: linear-gradient(135deg, rgb(var(--primitive-color-navy-800) / 0.9), rgb(var(--primitive-color-navy-900) / 0.92));
+}
+
+/* Ô lồng trong thẻ: sáng hơn thẻ ở cả hai chế độ */
+.admin-inset { background-color: rgb(var(--primitive-color-neutral-0) / 0.5); }
+.admin-v7.dark .admin-inset { background-color: rgb(var(--primitive-color-neutral-0) / 0.08); }
+
+.admin-v7 input[type='file']::file-selector-button {
+  margin-right: 0.625rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid rgb(var(--color-line-strong));
+  border-radius: 9999px;
+  background: rgb(var(--color-surface));
+  color: rgb(var(--color-fg));
+  font-weight: 600;
+  cursor: pointer;
+}
+.admin-v7 input[type='file']::file-selector-button:hover { background: rgb(var(--color-surface-hover)); }
+
+.admin-sheet h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.015em; }
+
+/* Mọi thẻ trong màn quản trị thành kính sáng; bảng nổi (absolute/fixed) giữ nền đặc để dễ đọc. */
+.admin-sheet :is(.rounded-panel, .rounded-card).border.bg-surface:not(.absolute, .fixed *) {
+  background-color: rgb(var(--color-surface) / var(--admin-card-alpha));
+}
+.admin-sheet :is(.rounded-panel, .rounded-card).border-line.bg-surface:not(.absolute, .fixed *) {
+  border-color: rgb(var(--primitive-color-neutral-0) / 0.55);
+}
+.admin-v7.dark .admin-sheet :is(.rounded-panel, .rounded-card).border-line.bg-surface:not(.absolute, .fixed *) {
+  border-color: rgb(var(--primitive-color-navy-200) / 0.18);
 }
 
 @media (prefers-reduced-motion: reduce) {

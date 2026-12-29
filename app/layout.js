@@ -11,8 +11,9 @@ const beVietnam = Be_Vietnam_Pro({
 });
 
 export const metadata = {
-  title: 'Tham quan UMT 360°',
-  description: 'Tham quan khuôn viên tầng trệt UMT bằng mô hình 3D và ảnh 360°',
+  title: 'Không gian Văn hóa Hồ Chí Minh · UMT',
+  description:
+    'Không gian Văn hóa Hồ Chí Minh trực tuyến kết hợp tham quan triển lãm 3D đa tầng và ảnh Panorama 360° tại Trường Đại học Quản lý và Công nghệ TP.HCM (UMT)',
   applicationName: LICENSE_INFO.product,
   authors: [{ name: LICENSE_INFO.owner }],
   creator: LICENSE_INFO.owner,

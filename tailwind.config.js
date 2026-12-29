@@ -11,10 +11,14 @@ const SEMANTIC_COLORS = [
   'line', 'line-strong', 'warning', 'warning-soft', 'warning-foreground',
   'success', 'success-hover', 'success-soft', 'success-strong', 'success-foreground',
   'sidebar', 'sidebar-hover', 'sidebar-fg', 'sidebar-muted', 'sidebar-line', 'chart-violet',
+  'glass-canvas', 'glass-shell', 'glass-card', 'glass-card-warm', 'glass-border',
+  'glass-ink', 'glass-secondary', 'glass-muted',
+  'glass-dark', 'glass-dark-card', 'glass-dark-fg',
+  'glass-gold', 'glass-gold-strong', 'glass-sage',
 ];
 
 module.exports = {
-  content: ['./app/**/*.{js,jsx}', './components/**/*.{js,jsx}'],
+  content: ['./app/**/*.{js,jsx}', './components/**/*.{js,jsx}', './data/**/*.{js,jsx}'],
   theme: {
     extend: {
       colors: Object.fromEntries(SEMANTIC_COLORS.map((n) => [n, tokenColor(n)])),

@@ -12,6 +12,8 @@ import {
   snapDraggedFrame,
 } from '@/lib/admin/frameRecommend';
 import { ImageError, prepareImage } from '@/lib/admin/resizeImage';
+import { aspectRatioStatus } from '@/lib/admin/frameCrop';
+import { FOLDER_ALL, FOLDER_UNFILED, buildFolderTree, matchesFolder } from '@/lib/admin/imageFolders';
 import {
   addExplicitFrame,
   addFrame,
@@ -27,6 +29,7 @@ import {
 import { safeExternalUrl } from '@/lib/data/schema';
 import { applyOverride, loadPiece, roomUrl, shellUrl } from '@/lib/rooms/loader';
 import ConfirmDialog from './ConfirmDialog';
+import FrameCropModal from './FrameCropModal';
 import ImageConfigFields from './ImageConfigFields';
 import { btnDanger, btnPrimary, btnSecondary, focusRing, inputCls } from './ui';
 
@@ -393,39 +396,157 @@ function Plan({
   );
 }
 
-function Preview({ frame, image, entry, onFocus }) {
-  const aspect = frame.w && frame.h ? frame.w / frame.h : 1;
-  const fx = entry.focusX ?? 0.5;
-  const fy = entry.focusY ?? 0.5;
+function Preview({
+  frame,
+  image,
+  imageId,
+  entry,
+  isTempPreview = false,
+  onFocus,
+  onOpenCrop,
+  onAssignPreview,
+  onClearPreview,
+}) {
+  const frameW = frame.w > 0 ? frame.w : 1;
+  const frameH = frame.h > 0 ? frame.h : 1;
+  const aspect = frameW / frameH;
+  const hasImage = Boolean(image && imageId);
+  const fx = isTempPreview ? 0.5 : (entry?.focusX ?? 0.5);
+  const fy = isTempPreview ? 0.5 : (entry?.focusY ?? 0.5);
+  const ratio = hasImage ? aspectRatioStatus(image.w, image.h, frameW, frameH) : null;
+
   const setFrom = (e) => {
+    if (!hasImage || isTempPreview || !onFocus) return;
     const r = e.currentTarget.getBoundingClientRect();
     onFocus(round2((e.clientX - r.left) / r.width), round2((e.clientY - r.top) / r.height));
   };
   const onKey = (e) => {
+    if (!hasImage || isTempPreview || !onFocus) return;
     const step = { ArrowLeft: [-0.05, 0], ArrowRight: [0.05, 0], ArrowUp: [0, -0.05], ArrowDown: [0, 0.05] }[e.key];
     if (!step) return;
     e.preventDefault();
     onFocus(round2(fx + step[0]), round2(fy + step[1]));
   };
+
   return (
-    <div className="space-y-2">
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label="Xem trước khung. Bấm vào ảnh hoặc dùng phím mũi tên để chọn điểm giữ lại"
-        onClick={setFrom}
-        onKeyDown={onKey}
-        data-testid="frame-preview"
-        style={{ aspectRatio: String(aspect) }}
-        className={`relative max-h-72 w-full max-w-md cursor-crosshair overflow-hidden rounded-control border border-line-strong bg-surface-muted ${focusRing}`}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={thumb(entry.imageId)} alt="" draggable={false} className="h-full w-full object-cover" style={{ objectPosition: `${fx * 100}% ${fy * 100}%` }} />
-        <span aria-hidden="true" className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary-foreground bg-primary" style={{ left: `${fx * 100}%`, top: `${fy * 100}%` }} />
+    <div className="space-y-3 rounded-card border border-line bg-surface-muted p-4" data-testid="frame-preview-box">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-fg-muted">
+          <span className="rounded-control border border-line bg-surface px-2 py-0.5 text-fg">
+            {frameW.toFixed(2)}m × {frameH.toFixed(2)}m · Tỉ lệ {aspect.toFixed(2)}:1
+          </span>
+          {isTempPreview && (
+            <span className="rounded-control border border-brand bg-brand-subtle px-2 py-0.5 font-bold text-brand">
+              Đang xem thử trước khi gắn
+            </span>
+          )}
+          {ratio && (
+            <span
+              className={`rounded-control border px-2 py-0.5 font-semibold ${
+                ratio.severity === 'ok'
+                  ? 'border-success/40 bg-success/10 text-success'
+                  : 'border-warning bg-warning-soft text-warning-foreground'
+              }`}
+            >
+              {ratio.label}
+            </span>
+          )}
+        </div>
+        {hasImage && onOpenCrop && (
+          <button
+            type="button"
+            onClick={() => onOpenCrop(imageId, image)}
+            data-testid="open-crop-btn"
+            className={`${btnSecondary} px-3 py-1.5 text-xs`}
+          >
+            ✂ Cắt ghép vừa tỉ lệ
+          </button>
+        )}
       </div>
-      <p className="text-sm text-fg-muted">
-        Điểm giữ lại: {Math.round(fx * 100)}% ngang, {Math.round(fy * 100)}% dọc{image?.title ? ` · ${image.title}` : ''}
-      </p>
+
+      {/* Mô phỏng khung tranh thật trên tường / standee */}
+      <div className="flex flex-col items-center justify-center rounded-control border border-dashed border-line-strong bg-canvas p-4">
+        <div className="rounded-control border-4 border-line-strong bg-surface p-1 shadow-md">
+          {hasImage ? (
+            <div
+              role={!isTempPreview ? 'button' : undefined}
+              tabIndex={!isTempPreview ? 0 : undefined}
+              aria-label={
+                isTempPreview
+                  ? 'Xem trước ảnh thử trong khung'
+                  : 'Xem trước khung. Bấm vào ảnh hoặc dùng phím mũi tên để chọn điểm giữ lại'
+              }
+              onClick={setFrom}
+              onKeyDown={onKey}
+              data-testid="frame-preview"
+              style={{
+                aspectRatio: String(aspect),
+                width: aspect >= 1 ? 'min(100%, 340px)' : `${Math.round(Math.min(260, 260 * aspect))}px`,
+              }}
+              className={`relative max-h-72 overflow-hidden rounded-control bg-surface-muted ${!isTempPreview ? `cursor-crosshair ${focusRing}` : ''}`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={thumb(imageId)}
+                alt=""
+                draggable={false}
+                className="h-full w-full object-cover"
+                style={{ objectPosition: `${fx * 100}% ${fy * 100}%` }}
+              />
+              {!isTempPreview && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary-foreground bg-primary"
+                  style={{ left: `${fx * 100}%`, top: `${fy * 100}%` }}
+                />
+              )}
+            </div>
+          ) : (
+            <div
+              data-testid="frame-preview-empty"
+              style={{
+                aspectRatio: String(aspect),
+                width: aspect >= 1 ? 'min(100%, 300px)' : `${Math.round(Math.min(240, 240 * aspect))}px`,
+              }}
+              className="flex max-h-64 flex-col items-center justify-center gap-1 rounded-control bg-surface-muted p-4 text-center"
+            >
+              <span className="text-xs font-extrabold uppercase tracking-wider text-fg-muted">
+                {frame.kind === 'standee' ? 'Standee trống' : 'Khung tranh trống'}
+              </span>
+              <span className="text-[11px] text-fg-subtle">
+                Bấm “Xem thử” hoặc chọn ảnh bên dưới để xem trước trong khung này
+              </span>
+            </div>
+          )}
+        </div>
+        {frame.kind === 'standee' && (
+          <div aria-hidden="true" className="mt-1 h-2 w-24 rounded-full bg-line-strong" />
+        )}
+      </div>
+
+      {hasImage ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
+          <span>
+            {isTempPreview
+              ? `Ảnh xem thử: ${image.title || 'Chưa có tiêu đề'}${image.w && image.h ? ` (${image.w} × ${image.h} px)` : ''}`
+              : `Điểm giữ lại: ${Math.round(fx * 100)}% ngang, ${Math.round(fy * 100)}% dọc${image.title ? ` · ${image.title}` : ''}`}
+          </span>
+          {isTempPreview && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={onAssignPreview} className={`${btnPrimary} px-3 py-1.5 text-xs`}>
+                Gắn ảnh này vào khung
+              </button>
+              <button type="button" onClick={onClearPreview} className={`${btnSecondary} px-3 py-1.5 text-xs`}>
+                Đóng xem thử
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-fg-muted">
+          Đây là tỉ lệ thực tế của khung trong không gian 3D. Khi chọn ảnh, bạn có thể xem trước và cắt ghép cho vừa khít khung.
+        </p>
+      )}
     </div>
   );
 }
@@ -457,6 +578,10 @@ export default function FrameAssigner({ onDirtyChange }) {
   const [manualShowRec, setManualShowRec] = useState(false);
   const [draggingImage, setDraggingImage] = useState(null);
   const [draggingFrameId, setDraggingFrameId] = useState(null);
+  const [previewPickId, setPreviewPickId] = useState('');
+  const [hoverPickId, setHoverPickId] = useState('');
+  const [cropTarget, setCropTarget] = useState(null); // { frame, imageId, image }
+  const [pickerFolder, setPickerFolder] = useState(FOLDER_ALL);
 
   const frameDirty = useMemo(() => !samePieces(frames, saved), [frames, saved]);
   const isShell = sel === 'shell';
@@ -538,6 +663,14 @@ export default function FrameAssigner({ onDirtyChange }) {
     () => Object.entries(images).sort((a, b) => String(b[1].createdAt).localeCompare(String(a[1].createdAt))),
     [images],
   );
+  const folderTree = useMemo(
+    () => buildFolderTree(boot?.site, boot?.layout, ROOM_NAMES),
+    [boot?.site, boot?.layout],
+  );
+  const pickerImages = useMemo(
+    () => imageList.filter(([id, img]) => matchesFolder(pickerFolder, id, img, { frames })),
+    [imageList, pickerFolder, frames],
+  );
 
   const list = plan ? plan.frames.map((f, i) => ({ ...f, n: i + 1 })) : [];
   const current = list.find((f) => f.id === selFrame);
@@ -553,6 +686,9 @@ export default function FrameAssigner({ onDirtyChange }) {
     setMetaError('');
     setMetaSaved(false);
     setUploadError('');
+    setPreviewPickId('');
+    setHoverPickId('');
+    setCropTarget(null);
   }, [selFrame, curImageId, loadTick]);
 
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
@@ -789,11 +925,44 @@ export default function FrameAssigner({ onDirtyChange }) {
     setUploadError('');
     try {
       const { large, small, w, h } = await prepareImage(file);
-      const res = await uploadImage({ large, small, meta: { title: baseName(file.name), w, h } });
+      const res = await uploadImage({ large, small, meta: { title: baseName(file.name), folder: pieceKey, w, h } });
       setBoot((b) => (b ? { ...b, images: { ...b.images, [res.imageId]: res.image } } : b));
       assign(frameId, res.imageId);
     } catch (e) {
       setUploadError(e instanceof ImageError || e.status ? e.message : `File ${file.name}: ${e.message}`);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function applyCroppedToFrame({ large, small, w, h, sourceImage }) {
+    if (!cropTarget?.frame) return;
+    const targetFrameId = cropTarget.frame.id;
+    setUploading(true);
+    setUploadError('');
+    try {
+      const baseTitle = (sourceImage?.title || 'Ảnh trưng bày').trim();
+      const title = baseTitle.includes('(đã cắt)') ? baseTitle : `${baseTitle} (đã cắt)`;
+      const meta = {
+        title: title.slice(0, 120),
+        caption: sourceImage?.caption || '',
+        author: sourceImage?.author || '',
+        year: sourceImage?.year || '',
+        link: sourceImage?.link || '',
+        folder: pieceKey,
+        w,
+        h,
+      };
+      const res = await uploadImage({ large, small, meta });
+      setBoot((b) => (b ? { ...b, images: { ...b.images, [res.imageId]: res.image } } : b));
+      patchEntry(targetFrameId, { imageId: res.imageId, focusX: 0.5, focusY: 0.5 });
+      setPreviewPickId('');
+      setHoverPickId('');
+      setCropTarget(null);
+      setNotice('Đã cắt ghép ảnh vừa tỉ lệ và gắn vào khung. Nhớ bấm "Lưu" để xuất bản lên tour.');
+    } catch (e) {
+      setUploadError(e instanceof ImageError || e.status ? e.message : `Không thể lưu ảnh đã cắt: ${e.message}`);
+      throw e;
     } finally {
       setUploading(false);
     }
@@ -1070,10 +1239,38 @@ export default function FrameAssigner({ onDirtyChange }) {
                   </label>
                 </div>
                 {uploadError && <p role="alert" className="text-sm font-semibold text-warning-foreground">{uploadError}</p>}
+                {(() => {
+                  const activePreviewId = previewPickId || hoverPickId || '';
+                  const isTempPreview = Boolean(activePreviewId && images[activePreviewId] && activePreviewId !== curImageId);
+                  const shownImageId = isTempPreview ? activePreviewId : (curImage ? curImageId : '');
+                  const shownImage = shownImageId ? images[shownImageId] : null;
+                  return (
+                    <Preview
+                      frame={current}
+                      image={shownImage}
+                      imageId={shownImageId}
+                      entry={curEntry}
+                      isTempPreview={isTempPreview}
+                      onFocus={(x, y) => patchEntry(current.id, { ...curEntry, focusX: x, focusY: y })}
+                      onOpenCrop={(imgId, imgObj) => setCropTarget({ frame: current, imageId: imgId, image: imgObj })}
+                      onAssignPreview={() => {
+                        const targetId = activePreviewId;
+                        setPreviewPickId('');
+                        setHoverPickId('');
+                        if (targetId) assignGuarded(current.id, targetId);
+                      }}
+                      onClearPreview={() => {
+                        setPreviewPickId('');
+                        setHoverPickId('');
+                      }}
+                    />
+                  );
+                })()}
                 {curEntry && curImage && (
                   <>
-                    <Preview frame={current} image={curImage} entry={curEntry} onFocus={(x, y) => patchEntry(current.id, { ...curEntry, focusX: x, focusY: y })} />
-                    <button type="button" onClick={() => guardMeta(() => patchEntry(current.id, null))} className={btnDanger}>Gỡ ảnh</button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button type="button" onClick={() => guardMeta(() => patchEntry(current.id, null))} className={btnDanger}>Gỡ ảnh</button>
+                    </div>
 
                     <div className="space-y-4 rounded-panel border border-line bg-surface-muted p-4" data-testid="frame-meta-form">
                       <div className="flex items-center justify-between gap-2">
@@ -1102,39 +1299,116 @@ export default function FrameAssigner({ onDirtyChange }) {
                     <button type="button" onClick={() => patchEntry(current.id, null)} className={btnDanger}>Gỡ ảnh</button>
                   </div>
                 )}
-                {!curEntry && <p className="text-fg-muted">Khung đang trống. Bấm tải ảnh mới ở trên, chọn một ảnh bên dưới, hoặc kéo ảnh thả vào khung trên sơ đồ.</p>}
+                {!curEntry && <p className="text-fg-muted">Khung đang trống. Bấm tải ảnh mới ở trên, rê chuột / bấm “Xem thử” ảnh bên dưới để xem trước trong khung, hoặc kéo ảnh thả vào sơ đồ.</p>}
                 <div>
-                  <h3 className="mb-2 font-bold text-fg">Chọn ảnh từ kho</h3>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-bold text-fg">Chọn ảnh từ kho</h3>
+                    {imageList.length > 0 && (
+                      <select
+                        aria-label="Lọc kho ảnh theo thư mục phòng"
+                        data-testid="picker-folder-filter"
+                        value={pickerFolder}
+                        onChange={(e) => setPickerFolder(e.target.value)}
+                        className={`${inputCls} w-auto max-w-[260px] py-1.5 text-sm`}
+                      >
+                        <option value={FOLDER_ALL}>Tất cả kho ảnh ({imageList.length})</option>
+                        <option value={pieceKey}>
+                          Thư mục hiện tại ({sel === 'shell' ? `Sảnh – ${floor?.name || `Tầng ${floorId}`}` : (ROOM_NAMES[sel] || sel)})
+                        </option>
+                        <option value={FOLDER_UNFILED}>Chưa phân loại</option>
+                        {folderTree.map((fl) => (
+                          <optgroup key={fl.floorId} label={fl.floorName}>
+                            {fl.folders.map((fo) => (
+                              <option key={fo.key} value={fo.key}>{fo.label}</option>
+                            ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                    )}
+                  </div>
                   {imageList.length === 0 ? (
                     <p className="text-fg-muted">Kho chưa có ảnh. Hãy tải ảnh lên ở nút phía trên hoặc thẻ Kho ảnh.</p>
+                  ) : pickerImages.length === 0 ? (
+                    <div className="flex flex-wrap items-center gap-3 rounded-control border border-line bg-surface-muted p-3 text-sm text-fg-muted">
+                      <span>Thư mục này chưa có ảnh nào.</span>
+                      <button
+                        type="button"
+                        onClick={() => setPickerFolder(FOLDER_ALL)}
+                        className={`${btnSecondary} px-3 py-1 text-xs`}
+                      >
+                        Xem tất cả kho ảnh
+                      </button>
+                    </div>
                   ) : (
                     <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5" data-testid="picker-grid">
-                      {imageList.map(([id, img]) => (
-                        <li key={id}>
-                          <button
-                            type="button"
-                            draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData(DRAG_TYPE, id);
-                              e.dataTransfer.effectAllowed = 'copy';
-                              setDraggingImage(img);
-                            }}
-                            onDragEnd={() => {
-                              setDraggingImage(null);
-                              setDraggingFrameId(null);
-                            }}
-                            onClick={() => assignGuarded(current.id, id)}
-                            aria-pressed={curEntry?.imageId === id}
-                            aria-label={`Chọn ảnh ${img.title || 'chưa có tiêu đề'}`}
-                            data-image-id={id}
-                            className={`block min-h-touch w-full overflow-hidden rounded-card border text-left transition-colors duration-fast hover:bg-surface-hover ${focusRing} ${curEntry?.imageId === id ? 'border-success ring-1 ring-success/40' : 'border-line'}`}
+                      {pickerImages.map(([id, img]) => {
+                        const isAssigned = curEntry?.imageId === id;
+                        const isPreviewing = previewPickId === id;
+                        return (
+                          <li
+                            key={id}
+                            className={`flex flex-col overflow-hidden rounded-card border transition-colors duration-fast ${
+                              isAssigned
+                                ? 'border-success ring-1 ring-success/40'
+                                : isPreviewing
+                                  ? 'border-brand ring-1 ring-brand/40'
+                                  : 'border-line'
+                            }`}
+                            onMouseEnter={() => { if (!previewPickId && id !== curImageId) setHoverPickId(id); }}
+                            onMouseLeave={() => { if (hoverPickId === id) setHoverPickId(''); }}
                           >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={thumb(id)} alt="" loading="lazy" draggable={false} className="aspect-square w-full bg-surface-muted object-cover" />
-                            <span className="block truncate p-2 text-sm font-semibold text-fg">{img.title || 'Chưa có tiêu đề'}</span>
-                          </button>
-                        </li>
-                      ))}
+                            <button
+                              type="button"
+                              draggable
+                              onDragStart={(e) => {
+                                e.dataTransfer.setData(DRAG_TYPE, id);
+                                e.dataTransfer.effectAllowed = 'copy';
+                                setDraggingImage(img);
+                              }}
+                              onDragEnd={() => {
+                                setDraggingImage(null);
+                                setDraggingFrameId(null);
+                              }}
+                              onClick={() => {
+                                setPreviewPickId('');
+                                setHoverPickId('');
+                                assignGuarded(current.id, id);
+                              }}
+                              aria-pressed={isAssigned}
+                              aria-label={`Chọn ảnh ${img.title || 'chưa có tiêu đề'}`}
+                              data-image-id={id}
+                              className={`block min-h-touch w-full text-left transition-colors duration-fast hover:bg-surface-hover ${focusRing}`}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={thumb(id)} alt="" loading="lazy" draggable={false} className="aspect-square w-full bg-surface-muted object-cover" />
+                              <span className="block truncate px-2 pt-2 text-sm font-semibold text-fg">{img.title || 'Chưa có tiêu đề'}</span>
+                            </button>
+                            <div className="flex items-center gap-1 px-2 pb-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewPickId((cur) => (cur === id ? '' : id))}
+                                data-preview-image-id={id}
+                                className={`flex-1 rounded-control border px-1.5 py-1 text-[11px] font-semibold transition-colors ${focusRing} ${
+                                  isPreviewing
+                                    ? 'border-brand bg-brand-subtle text-brand'
+                                    : 'border-line bg-surface-muted text-fg-muted hover:bg-surface-hover hover:text-fg'
+                                }`}
+                              >
+                                {isPreviewing ? 'Đang xem' : 'Xem thử'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setCropTarget({ frame: current, imageId: id, image: img })}
+                                title="Cắt ghép ảnh này cho vừa tỉ lệ khung"
+                                data-crop-image-id={id}
+                                className={`rounded-control border border-line bg-surface-muted px-1.5 py-1 text-[11px] font-semibold text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg ${focusRing}`}
+                              >
+                                ✂ Cắt
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -1205,6 +1479,16 @@ export default function FrameAssigner({ onDirtyChange }) {
             )}
           </div>
         </div>
+      )}
+
+      {cropTarget && (
+        <FrameCropModal
+          frame={cropTarget.frame}
+          imageId={cropTarget.imageId}
+          image={cropTarget.image}
+          onClose={() => setCropTarget(null)}
+          onApply={applyCroppedToFrame}
+        />
       )}
 
       {pending && (

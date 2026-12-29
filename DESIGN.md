@@ -11,7 +11,7 @@ Một chuyến dạo **tươi sáng, thân thiện** qua tòa nhà UMT (Tầng 1
 Ba “tâm trạng” song song:
 - **Mô hình 3D (`/`)** – không gian kiến trúc có vật liệu **PBR** (`MeshStandardMaterial`, texture CC0 dùng chung, uv theo mét), tone mapping **Neutral** + phản chiếu môi trường `RoomEnvironment` (`lib/world/renderLook.js`), bóng nắng mềm. Sàn gạch kem, tường ngà, gỗ mật ong ấm, cỏ non, nhân vật hoạt hình dễ thương. Trần/tường gần camera được **cắt (cutaway)** để luôn nhìn rõ người chơi. Máy vẽ bằng CPU (SwiftShader / llvmpipe) tự hạ xuống vật liệu Lambert, bỏ PMREM. Lớp HUD phủ lên **sáng, tối giản**: nút tròn trắng ở góc, nhãn viên thuốc, bảng thông tin trắng.
 - **Ảnh 360° thật** – điện ảnh, tập trung vào ảnh; giao diện **kính mờ xanh đêm sẫm** (`bg-overlay/80–95` + blur) để chữ nổi trên mọi bức ảnh.
-- **Trang quản trị (`/admin`)** – phong cách dashboard **Gentelella v4**: sidebar xám xanh đậm, màu nhấn **Emerald**, mặc định **giao diện tối** (có nút chuyển sáng/tối, lưu ở `localStorage: umt_admin_theme`). Bảng màu admin được ghi đè cục bộ trong lớp `.admin-gentelella` / `.admin-gentelella.dark` (`app/globals.css`), **không ảnh hưởng tour 3D**.
+- **Trang quản trị (`/admin`)** – phong cách **kính lỏng Dashboard V7, màu nhận diện UMT**: thanh bên và thanh trên bằng kính xanh UMT, mục đang chọn màu đỏ UMT, nội dung là tấm nền xanh nhạt chứa các thẻ trắng. Mặc định **giao diện sáng** (có nút chuyển sáng/tối, lưu ở `localStorage: umt_admin_theme_v7`). Bảng màu ghi đè cục bộ trong `.admin-v7` / `.admin-v7.dark` (`app/globals.css`), **không ảnh hưởng tour 3D**. Ảnh nền: đặt file vào `public/admin/`, rồi đổi biến `--admin-backdrop-image` trong `.admin-v7`.
 
 Tinh thần chung của tour: *“Ít nút, chữ to, một màu nhấn”* – Đỏ UMT chỉ dành cho hành động quan trọng nhất trên màn hình.
 
@@ -45,15 +45,17 @@ Tinh thần chung của tour: *“Ít nút, chữ to, một màu nhấn”* – 
 - `sky` **`#ACE5F4`** → Cyan **`#53C8E9`** → **`#3C90A8`** – dải chuyển nền “bầu trời” của MAP VIEW.
 - `warning` **`#F59E0B`** / `warning-soft` **`#FBBF24`** – chế độ đo hotspot, nút nguy hiểm trong admin.
 
-### Bảng màu trang quản trị (Gentelella v4)
-| Vai trò | Sáng | Tối (mặc định) | Token |
+### Bảng màu trang quản trị (Dashboard V7)
+| Vai trò | Sáng (mặc định) | Tối | Token |
 |---|---|---|---|
-| Nhấn chính / nút lưu | Emerald `#10B981` (hover `#059669`, nhấn `#047857`) | Emerald `#10B981` (hover `#34D399`) | `success`, `success-hover`, `success-strong`, `success-soft` |
-| Sidebar & topbar | `#111827`, hover `#1E293B`, chữ `#F1F5F9`, phụ `#94A3B8` | như sáng | `sidebar`, `sidebar-hover`, `sidebar-fg`, `sidebar-muted`, `sidebar-line` |
-| Nền trang | `#F1F5F9` | `#0B1120` | `canvas` (ghi đè) |
-| Thẻ | `#FFFFFF` | `#161F32` | `surface` (ghi đè) |
-| Chữ chính / phụ | `#111827` / `#64748B` | `#F1F5F9` / `#94A3B8` | `fg`, `fg-muted` (ghi đè) |
-| Biểu đồ phụ | Violet `#8B5CF6` | | `chart-violet` |
+| Nhấn, biểu đồ | `navy-500` | `cyan-400` | `brand` (ghi đè) |
+| Mục menu đang chọn | `red-600`, chữ trắng | như sáng | `.admin-nav-active` |
+| Nút chính | `navy-ink`, chữ sáng | `navy-50`, chữ sẫm | `fg` / `surface` |
+| Thanh bên, thanh trên | kính `navy-500` → `navy-700` | như sáng | `.admin-dark-glass`, `sidebar-fg`, `sidebar-muted` |
+| Tấm nền nội dung | `navy-50` → `cyan-100` | `navy-800` → `navy-900` | `.admin-sheet-glass` |
+| Thẻ | trắng, trong suốt một phần | `navy-700` | `surface` (ghi đè) |
+| Thành công | `emerald-700` | `emerald-400` | `success` (ghi đè) |
+| Cảnh báo / nguy hiểm | `ochre-600` / `red-700` | `amber-400` | `warning`, `warning-foreground` |
 
 ### Màu cảnh 3D
 Token `scene-floor` `#F1EBE1` (sàn gạch kem) · `scene-wall` `#F7F3EC` (tường ngà) · `scene-wood` `#D9A35E` (gỗ mật ong) · `scene-grass` `#9FD36B` (cỏ non). Vật liệu bề mặt cụ thể (`floorTile`, `floorPolished`, `floorWood`, `floorCarpet`, `wallPaint`, `wood`, `glass`, `metal`) do `lib/rooms/surfaces.js` quản lý; sàn/vật liệu có thể đổi từ `/admin`.
@@ -62,7 +64,7 @@ Token `scene-floor` `#F1EBE1` (sàn gạch kem) · `scene-wall` `#F7F3EC` (tư�
 - Mỗi màn hình tour **chỉ một vùng đỏ nổi bật** (nút CTA hoặc mục đang chọn).
 - Chữ trắng trên `#ED1B30` đạt 4.4:1 → chỉ cho chữ **đậm, viết hoa, ≥ 16px**; chữ đỏ cỡ nhỏ dùng `text-primary-strong`.
 - Xanh UMT làm nền/khung, đỏ làm điểm – không đặt hai màu sát nhau ở diện tích lớn ngang nhau.
-- Trong admin, Emerald thay vai trò nút chính; Đỏ UMT không dùng cho nút lưu.
+- Trong admin, nút chính màu mực sẫm, màu nhấn là xanh lục; Đỏ UMT chỉ dùng cho lỗi và điểm đang chọn trên sơ đồ.
 
 ## 3. Typography Rules
 
@@ -71,7 +73,7 @@ Token `scene-floor` `#F1EBE1` (sàn gạch kem) · `scene-wall` `#F7F3EC` (tư�
 - **Nhãn danh mục / nút:** đậm (700–800), **viết hoa toàn bộ**, `tracking-wider` – kiểu biển báo. Ví dụ: “TẦNG 1”, “XEM ẢNH 360°”, “MAP VIEW”.
 - **Thân văn bản:** 400, 16–18px, `leading-relaxed`, `text-fg-muted`.
 - **Chữ trong cảnh 3D** (tên khối nhà, bảng, băng rôn, biển, menu…): vẽ canvas qua `ctx.text` + `ctx.fitText` để vừa khung, không tràn/không xuống dòng ngoài ý muốn; nhãn UI 3D không chịu tone mapping. Nội dung sửa được từ `/admin` (Sửa phòng → Nội dung).
-- **Admin:** nhãn nhóm sidebar 11px, đậm, viết hoa, `tracking-wider`, `text-sidebar-muted`.
+- **Admin:** nhãn nhóm thanh bên 12px, đậm vừa, viết thường, `text-sidebar-muted`; mục menu 14px.
 - **Cỡ nhỏ nhất:** 10–11px chỉ cho nhãn sơ đồ / phụ đề admin; chữ đọc chính ≥ 14px.
 
 ## 4. Component Stylings
@@ -97,8 +99,8 @@ Token `scene-floor` `#F1EBE1` (sàn gạch kem) · `scene-wall` `#F7F3EC` (tư�
 * **Sơ đồ mini:** chấm đang chọn `shadow-glow-sm`, quạt hướng nhìn xoay theo camera.
 
 ### Trang quản trị (`components/admin/*`, lớp dùng chung `components/admin/ui.js`)
-* **Sidebar:** `bg-sidebar`, chữ `text-sidebar-fg`, mục hover `bg-sidebar-hover`, viền `border-sidebar-line`; nhóm mục: Dashboard, Ảnh trưng bày (Kho ảnh / Treo ảnh), Bố cục tầng, Sửa phòng, Tầng & thang máy, Tour 360°, Giao diện & 3D, Sao lưu, Đổi mật khẩu. Trên điện thoại sidebar trượt ra với nền `bg-overlay/50`.
-* **Nút:** `btnPrimary` (`bg-success`, hover `success-hover`, nhấn `success-strong`), `btnSecondary` (`bg-surface border-line-strong`), `btnDanger` (viền `warning`); tất cả `min-h-touch rounded-control` + `focusRing`.
+* **Sidebar:** `.admin-dark-glass`, chữ `text-sidebar-fg`, mục đang chọn `.admin-nav-active`; nhóm mục: Dashboard, Ảnh trưng bày (Kho ảnh / Treo ảnh), Bố cục tầng, Sửa phòng, Tầng & thang máy, Tour 360°, Giao diện & 3D, Sao lưu, Đổi mật khẩu. Trên điện thoại sidebar trượt ra với nền `bg-overlay/50`.
+* **Nút:** `btnPrimary` (`bg-fg text-surface`), `btnSecondary` (`bg-surface border-line-strong`), `btnDanger` (viền `warning`); tất cả `min-h-touch rounded-full` + `focusRing`; nhóm chọn một dùng `segmentedCls` / `segmentCls`.
 * **Ô nhập:** `inputCls` – `min-h-touch rounded-control border-line-strong bg-surface`, placeholder `text-fg-subtle`, focus outline 2px `brand`.
 * **Hộp xác nhận (`ConfirmDialog.jsx`), cảnh báo rời trang khi chưa lưu** (`lib/admin/dirty.js`), xem trước 3D (`RoomView3D.jsx`, `/admin/room-preview`) và gizmo kéo/xoay vật thể (`VisualRoomInspector.jsx`).
 
@@ -115,7 +117,7 @@ Token `scene-floor` `#F1EBE1` (sàn gạch kem) · `scene-wall` `#F7F3EC` (tư�
 - **Vùng bấm tối thiểu 44px** (`min-h-touch`, token `size.touch`).
 - **Modal tranh:** chiếm gần trọn màn hình với padding 12 / 24 / 32px theo breakpoint; nhịp dọc bên trong 16 / 24 / 32px.
 - **Lớp chồng (z-order):** cảnh → nhãn 3D → HUD → gợi ý → bản đồ / bảng thông tin / chọn nhân vật (`z-30`) → modal tranh (`z-40`) → lightbox (`z-50`).
-- **Admin:** sidebar cố định bên trái (thu thành ngăn kéo trên điện thoại), topbar cao 56px (`h-14`), nội dung dạng thẻ `rounded-card`.
+- **Admin:** sidebar cố định bên trái (thu thành ngăn kéo trên điện thoại), thanh trên dạng viên thuốc, nội dung dạng thẻ `rounded-panel`.
 - **Logo:** bản chữ trắng + dấu “+” đỏ – cyan trên nền Xanh UMT, hoặc bản chữ xanh trên nền trắng; không đổi màu dấu “+”, không đặt logo lên ảnh rối mà không có nền.
 
 ## 6. Token Cheat-sheet (Tailwind)

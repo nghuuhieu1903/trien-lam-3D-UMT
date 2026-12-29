@@ -3,25 +3,17 @@
 import React, { useCallback, useEffect, useReducer, useState } from 'react';
 import { getSession, logout as apiLogout, setUnauthorizedHandler } from '@/lib/admin/api';
 import { gateReducer, INITIAL_GATE } from '@/lib/admin/gate';
+import { readTheme, themeClass } from '@/lib/admin/theme';
 import LoginForm from './LoginForm';
 
-// Cổng đăng nhập Gentelella v4: chỉ vẽ `children` khi đã có phiên.
+// Cổng đăng nhập: chỉ vẽ `children` khi đã có phiên.
 export default function AdminGate({ children }) {
   const [gate, dispatch] = useReducer(gateReducer, INITIAL_GATE);
   const [fatal, setFatal] = useState(false); // lỗi khi đọc phiên
   const [message, setMessage] = useState('');
-  const [theme, setTheme] = useState('dark');
+  const [theme, setTheme] = useState('light');
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('umt_admin_theme');
-      if (saved === 'light' || saved === 'dark') {
-        setTheme(saved);
-      }
-    } catch {
-      // Bỏ qua lỗi truy cập localStorage
-    }
-  }, []);
+  useEffect(() => setTheme(readTheme()), []);
 
   useEffect(() => {
     let alive = true;
@@ -52,12 +44,12 @@ export default function AdminGate({ children }) {
     dispatch('logout');
   }, []);
 
-  const wrapperCls = `admin-gentelella ${theme === 'dark' ? 'dark' : ''}`;
+  const wrapperCls = themeClass(theme);
 
   if (fatal) {
     return (
       <div className={wrapperCls}>
-        <main className="flex min-h-screen items-center justify-center bg-canvas p-6">
+        <main className="flex min-h-screen items-center justify-center admin-backdrop p-6">
           <div role="alert" className="w-full max-w-md rounded-panel border border-line bg-surface p-6 shadow-xl">
             <p className="font-semibold text-fg">{message}</p>
           </div>
@@ -69,9 +61,9 @@ export default function AdminGate({ children }) {
   if (gate.phase === 'checking') {
     return (
       <div className={wrapperCls}>
-        <main className="flex min-h-screen items-center justify-center bg-canvas text-fg-muted" role="status">
+        <main className="flex min-h-screen items-center justify-center admin-backdrop text-sidebar-fg" role="status">
           <div className="flex items-center gap-3 font-medium">
-            <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-success border-t-transparent" aria-hidden="true" />
+            <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-sidebar-fg border-t-transparent" aria-hidden="true" />
             <span>Đang tải thông tin phiên…</span>
           </div>
         </main>

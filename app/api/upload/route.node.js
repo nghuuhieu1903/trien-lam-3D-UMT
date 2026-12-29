@@ -65,6 +65,7 @@ export const POST = route(async (request) => {
         author: textField(form, 'author'),
         year: textField(form, 'year'),
         link: textField(form, 'link'),
+        folder: textField(form, 'folder'),
         w: sizeField(form, 'w'),
         h: sizeField(form, 'h'),
         createdAt: new Date().toISOString(),

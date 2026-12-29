@@ -152,6 +152,7 @@ describe('DashboardPanel Helpers', () => {
       'components/admin/AdminGate.jsx',
       'components/admin/LoginForm.jsx',
       'components/admin/DashboardPanel.jsx',
+      'components/admin/charts.jsx',
       'components/admin/AdminApp.jsx',
       'app/error.jsx',
       'app/global-error.jsx',

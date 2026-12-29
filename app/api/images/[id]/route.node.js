@@ -4,7 +4,7 @@ import { IMAGE_ID_RE, removeImagePair } from '@/lib/server/images.js';
 import { HttpError } from '@/lib/server/store.js';
 
 const notFound = () => new HttpError(404, 'Không tìm thấy ảnh');
-const TEXT_FIELDS = ['title', 'tag', 'caption', 'description', 'credit', 'achievement', 'author', 'year', 'link'];
+const TEXT_FIELDS = ['title', 'tag', 'caption', 'description', 'credit', 'achievement', 'author', 'year', 'link', 'folder'];
 
 async function imageId(context) {
   const { id } = await context.params;

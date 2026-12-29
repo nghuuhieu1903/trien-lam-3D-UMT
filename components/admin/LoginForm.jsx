@@ -28,29 +28,21 @@ export default function LoginForm({ notice, onSuccess, embedded = false }) {
   const Wrapper = embedded ? 'div' : 'main';
   const wrapperCls = embedded
     ? 'flex w-full items-center justify-center p-4'
-    : 'flex min-h-screen items-center justify-center bg-canvas p-4 md:p-8';
+    : 'flex min-h-screen items-center justify-center admin-backdrop p-4 md:p-8';
 
   return (
     <Wrapper className={wrapperCls}>
       <div className="w-full max-w-md rounded-panel border border-line bg-surface p-6 shadow-2xl md:p-8">
-        <div className="mb-6 flex items-center gap-3 border-b border-line pb-5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-card bg-success text-success-foreground shadow-sm font-black text-2xl">
-            U
+        <div className="mb-6 border-b border-line pb-5 text-center">
+          <div className="mx-auto mb-3 w-fit rounded-card bg-on-overlay px-2">
+            <img src="/panos/umt-logo.png" alt="Logo UMT" className="h-20 w-auto" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-extrabold tracking-tight text-fg">UMT Admin</h1>
-              <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-bold text-success border border-success/30">
-                v4.2
-              </span>
-            </div>
-            <p className="text-xs text-fg-muted">Hệ thống Quản trị Không gian Trưng bày 3D</p>
-          </div>
+          <h1 className="text-xl font-bold text-fg">Quản trị không gian trưng bày 3D</h1>
         </div>
 
         {notice && (
-          <div role="status" className="mb-5 flex items-start gap-2.5 rounded-control border border-line bg-surface-muted p-3 text-xs text-fg-secondary">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-success mt-0.5" aria-hidden="true" />
+          <div role="status" className="mb-5 flex items-start gap-2.5 rounded-control border border-line bg-surface-muted p-3 text-sm text-fg-secondary">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-brand mt-0.5" aria-hidden="true" />
             <span>{notice}</span>
           </div>
         )}
@@ -58,7 +50,7 @@ export default function LoginForm({ notice, onSuccess, embedded = false }) {
         <form onSubmit={submit} className="space-y-5">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label htmlFor="admin-password" className="block text-xs font-bold uppercase tracking-wider text-fg-secondary">
+              <label htmlFor="admin-password" className="block text-sm font-semibold text-fg">
                 Mật khẩu quản trị
               </label>
             </div>
@@ -81,7 +73,7 @@ export default function LoginForm({ notice, onSuccess, embedded = false }) {
           </div>
 
           {error && (
-            <div role="alert" className="rounded-control border border-warning/40 bg-warning-soft/20 p-3 text-xs font-semibold text-warning-foreground">
+            <div role="alert" className="rounded-control border border-warning/40 bg-warning-soft p-3 text-sm font-semibold text-warning-foreground">
               {error}
             </div>
           )}
@@ -95,7 +87,7 @@ export default function LoginForm({ notice, onSuccess, embedded = false }) {
           </button>
         </form>
 
-        <div className="mt-6 border-t border-line pt-4 text-center text-[11px] text-fg-subtle">
+        <div className="mt-6 border-t border-line pt-4 text-center text-xs text-fg-subtle">
           Đại học Quản lý và Công nghệ TP.HCM · UMT
         </div>
       </div>

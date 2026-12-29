@@ -1176,7 +1176,7 @@ export default function RoomEditor({ onDirtyChange }) {
             </p>
           </div>
 
-          <aside className="min-w-0 space-y-4" aria-label="Chi tiết và kiểm tra">
+          <aside className="min-w-0 self-start space-y-4 rounded-panel border border-line bg-surface p-3" aria-label="Chi tiết và kiểm tra">
             <div className="h-72">
               <RoomView3D
                 id={data.isShell ? `shell-${data.floorId}` : keyOf(sel)[1]}

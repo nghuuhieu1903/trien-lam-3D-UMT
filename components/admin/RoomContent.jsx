@@ -179,7 +179,7 @@ export default function RoomContent({ base, edit, isShell, ver, selectedPoint, o
               })}
             </ul>
             {pv ? (
-              <div key={`${sel}:${ver}`} className="space-y-4 rounded-panel border border-line p-4" data-testid="point-form">
+              <div key={`${sel}:${ver}`} className="space-y-4 rounded-panel border border-line bg-surface p-4" data-testid="point-form">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-extrabold text-fg">
                     {pv.isCustom ? `Sửa điểm tự thêm “${pv.title || pv.id}”` : `Sửa điểm “${pointView(base, { points: {} }, sel).title}”`}
@@ -233,7 +233,7 @@ export default function RoomContent({ base, edit, isShell, ver, selectedPoint, o
               {textKeys.map((k) => {
                 const t = textView(base, edit, k);
                 return (
-                  <li key={`${k}:${ver}`} data-text-key={k} className={`space-y-2 rounded-panel border p-3 ${t.edited ? 'border-brand' : 'border-line'}`}>
+                  <li key={`${k}:${ver}`} data-text-key={k} className={`space-y-2 rounded-panel border bg-surface p-3 ${t.edited ? 'border-brand' : 'border-line'}`}>
                     <TextField
                       id={`rc-text-${k.replace(/[^A-Za-z0-9_-]/g, '_')}`}
                       label={t.label}

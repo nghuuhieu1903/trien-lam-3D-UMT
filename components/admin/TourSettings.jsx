@@ -480,7 +480,7 @@ export default function TourSettings({ onDirtyChange }) {
 
   const tabBtnCls = (active) =>
     `inline-flex min-h-touch items-center rounded-control px-4 py-2 text-sm font-semibold transition-colors duration-fast ${focusRing} ${
-      active ? 'bg-primary text-primary-foreground' : 'border border-line bg-surface text-fg-secondary hover:bg-surface-hover'
+      active ? 'bg-fg text-surface' : 'border border-line bg-surface text-fg-secondary hover:bg-surface-hover'
     }`;
 
   return (
@@ -605,7 +605,7 @@ export default function TourSettings({ onDirtyChange }) {
                 type="checkbox"
                 checked={form.branding.showControlsHint}
                 onChange={(e) => updateSettings((s) => ({ ...s, branding: { ...s.branding, showControlsHint: e.target.checked } }))}
-                className="h-5 w-5 accent-primary"
+                className="h-5 w-5 accent-brand"
               />
               Hiện bảng hướng dẫn điều khiển khi mới vào tour
             </label>
@@ -655,7 +655,7 @@ export default function TourSettings({ onDirtyChange }) {
                   step={0.05}
                   value={form.audio.volume}
                   onChange={(e) => updateSettings((s) => ({ ...s, audio: { ...s.audio, volume: Number(e.target.value) } }))}
-                  className="w-full accent-primary"
+                  className="w-full accent-brand"
                 />
               </div>
               <label className="flex min-h-touch cursor-pointer items-center gap-3 text-sm font-semibold text-fg">
@@ -663,7 +663,7 @@ export default function TourSettings({ onDirtyChange }) {
                   type="checkbox"
                   checked={form.audio.autoplay}
                   onChange={(e) => updateSettings((s) => ({ ...s, audio: { ...s.audio, autoplay: e.target.checked } }))}
-                  className="h-5 w-5 accent-primary"
+                  className="h-5 w-5 accent-brand"
                 />
                 Tự động phát nhạc khi vào tour (nếu trình duyệt cho phép)
               </label>
@@ -684,7 +684,7 @@ export default function TourSettings({ onDirtyChange }) {
                   step={0.1}
                   value={form.graphics.maxDprMobile}
                   onChange={(e) => updateSettings((s) => ({ ...s, graphics: { ...s.graphics, maxDprMobile: round2(Number(e.target.value)) } }))}
-                  className="w-full accent-primary"
+                  className="w-full accent-brand"
                 />
               </div>
               <label className="flex min-h-touch cursor-pointer items-center gap-3 text-sm font-semibold text-fg">
@@ -692,7 +692,7 @@ export default function TourSettings({ onDirtyChange }) {
                   type="checkbox"
                   checked={form.graphics.shadowsEnabled}
                   onChange={(e) => updateSettings((s) => ({ ...s, graphics: { ...s.graphics, shadowsEnabled: e.target.checked } }))}
-                  className="h-5 w-5 accent-primary"
+                  className="h-5 w-5 accent-brand"
                 />
                 Bật đổ bóng mềm 3D (tắt để tăng FPS trên máy yếu)
               </label>
@@ -729,7 +729,7 @@ export default function TourSettings({ onDirtyChange }) {
                       },
                     }))}
                     className={`flex min-h-touch items-center justify-between rounded-control border px-4 py-2.5 text-left font-semibold transition-colors duration-fast ${focusRing} ${
-                      active ? 'border-primary bg-primary-soft/15 text-primary-strong' : 'border-line bg-surface text-fg hover:bg-surface-hover'
+                      active ? 'border-brand bg-brand-subtle text-brand' : 'border-line bg-surface text-fg hover:bg-surface-hover'
                     }`}
                   >
                     <span>{preset.label}</span>
@@ -761,7 +761,7 @@ export default function TourSettings({ onDirtyChange }) {
                       ...s,
                       environment: { ...s.environment, [key]: Number(e.target.value) },
                     }))}
-                    className="w-full accent-primary"
+                    className="w-full accent-brand"
                   />
                   <input
                     aria-label={`${label} (số)`}

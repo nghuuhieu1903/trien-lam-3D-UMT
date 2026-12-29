@@ -298,7 +298,7 @@ export default function PhotoTo3DStudio({ onDirtyChange }) {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h2 className="flex items-center gap-2 text-lg font-bold text-fg">
-              <Sparkles className="h-5 w-5 text-primary" />
+              <Sparkles className="h-5 w-5 text-brand" />
               Studio Dựng 3D Từ Ảnh → Page & Unity
             </h2>
             <p className="text-sm text-fg-secondary">
@@ -336,9 +336,9 @@ export default function PhotoTo3DStudio({ onDirtyChange }) {
 
           {/* 3 Vùng Upload Ảnh */}
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="flex cursor-pointer flex-col gap-2 rounded-card border border-dashed border-line-strong bg-surface-muted p-4 transition hover:border-primary">
+            <label className="flex cursor-pointer flex-col gap-2 rounded-card border border-dashed border-line-strong bg-surface-muted p-4 transition hover:border-brand">
               <span className="flex items-center gap-2 text-sm font-semibold text-fg">
-                <MapIcon className="h-4 w-4 text-primary" />
+                <MapIcon className="h-4 w-4 text-brand" />
                 Ảnh sa bàn / sơ đồ mặt bằng
               </span>
               <span className="text-xs text-fg-muted">JPG, PNG, WebP (tối đa 20 MB)</span>
@@ -361,9 +361,9 @@ export default function PhotoTo3DStudio({ onDirtyChange }) {
               </span>
             </label>
 
-            <label className="flex cursor-pointer flex-col gap-2 rounded-card border border-dashed border-line-strong bg-surface-muted p-4 transition hover:border-primary">
+            <label className="flex cursor-pointer flex-col gap-2 rounded-card border border-dashed border-line-strong bg-surface-muted p-4 transition hover:border-brand">
               <span className="flex items-center gap-2 text-sm font-semibold text-fg">
-                <Compass className="h-4 w-4 text-primary" />
+                <Compass className="h-4 w-4 text-brand" />
                 Ảnh 360° (Equirectangular / Pano)
               </span>
               <span className="text-xs text-fg-muted">Tự cắt 6 mặt cubemap + gắn trạm 360°</span>
@@ -387,9 +387,9 @@ export default function PhotoTo3DStudio({ onDirtyChange }) {
             </label>
           </div>
 
-          <label className="flex cursor-pointer flex-col gap-2 rounded-card border border-dashed border-line-strong bg-surface-muted p-4 transition hover:border-primary">
+          <label className="flex cursor-pointer flex-col gap-2 rounded-card border border-dashed border-line-strong bg-surface-muted p-4 transition hover:border-brand">
             <span className="flex items-center gap-2 text-sm font-semibold text-fg">
-              <ImagePlus className="h-4 w-4 text-primary" />
+              <ImagePlus className="h-4 w-4 text-brand" />
               Ảnh chụp nội thất / phối cảnh bổ sung (tối đa 8 ảnh cho AI vẽ chi tiết)
             </span>
             <input
@@ -400,7 +400,7 @@ export default function PhotoTo3DStudio({ onDirtyChange }) {
               onChange={(e) => setRefFiles(Array.from(e.target.files || []).slice(0, 8))}
             />
             {refFiles.length > 0 && (
-              <p className="text-xs font-medium text-primary">
+              <p className="text-xs font-medium text-brand">
                 Đã chọn {refFiles.length} ảnh: {refFiles.map((f) => f.name).join(', ')}
               </p>
             )}
@@ -543,7 +543,7 @@ export default function PhotoTo3DStudio({ onDirtyChange }) {
           {/* Cấu hình đường dẫn Unity tự động */}
           <div className="space-y-3 rounded-panel border border-line bg-surface p-5 shadow-sm">
             <h3 className="flex items-center gap-2 text-base font-bold text-fg">
-              <FolderSync className="h-4 w-4 text-primary" />
+              <FolderSync className="h-4 w-4 text-brand" />
               2. Đẩy trực tiếp sang Unity Editor
             </h3>
             <div>
@@ -561,7 +561,7 @@ export default function PhotoTo3DStudio({ onDirtyChange }) {
             </div>
 
             {result && (
-              <div className="space-y-3 rounded-card border border-primary/30 bg-surface-muted p-4">
+              <div className="space-y-3 rounded-card border border-brand/30 bg-surface-muted p-4">
                 <div className="text-sm font-bold text-fg">
                   Vừa dựng xong: {result.roomName} ({result.roomId})
                 </div>

@@ -536,7 +536,7 @@ function FloorWorkspace({ floor, shell, pieces, metas, listing, placedElsewhere,
         <p className="text-sm text-fg-muted">Kéo phòng để dời (giữ Alt: không bám lưới) · tay nắm tròn để xoay (giữ Alt: xoay tự do) · R xoay 45° · mũi tên dời 0,25 m · Delete bỏ khỏi tầng · Ctrl+Z / Ctrl+Y hoàn tác.</p>
       </div>
 
-      <aside ref={sideRef} aria-label="Danh sách phòng" className={`min-w-0 space-y-5 rounded-panel border p-3 transition-colors duration-fast ${live?.overSide ? 'border-primary bg-primary-soft/20' : 'border-line'}`} data-testid="layout-side">
+      <aside ref={sideRef} aria-label="Danh sách phòng" className={`min-w-0 space-y-5 rounded-panel border p-3 transition-colors duration-fast ${live?.overSide ? 'border-primary bg-primary-soft/20' : 'border-line bg-surface'}`} data-testid="layout-side">
         {dragging && <p className="font-semibold text-fg">Thả vào đây để bỏ phòng khỏi tầng</p>}
         {selRoom && (() => {
           const selPiece = pieces[selRoom.id];

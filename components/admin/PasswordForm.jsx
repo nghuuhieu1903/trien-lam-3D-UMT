@@ -44,7 +44,7 @@ export default function PasswordForm() {
   return (
     <section>
       <h1 className="text-2xl font-extrabold text-fg">Đổi mật khẩu</h1>
-      <form onSubmit={submit} className="mt-4 max-w-sm space-y-4">
+      <form onSubmit={submit} className="mt-4 max-w-md space-y-4 rounded-panel border border-line bg-surface p-5">
         {field('pw-current', 'Mật khẩu hiện tại', current, setCurrent, 'current-password')}
         {field('pw-next', `Mật khẩu mới (ít nhất ${MIN} ký tự)`, next, setNext, 'new-password')}
         {field('pw-confirm', 'Nhập lại mật khẩu mới', confirm, setConfirm, 'new-password')}

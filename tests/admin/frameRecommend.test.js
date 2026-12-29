@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/admin/api', () => import('../../lib/admin/api.js'));
 vi.mock('@/lib/admin/dirty', () => import('../../lib/admin/dirty.js'));
 vi.mock('@/lib/admin/framePlan', () => import('../../lib/admin/framePlan.js'));
+vi.mock('@/lib/admin/frameCrop', () => import('../../lib/admin/frameCrop.js'));
+vi.mock('@/lib/admin/imageFolders', () => import('../../lib/admin/imageFolders.js'));
 vi.mock('@/lib/admin/frameRecommend', () => import('../../lib/admin/frameRecommend.js'));
 vi.mock('@/lib/admin/pieceLoad', () => import('../../lib/admin/pieceLoad.js'));
 vi.mock('@/lib/admin/resizeImage', () => import('../../lib/admin/resizeImage.js'));

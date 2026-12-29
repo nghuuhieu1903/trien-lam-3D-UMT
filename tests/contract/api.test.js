@@ -245,7 +245,7 @@ describe.skipIf(!BASE)('API admin', () => {
     it('PUT /api/images/<id> sửa thông tin', async () => {
       const res = await call(`/api/images/${id}`, {
         method: 'PUT',
-        body: { title: 'mới 🏆', tag: 'Nghiên cứu khoa học', caption: 'y'.repeat(400), description: 'Chi tiết mới' },
+        body: { title: 'mới 🏆', tag: 'Nghiên cứu khoa học', caption: 'y'.repeat(400), description: 'Chi tiết mới', folder: 'coffee1' },
       });
       expect(res.status).toBe(200);
       const item = (await images()).items[id];
@@ -254,6 +254,14 @@ describe.skipIf(!BASE)('API admin', () => {
       expect(item.caption).toHaveLength(300);
       expect(item.description).toBe('Chi tiết mới');
       expect(item.credit).toBe('cr');
+      expect(item.folder).toBe('coffee1');
+
+      const badRes = await call(`/api/images/${id}`, {
+        method: 'PUT',
+        body: { folder: '../bad' },
+      });
+      expect(badRes.status).toBe(200);
+      expect((await images()).items[id].folder).toBe('');
     });
 
     it('PUT/DELETE id lạ: 404', async () => {
