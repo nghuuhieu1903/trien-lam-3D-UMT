@@ -6,7 +6,7 @@ export const meta = {
   id: 'atrium',
   name: 'Sảnh Chính & Cầu Thang Thư Viện',
   floor: 1,
-  size: { w: 24.0, d: 22.0, h: 5.0 },
+  size: { w: 24.0, d: 22.0, h: 10.0 },
   doors: [
     // cửa kính "LỐI VÀO" ở vách kính bên trái (-X), giữa hai cột bê tông
     { id: 'main', wall: 'W', offset: -0.8, width: 2.0, height: 2.6 },
@@ -209,14 +209,14 @@ function createLibraryRailingTexture(THREE, ctx) {
 
 // Cột bê tông sọc teal chữ dọc "STUDENT COMMUNITY" (createStudentCommunityColumnTexture)
 function createStudentCommunityColumnTexture(THREE, ctx) {
-  const canvas = ctx.createCanvas(512, 1024);
+  const canvas = ctx.createCanvas(512, 2048);
   const g = canvas.getContext('2d');
   g.fillStyle = '#c4c9d0';
-  g.fillRect(0, 0, 512, 1024);
+  g.fillRect(0, 0, 512, 2048);
   g.fillStyle = '#0891b2';
-  g.fillRect(180, 0, 130, 1024);
+  g.fillRect(180, 0, 130, 2048);
   g.save();
-  g.translate(245, 512);
+  g.translate(245, 1380);
   g.rotate(-Math.PI / 2);
   g.fillStyle = 'rgba(255, 255, 255, 0.88)';
   g.font = '900 68px "Plus Jakarta Sans", sans-serif';
@@ -323,7 +323,7 @@ function createAtriumPosterTexture(THREE, ctx, type = 'happiness') {
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 768);
     g.fillStyle = '#ffffff';
-    g.font = 'italic 900 40px "Plus Jakarta Sans", sans-serif';
+    g.font = 'italic 900 36px "Plus Jakarta Sans", sans-serif';
     ctx.fitText(g, ctx.text('business.line1'), 256, 108, { maxWidth: 490 });
     ctx.fitText(g, ctx.text('business.line2'), 256, 158, { maxWidth: 490 });
     g.strokeStyle = '#f97316';
@@ -518,9 +518,10 @@ export function build(THREE, ctx) {
       collarColor: 0x0284c7,
       pantsColor: 0x0f172a,
       longHair: true,
+      seated: true,
+      seatY: 0.44,
     });
-    girl.scale.set(0.95, 0.84, 0.95);
-    return add(girl, x, 0.42, SZ - 0.62);
+    return add(girl, x, 0.44, SZ - 0.62);
   });
   add(
     kit.createCartoonPersonNPC(THREE, ctx, { shirtColor: 0x991b1b, collarColor: 0xf8fafc, pantsColor: 0x0f172a, merge: true }),
@@ -535,9 +536,10 @@ export function build(THREE, ctx) {
       shirtColor: 0xf8fafc,
       collarColor: ctx.palette.navy,
       pantsColor: 0x1e293b,
+      seated: true,
+      seatY: 0.44,
       merge: true,
     });
-    st.scale.set(0.9, 0.8, 0.9);
     add(st, ux, 1.76, SZ - 2.65);
   });
 
@@ -658,7 +660,7 @@ export function build(THREE, ctx) {
     const towerPlate = new THREE.Mesh(
       new THREE.PlaneGeometry(2.4, 0.92),
       new THREE.MeshBasicMaterial({
-        map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.tower.title'), ctx.text('sign.tower.sub'), ctx.palette.navy),
+        map: kit.createDoorSignTexture(THREE, ctx, ctx.text('sign.tower.title'), ctx.text('sign.tower.sub'), ctx.palette.navy, 36),
       }),
     );
     towerPlate.name = 'frame:sign-tower';

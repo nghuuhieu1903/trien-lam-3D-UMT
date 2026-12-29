@@ -157,8 +157,8 @@ export function build(THREE, ctx) {
     }
   }
 
-  const model = npc({ shirtColor: 0xf472b6, pantsColor: 0xf8fafc, longHair: true });
-  add(model, 0, 0.15, -5.0);
+  const model = npc({ shirtColor: 0xf472b6, pantsColor: 0xf8fafc, longHair: true, seated: true, seatY: 0.66 });
+  add(model, 0, 0, -5.0);
 
   // 2. Bàn đạo diễn (+ logo UMT), gấu Teddy, đạo diễn
   props.box(1.4, 0.75, 0.65, 0xd4a373, { pos: [-3.3, 0.38, -0.4] });

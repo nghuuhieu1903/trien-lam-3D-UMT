@@ -271,8 +271,7 @@ export function build(THREE, ctx) {
   }
   colliders.push({ x: DESK.x, z: DESK.z, w: 1.92, d: 0.98 });
 
-  const librarian = npc({ shirtColor: 0x111827, collarColor: 0x334155, pantsColor: 0x0f172a, hairColor: 0x090d16 });
-  librarian.scale.set(0.98, 0.86, 0.98);
+  const librarian = npc({ shirtColor: 0x111827, collarColor: 0x334155, pantsColor: 0x0f172a, hairColor: 0x090d16, seated: true, seatY: 0.45 });
   add(librarian, 0.28, 0, -3.35);
   const crimsonStudent = npc({ shirtColor: 0x881337, collarColor: 0x9f1239, pantsColor: 0x18181b, hairColor: 0x78350f, glasses: true });
   add(crimsonStudent, 1.25, 0, -2.55, -Math.PI / 2);
@@ -357,9 +356,9 @@ export function build(THREE, ctx) {
   }
   const chinStudent = npc({
     shirtColor: navy, collarColor: red, pantsColor: 0x64748b,
+    seated: true, seatY: 0.44,
     rightArmRot: [-1.15, -0.3, 0], leftArmRot: [-0.75, 0.15, 0], merge: true,
   });
-  chinStudent.scale.set(0.98, 0.86, 0.98);
   add(chinStudent, 1.85, 0, 1.85, Math.PI * 0.35);
   colliders.push(
     { x: 0.48, z: 2.55, w: 0.58, d: 0.38 },
@@ -400,8 +399,7 @@ export function build(THREE, ctx) {
     { x: 2.65, rotY: Math.PI / 2 },
     { x: 3.85, rotY: -Math.PI / 2 },
   ].forEach((st) => {
-    const f = npc({ shirtColor: navy, collarColor: red, pantsColor: 0x0f172a, longHair: true, glasses: true, merge: true });
-    f.scale.set(0.96, 0.86, 0.96);
+    const f = npc({ shirtColor: navy, collarColor: red, pantsColor: 0x0f172a, longHair: true, glasses: true, seated: true, seatY: 0.45, merge: true });
     add(f, st.x, 0, -1.85, st.rotY);
   });
 

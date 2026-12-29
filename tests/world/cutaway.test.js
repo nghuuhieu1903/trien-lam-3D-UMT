@@ -219,7 +219,7 @@ describe('applyCutaway', () => {
 });
 
 describe('shell heights (meta.height)', () => {
-  it.each([['1', 5.0], ['2', 5.0], ['3', 5.0], ['9', 5.0]])('floor %s shell declares height %s', async (id, h) => {
+  it.each([['1', 10.0], ['2', 5.0], ['3', 5.0], ['9', 5.0]])('floor %s shell declares height %s', async (id, h) => {
     const piece = await loadPiece(url('public', 'floors', id, 'shell.js'), { isShell: true });
     expect(piece.errors).toEqual([]);
     expect(piece.meta.height).toBe(h);

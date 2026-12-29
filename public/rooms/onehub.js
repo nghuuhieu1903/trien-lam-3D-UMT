@@ -6,7 +6,7 @@ export const meta = {
   id: 'onehub',
   name: 'ONE UMT HUB',
   floor: 1,
-  size: { w: 15.2, d: 9.2, h: 5.0 },
+  size: { w: 15.2, d: 9.2, h: 10.0 },
   doors: [
     // cửa kính "EXIT LỐI THOÁT" thông ra Sảnh Tầng 1 (phía phải, +X) – nối với lobby1.hub
     { id: 'main', wall: 'E', offset: -2.5, width: 2.0, height: 2.6 },
@@ -255,13 +255,17 @@ export function build(THREE, ctx) {
   group.add(kit.buildFrames(THREE, ctx, { ...meta, frames: meta.frames.filter((f) => !meta.displayZones?.[f.id]) }));
 
   if (!isOpen('N')) {
-    const tealWall = new THREE.Mesh(new THREE.PlaneGeometry(6.8, H), ctx.toon('#ffffff', { map: createOneHubTealWallTexture(THREE, ctx) }));
+    const brandH = Math.min(H, 5.0);
+    const tealWall = new THREE.Mesh(new THREE.PlaneGeometry(6.8, brandH), ctx.toon('#ffffff', { map: createOneHubTealWallTexture(THREE, ctx) }));
     if (hasFrame('wall-brand')) {
       tealWall.name = 'frame:wall-brand';
       tealWall.userData.keepWhenEmpty = true;
     }
-    add(tealWall, -3.2, H / 2, -L / 2 + 0.11);
+    add(tealWall, -3.2, brandH / 2, -L / 2 + 0.11);
     const strips = kit.parts(THREE);
+    if (H > brandH) {
+      strips.box(6.8, H - brandH, 0.01, 0x156384, { pos: [-3.2, brandH + (H - brandH) / 2, -L / 2 + 0.108] });
+    }
     for (let tx = 1.9; tx <= 3.6; tx += 0.68) strips.box(0.05, H - 0.1, 0.04, 0xc8965a, { pos: [tx, H / 2, -L / 2 + 0.12] });
     group.add(strips.mesh(ctx, { outline: false }));
   }
@@ -271,7 +275,7 @@ export function build(THREE, ctx) {
   const orbPos = [];
   for (let i = 0; i < 12; i++) {
     const fx = -3.6 + i * 0.58;
-    const dropLen = 0.85 + (i % 3) * 0.22;
+    const dropLen = (H - 4.15) + (i % 3) * 0.22;
     wires.cyl(0.005, 0.005, dropLen, 4, 0xfef08a, { pos: [fx, H - dropLen / 2, -3.35] });
     orbPos.push([fx, H - dropLen - 0.07, -3.35]);
   }
@@ -325,10 +329,11 @@ export function build(THREE, ctx) {
     pantsColor: 0x0f172a,
     longHair: true,
     glasses: true,
+    seated: true,
+    seatY: 0.45,
     rightArmRot: [-0.75, -0.15, 0],
     leftArmRot: [-0.75, 0.15, 0],
   });
-  advisor.scale.set(1, 0.86, 1);
   add(advisor, 0.15, 0, -2.05);
 
   // Sinh viên ngồi ghế xanh rêu quay vào khoang (-Z)
@@ -345,7 +350,7 @@ export function build(THREE, ctx) {
   let redShirtStudent = null;
   for (const st of students) {
     addSageGreenChair(chairs, st.x, -0.68);
-    const arm = st.arm || -0.8;
+    const arm = st.arm || -0.78;
     const npc = kit.createCartoonPersonNPC(THREE, ctx, {
       shirtColor: st.shirt,
       collarColor: st.collar,
@@ -353,12 +358,13 @@ export function build(THREE, ctx) {
       hairColor: st.hair,
       longHair: st.longHair,
       glasses: st.glasses,
+      seated: true,
+      seatY: 0.45,
       rightArmRot: [arm, 0, 0],
       leftArmRot: [arm, 0, 0],
       merge: !st.anim,
     });
-    npc.scale.set(st.s, 0.86, st.s);
-    add(npc, st.x, 0, -0.78, Math.PI + (st.rot || 0));
+    add(npc, st.x, 0, -0.68, Math.PI + (st.rot || 0));
     if (st.anim) redShirtStudent = npc;
   }
   group.add(chairs.mesh(ctx, { outlineColor: 0x334155, outlineOpacity: 0.38 }));

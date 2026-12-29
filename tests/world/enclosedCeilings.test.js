@@ -124,7 +124,11 @@ function findSkyLeaks(assembly) {
   return { testedPoints, missed };
 }
 
-describe.each(ROOM_IDS)('uniform 5.0 m flat ceiling contract for room %s', (id) => {
+const FLOOR1_ROOM_IDS = new Set(['atrium', 'lobby1', 'onehub', 'admissions', 'coffee1', 'library']);
+const expectedCeilingH = (id) => (FLOOR1_ROOM_IDS.has(id) ? 10.0 : 5.0);
+
+describe.each(ROOM_IDS)('flat ceiling contract for room %s (10.0 m on floor 1, 5.0 m on upper floors)', (id) => {
+  const expectedH = expectedCeilingH(id);
   let piece;
   let built;
 
@@ -136,22 +140,22 @@ describe.each(ROOM_IDS)('uniform 5.0 m flat ceiling contract for room %s', (id) 
     }
   });
 
-  it('declares meta.size.h === 5.0 and passes validateMeta, validateBuild, checkWalkability with 0 errors and 0 warnings', () => {
+  it(`declares meta.size.h === ${expectedH.toFixed(1)} and passes validateMeta, validateBuild, checkWalkability with 0 errors and 0 warnings`, () => {
     expect(piece.ok).toBe(true);
-    expect(piece.meta.size.h).toBe(5.0);
+    expect(piece.meta.size.h).toBe(expectedH);
     expect(validateMeta(piece.meta, { expectedId: id })).toEqual({ errors: [], warnings: [] });
     expect(validateBuild(piece.meta, built, THREE)).toEqual({ errors: [], warnings: [] });
     expect(checkWalkability(piece.meta, built.colliders)).toEqual({ errors: [], warnings: [] });
   });
 
-  it('keeps bounding box max.y <= 5.02 (nothing pokes above the 5.0 m ceiling)', () => {
+  it(`keeps bounding box max.y <= ${(expectedH + 0.02).toFixed(2)} (nothing pokes above the ${expectedH.toFixed(1)} m ceiling)`, () => {
     const box = new THREE.Box3().setFromObject(built.group);
-    expect(box.max.y).toBeLessThanOrEqual(5.02);
-    expect(box.max.y).toBeGreaterThanOrEqual(4.98);
+    expect(box.max.y).toBeLessThanOrEqual(expectedH + 0.02);
+    expect(box.max.y).toBeGreaterThanOrEqual(expectedH - 0.02);
   });
 
   it('uses #F1F5F9 flat ceiling + LEDs by default and responds to surfaces.ceilingColor while keeping LED panels white', () => {
-    const defaultCeil = findMainCeilingPlane(built.group, 5.0);
+    const defaultCeil = findMainCeilingPlane(built.group, expectedH);
     expect(defaultCeil).toBeTruthy();
     expect(defaultCeil.material.userData.surface).toBe('ceiling');
     expect(defaultCeil.material.color.getHexString()).toBe('f1f5f9');
@@ -162,7 +166,7 @@ describe.each(ROOM_IDS)('uniform 5.0 m flat ceiling contract for room %s', (id) 
     expect(inst.isPlaceholder).toBe(false);
     expect(inst.errors).toEqual([]);
 
-    const overCeil = findMainCeilingPlane(inst.group, 5.0);
+    const overCeil = findMainCeilingPlane(inst.group, expectedH);
     expect(overCeil).toBeTruthy();
     expect(overCeil.material.color.getHexString()).toBe('e2e8f0');
 
@@ -213,11 +217,11 @@ describe('preserved interior centerpieces vs removed ceiling clutter', () => {
     expect(highTorus).toBe(0);
     expect(highInstancedBulbs).toBe(0);
 
-    // Ray straight up from under old elliptical wood slats (-0.2, 4.2, -5.8) hits only the flat ceiling at y >= 4.99
+    // Ray straight up from under old elliptical wood slats (-0.2, 4.2, -5.8) hits only the flat ceiling at y >= 9.99
     const rc = new THREE.Raycaster(new THREE.Vector3(-0.2, 4.2, -5.8), new THREE.Vector3(0, 1, 0));
     const hits = rc.intersectObject(built.group, true).filter(isVisibleMeshHit);
     expect(hits.length).toBeGreaterThan(0);
-    expect(hits[0].point.y).toBeGreaterThanOrEqual(4.99);
+    expect(hits[0].point.y).toBeGreaterThanOrEqual(9.99);
   });
 
   it('coffee1, auditorium, onehub, admissions: preserve signature interior centerpieces', async () => {

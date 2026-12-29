@@ -49,7 +49,7 @@ import PerfOverlay from '@/components/world/PerfOverlay';
 import { createKeyState, joystickVector } from '@/lib/world/input';
 import { LICENSE_INFO, copyrightLine } from '@/lib/license';
 import { isTypingTarget, perfForcedByUrl, readPerfPref, savePerfPref } from '@/lib/world/perfStats';
-import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound, Volume2, VolumeX, Armchair, ScanEye, PersonStanding, Compass, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound, Volume2, VolumeX, Armchair, ScanEye, PersonStanding, Compass, Pause, Play, SkipBack, SkipForward, BookOpen } from 'lucide-react';
 
 // Màu chính của cảnh 3D – đọc từ design token (design/tokens.json) lúc khởi tạo, giá trị dưới là dự phòng
 const COLORS = { navy: '#1E376C', red: '#ED1B30', grass: '#9fd36b' };
@@ -297,7 +297,7 @@ function loadCharacterFile(url, onLoad, onError) {
   loader.load(url, onLoad, undefined, onError);
 }
 
-/** Khung tầng giả cho trang xem thử: sàn phẳng + tường bao 5 m khép kín trần, không đọc file nào */
+/** Khung tầng giả cho trang xem thử: sàn phẳng + tường bao khớp chiều cao phòng, không đọc file nào */
 function buildPreviewShell(ctx, size) {
   const half = Math.max(size.w, size.d) / 2 + 8;
   const group = new THREE.Group();
@@ -307,7 +307,7 @@ function buildPreviewShell(ctx, size) {
   const wallMat = COLORS.wall
     ? (ctx.mat ? ctx.mat('wallPaint', { color: COLORS.wall }) : ctx.toon(COLORS.wall))
     : (ctx.mat ? ctx.mat('wallPaint') : ctx.toon(COLORS.navy));
-  const H = 5.0, T = 0.3;
+  const H = Math.max(5.0, Number(size?.h) || 5.0), T = 0.3;
   [[0, -half, half * 2 + T, T], [0, half, half * 2 + T, T], [-half, 0, T, half * 2], [half, 0, T, half * 2]].forEach(([x, z, w, d]) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), wallMat);
     m.position.set(x, H / 2, z); group.add(m);
@@ -452,8 +452,10 @@ async function loadFloor(floorId, draft, { retry = 0 } = {}) {
 
 const FACING_ROT = { N: Math.PI, E: Math.PI / 2, S: 0, W: -Math.PI / 2 }; // hướng nhìn của người chơi theo spawn.facing
 
-export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, previewRoomId, draft = false }) {
+export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, previewRoomId, draft = false, portalOpen = false, onOpenPortal = null }) {
   const preview = !!previewRoomId;
+  const portalOpenRef = useRef(portalOpen);
+  portalOpenRef.current = portalOpen;
   const mountRef = useRef(null);
   const apiRef = useRef({}); // hàm điều khiển thế giới 3D cho phần giao diện gọi (teleport…)
   const pausedRef = useRef(false);
@@ -507,7 +509,13 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   const [viewMode, setViewMode] = useState(() => (preview ? THIRD_PERSON : rememberedViewMode()));
   const viewModeRef = useRef(viewMode);
   const firstPerson = isFirstPerson(viewMode);
-  const panelOpen = !!selected || !!selectedPoint || !!selectedExhibit || showCharacters;
+  const panelOpen = !!selected || !!selectedPoint || !!selectedExhibit || showCharacters || portalOpen;
+
+  useEffect(() => {
+    if (portalOpen && showCharacters) {
+      setShowCharacters(false);
+    }
+  }, [portalOpen, showCharacters]);
 
   const syncGuidedUi = useCallback(() => {
     const g = guidedRef.current;
@@ -561,7 +569,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
     if (p) { setSelected(null); setSelectedExhibit(null); setSelectedPoint(p); }
   }, [openSpot]);
 
-  useEffect(() => { pausedRef.current = panelOpen || showMap; pickingRef.current = showCharacters; }, [panelOpen, showMap, showCharacters]);
+  useEffect(() => { pausedRef.current = panelOpen || showMap; pickingRef.current = showCharacters && !portalOpen; }, [panelOpen, showMap, showCharacters, portalOpen]);
   const currentFloorRef = useRef(currentFloor);
   useEffect(() => { currentFloorRef.current = currentFloor; }, [currentFloor]);
   useEffect(() => {
@@ -735,7 +743,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           env = buildEnvironment(root, createRoomCtx(THREE).toon, assembly.walkable, envLook, { skipLandscape: Boolean(result.exteriorGroup) });
           if (result.exteriorGroup) {
             root.add(result.exteriorGroup);
-            setExteriorOverheadCutaway(result.exteriorGroup, camera.position.y > 4.75);
+            setExteriorOverheadCutaway(result.exteriorGroup, camera.position.y > (assembly.ceilingHeight ?? 5) - 0.25);
           }
           const proj = makeMapProjection(floorLayout.plan, assembly.walkable);
           const toPct = clampedPct(proj);
@@ -1195,6 +1203,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       /* --- Bàn phím --- */
       const keys = createKeyState();
       const onKeyDown = (e) => {
+        if (portalOpenRef.current) return;
         if (isTypingTarget(e.target) && e.code !== 'Escape') return; // đang gõ chữ (kể cả ô bình luận): chỉ nhận Esc để đóng bảng
         keys.down(e.code);
         // đang mở bảng thì để phím hoạt động bình thường trên nút (Space bấm nút)
@@ -1457,9 +1466,9 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
           camTarget.lerp(new THREE.Vector3(state.x, 1.4, state.z), Math.min(1, dt * 10));
           camera.lookAt(camTarget);
         }
-        // Phương án A: mọi góc nhìn trong tour đều ở trong nhà dưới trần 5 m – không cắt ẩn trần nhà
+        // Phương án A: mọi góc nhìn trong tour đều ở trong nhà dưới trần tầng – không cắt ẩn trần nhà
         for (const c of fv.cuts) c.plane.constant = NO_CUT;
-        if (fv.exteriorGroup) setExteriorOverheadCutaway(fv.exteriorGroup, camera.position.y > 4.75);
+        if (fv.exteriorGroup) setExteriorOverheadCutaway(fv.exteriorGroup, camera.position.y > (fv.assembly.ceilingHeight ?? 5) - 0.25);
 
         // Điểm tham quan và điểm thông tin: nhấp nháy + tìm điểm gần nhất
         let near = null, nearD = Infinity;
@@ -1603,6 +1612,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
     if (preview) return undefined;
     setShowPerf(perfForcedByUrl(window.location.search) || readPerfPref(browserStorage()));
     const onKey = (e) => {
+      if (portalOpenRef.current) return;
       if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
       setShowPerf((v) => { savePerfPref(browserStorage(), !v); return !v; });
     };
@@ -1692,9 +1702,11 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   };
 
   return (
-    <div data-floor-id={currentFloor ?? ''} className={`relative ${preview ? 'w-full h-full' : 'w-screen h-dvh'} overflow-hidden bg-sky select-none font-sans`}>
+    <div data-floor-id={currentFloor ?? ''} className={`relative ${preview ? 'w-full h-full' : 'w-screen h-dvh'} overflow-hidden ${portalOpen ? 'bg-glass-canvas' : 'bg-sky'} select-none font-sans`}>
       <div ref={mountRef} className="absolute inset-0" />
 
+      {!portalOpen && (
+      <>
       {/* Đang tải tầng */}
       {(!ready || loadError) && (
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-sky sm:flex-row">
@@ -1736,6 +1748,17 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
             <span className="sm:hidden">© {LICENSE_INFO.year} UMT · Giấy phép</span>
             <span className="hidden sm:inline">{copyrightLine()}</span>
           </a>
+        )}
+        {!preview && onOpenPortal && (
+          <button
+            type="button"
+            data-testid="open-cultural-portal"
+            onClick={onOpenPortal}
+            className="pointer-events-auto inline-flex min-h-touch items-center gap-2 rounded-full border border-line bg-surface/95 px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-fg shadow-lg transition-transform hover:scale-105"
+          >
+            <BookOpen className="h-4 w-4 text-primary" />
+            <span>Không gian Văn hóa HCM</span>
+          </button>
         )}
         {!preview && ready && waypoints.length > 0 && !guidedTour && !panelOpen && !showMap && (
           <button
@@ -2124,6 +2147,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

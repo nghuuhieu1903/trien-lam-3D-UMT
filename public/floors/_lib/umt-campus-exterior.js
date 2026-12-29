@@ -11,6 +11,8 @@
 import { walkable as buildingWalkable } from './building.js';
 
 const GROUND_Y = -2.4;
+const PODIUM_H = 10.0; // Khối đế Tầng 1 trần cao gấp đôi (10.0 m)
+const TOWER_SHIFT = PODIUM_H - 5.0;
 
 const PODIUM_HOLE = [
   [-32.2, -34.3],
@@ -1025,7 +1027,7 @@ export function buildUmtCampusExterior(THREE, options = {}) {
     }));
   });
 
-  // 5D. Mặt vách kính xanh biếc Tầng 1 (Y = 0.0..4.80 m) + mullions lưới kính mịn (KHÔNG cột chặn góc bo!)
+  // 5D. Mặt vách kính xanh biếc Tầng 1 thông tầng (Y = 0.0..9.82 m) + mullions lưới kính mịn (KHÔNG cột chặn góc bo!)
   const podSillGeos = [];
   const podGlassGeos = [];
   const podMullionGeos = [];
@@ -1033,18 +1035,19 @@ export function buildUmtCampusExterior(THREE, options = {}) {
     const b = podiumPerim[(i + 1) % podiumPerim.length];
     const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
     podSillGeos.push(wallBoxGeo(THREE, a, b, 0.16, 0.20, 0));
-    podGlassGeos.push(wallBoxGeo(THREE, a, b, 4.66, 0.08, 0.16));
-    // Thanh đố ngang chia lưới kính khối đế (giống Ảnh 4)
-    podMullionGeos.push(wallBoxGeo(THREE, a, b, 0.06, 0.13, 1.65));
-    podMullionGeos.push(wallBoxGeo(THREE, a, b, 0.06, 0.13, 3.25));
+    podGlassGeos.push(wallBoxGeo(THREE, a, b, PODIUM_H - 0.34, 0.08, 0.16));
+    // Thanh đố ngang chia lưới kính khối đế thông tầng
+    for (const my of [1.65, 3.25, 4.90, 6.55, 8.20]) {
+      podMullionGeos.push(wallBoxGeo(THREE, a, b, 0.06, 0.13, my));
+    }
 
     const divCount = Math.max(1, Math.round(segLen / 1.85));
     for (let d = 0; d <= divCount; d++) {
       const f = d / divCount;
       const mx = a[0] + (b[0] - a[0]) * f;
       const mz = a[1] + (b[1] - a[1]) * f;
-      const mul = new THREE.BoxGeometry(0.085, 4.72, 0.12);
-      mul.translate(mx, 2.46, mz);
+      const mul = new THREE.BoxGeometry(0.085, PODIUM_H - 0.28, 0.12);
+      mul.translate(mx, PODIUM_H * 0.5 - 0.04, mz);
       podMullionGeos.push(mul);
     }
   });
@@ -1065,15 +1068,16 @@ export function buildUmtCampusExterior(THREE, options = {}) {
     [31.7, 25.0], [31.7, 13.0], [31.7, 0.0], [31.7, -13.0], [31.7, -26.0],
   ];
   podColCoords.forEach(([cx, cz], idx) => {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.88, 4.86, 0.88), matPodiumCol);
+    const colH = PODIUM_H - 0.14;
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.88, colH, 0.88), matPodiumCol);
     col.name = `Podium_Column_${idx + 1}`;
-    col.position.set(cx, 2.43, cz);
+    col.position.set(cx, colH * 0.5, cz);
     col.castShadow = true;
     col.receiveShadow = true;
     podiumGroup.add(col);
   });
 
-  // 5E. Mái hiên trắng đua rộng trên đỉnh Tầng 1 (Y = 4.78 .. 5.34 m — dải trắng cong nổi bật trong Ảnh 4!)
+  // 5E. Mái hiên trắng đua rộng trên đỉnh Tầng 1 (Y = 9.78 .. 10.34 m)
   const towerInnerHole = buildingWalkable().map(([x, z]) => [x, z]);
   const overhangOuter = roundedSwPerimeter({
     minX: -33.25,
@@ -1088,7 +1092,7 @@ export function buildUmtCampusExterior(THREE, options = {}) {
     overhangOuter,
     [towerInnerHole],
     0.56,
-    4.78,
+    PODIUM_H - 0.22,
     matTowerWhite,
     'Podium_Terrace_Overhang_Fascia',
   );
@@ -1100,7 +1104,7 @@ export function buildUmtCampusExterior(THREE, options = {}) {
     overhangOuter,
     [towerInnerHole],
     0.06,
-    5.34,
+    PODIUM_H + 0.34,
     matTerrace,
     'Podium_Terrace_Deck',
   );
@@ -1118,11 +1122,11 @@ export function buildUmtCampusExterior(THREE, options = {}) {
   overhangOuter.forEach((a, i) => {
     const b = overhangOuter[(i + 1) % overhangOuter.length];
     const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    roofRailGeos.push(wallBoxGeo(THREE, a, b, 0.06, 0.07, 6.18));
+    roofRailGeos.push(wallBoxGeo(THREE, a, b, 0.06, 0.07, 6.18 + TOWER_SHIFT));
     const posts = Math.max(1, Math.floor(segLen / 0.85));
     for (let k = 0; k <= posts; k++) {
       const f = k / posts;
-      roofRailGeos.push(new THREE.BoxGeometry(0.04, 0.84, 0.04).translate(a[0] + (b[0] - a[0]) * f, 5.76, a[1] + (b[1] - a[1]) * f));
+      roofRailGeos.push(new THREE.BoxGeometry(0.04, 0.84, 0.04).translate(a[0] + (b[0] - a[0]) * f, 5.76 + TOWER_SHIFT, a[1] + (b[1] - a[1]) * f));
     }
   });
   const roofRailMesh = new THREE.Mesh(mergeBufferGeos(THREE, roofRailGeos), matDarkFrame);
@@ -1151,13 +1155,13 @@ export function buildUmtCampusExterior(THREE, options = {}) {
       const bucket = s % 3;
       const topBush = new THREE.IcosahedronGeometry(0.40 + rand() * 0.25, 0);
       topBush.scale(1.2, 0.78, 1.2);
-      topBush.translate(vx, 5.75 + rand() * 0.28, vz);
+      topBush.translate(vx, 5.75 + TOWER_SHIFT + rand() * 0.28, vz);
       vineBuckets[bucket].push(topBush);
 
       const dropLen = 0.65 + rand() * 0.55;
       const hangDrop = new THREE.ConeGeometry(0.22 + rand() * 0.14, dropLen, 5);
       hangDrop.rotateX(Math.PI);
-      hangDrop.translate(vx * 1.008, 5.42 - dropLen * 0.35, vz * 1.008);
+      hangDrop.translate(vx * 1.008, 5.42 + TOWER_SHIFT - dropLen * 0.35, vz * 1.008);
       vineBuckets[(bucket + 1) % 3].push(hangDrop);
     }
   });
@@ -1181,7 +1185,7 @@ export function buildUmtCampusExterior(THREE, options = {}) {
     gardenGroup.add(buildPalmTree(THREE, {
       name: `Terrace_Palm_${idx + 1}`,
       x: px,
-      y: 5.38,
+      y: 5.38 + TOWER_SHIFT,
       z: pz,
       height: h,
       crownScale: cs,
@@ -1208,12 +1212,12 @@ export function buildUmtCampusExterior(THREE, options = {}) {
     [-28.4, -2.5],
     [-28.8, -4.8],
   ];
-  stairCoreGroup.add(extrudeRingSlab(THREE, nwCorePts, [], 42.2, 5.0, matCoreWall, 'NW_Core_Body'));
+  stairCoreGroup.add(extrudeRingSlab(THREE, nwCorePts, [], 42.2, PODIUM_H, matCoreWall, 'NW_Core_Body'));
 
   // Đường gân sọc đứng kiến trúc trên mặt lõi thang bên trái (giống Ảnh 4)
   const coreRibGeos = [];
   for (let z = -22.0; z <= -3.5; z += 1.35) {
-    coreRibGeos.push(new THREE.BoxGeometry(0.10, 41.8, 0.12).translate(-28.84, 26.0, z));
+    coreRibGeos.push(new THREE.BoxGeometry(0.10, 41.8, 0.12).translate(-28.84, 26.0 + TOWER_SHIFT, z));
   }
   const coreRibsMesh = new THREE.Mesh(mergeBufferGeos(THREE, coreRibGeos), matTowerWhite);
   coreRibsMesh.name = 'NW_Core_Vertical_Fluting';
@@ -1222,7 +1226,7 @@ export function buildUmtCampusExterior(THREE, options = {}) {
   const stairGlassGeos = [];
   for (let fl = 0; fl < 8; fl++) {
     const win = new THREE.BoxGeometry(0.16, 3.2, 1.85);
-    win.translate(-28.86, 5.0 + fl * 5.0 + 2.4, -12.5);
+    win.translate(-28.86, PODIUM_H + fl * 5.0 + 2.4, -12.5);
     stairGlassGeos.push(win);
   }
   const stairGlass = new THREE.Mesh(mergeBufferGeos(THREE, stairGlassGeos), matTowerGlass);
@@ -1231,7 +1235,7 @@ export function buildUmtCampusExterior(THREE, options = {}) {
 
   const nwTopGlass = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.1, 0.12), matSkyGlass);
   nwTopGlass.name = 'NW_Core_Roof_Rail';
-  nwTopGlass.position.set(-25.6, 47.7, -2.7);
+  nwTopGlass.position.set(-25.6, 47.7 + TOWER_SHIFT, -2.7);
   stairCoreGroup.add(nwTopGlass);
   root.add(stairCoreGroup);
 
@@ -1243,7 +1247,7 @@ export function buildUmtCampusExterior(THREE, options = {}) {
     [27.2, 28.0],
     [19.2, 28.0],
   ];
-  seCoreGroup.add(extrudeRingSlab(THREE, seCorePts, [], 42.4, 5.0, matCoreWall, 'SE_Core_Body'));
+  seCoreGroup.add(extrudeRingSlab(THREE, seCorePts, [], 42.4, PODIUM_H, matCoreWall, 'SE_Core_Body'));
   root.add(seCoreGroup);
 
   // =========================================================================
@@ -1293,7 +1297,7 @@ export function buildUmtCampusExterior(THREE, options = {}) {
 
   for (let i = 0; i < 8; i++) {
     const flNum = i + 2;
-    const yBase = 5.0 + i * 5.0;
+    const yBase = PODIUM_H + i * 5.0;
     const pat = floorPatterns[i];
     const flGroup = new THREE.Group();
     flGroup.name = `Tower_Facade_F${flNum}`;
@@ -1435,14 +1439,14 @@ export function buildUmtCampusExterior(THREE, options = {}) {
     swRadius: 3.8,
     segs: 12,
   });
-  crownGroup.add(extrudeRingSlab(THREE, crownPerim, [], 6.4, 45.0, matTowerWhite, 'Rooftop_Penthouse_Body'));
+  crownGroup.add(extrudeRingSlab(THREE, crownPerim, [], 6.4, PODIUM_H + 40.0, matTowerWhite, 'Rooftop_Penthouse_Body'));
 
   const ribGeos = [];
   for (let z = -22.5; z <= 21.0; z += 1.45) {
-    ribGeos.push(new THREE.BoxGeometry(0.14, 6.2, 0.18).translate(-23.08, 48.2, z));
+    ribGeos.push(new THREE.BoxGeometry(0.14, 6.2, 0.18).translate(-23.08, 48.2 + TOWER_SHIFT, z));
   }
   for (let x = -18.5; x <= 23.5; x += 1.55) {
-    ribGeos.push(new THREE.BoxGeometry(0.18, 6.2, 0.14).translate(x, 48.2, 25.58));
+    ribGeos.push(new THREE.BoxGeometry(0.18, 6.2, 0.14).translate(x, 48.2 + TOWER_SHIFT, 25.58));
   }
   const ribsMesh = new THREE.Mesh(mergeBufferGeos(THREE, ribGeos), matCoreWall);
   ribsMesh.name = 'Rooftop_Vertical_Ribs';
@@ -1457,7 +1461,7 @@ export function buildUmtCampusExterior(THREE, options = {}) {
     name: 'UMT_Rooftop_Sign',
   });
   roofSign.rotation.y = -Math.PI / 2;
-  roofSign.position.set(-23.15, 46.2, 11.2);
+  roofSign.position.set(-23.15, 46.2 + TOWER_SHIFT, 11.2);
   crownGroup.add(roofSign);
 
   root.add(crownGroup);

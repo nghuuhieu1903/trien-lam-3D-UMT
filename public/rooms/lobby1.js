@@ -6,7 +6,7 @@ export const meta = {
   id: 'lobby1',
   name: 'Sảnh Tầng 1',
   floor: 1,
-  size: { w: 18.0, d: 12.6, h: 5.0 },
+  size: { w: 18.0, d: 12.6, h: 10.0 },
   doors: [
     // cửa kính chính "LỐI VÀO" ở hành lang phía phải (+X)
     { id: 'main', wall: 'E', offset: 0, width: 2.0, height: 2.6 },
@@ -136,7 +136,7 @@ function createLobbyEaselPosterTexture(THREE, ctx) {
   g.textAlign = 'center';
   g.font = '900 44px "Plus Jakarta Sans", sans-serif';
   ctx.fitText(g, ctx.text('easel.title'), 256, 105, { maxWidth: 490 });
-  g.font = '700 17px "Plus Jakarta Sans", sans-serif';
+  g.font = '700 15px "Plus Jakarta Sans", sans-serif';
   g.fillStyle = '#1e3a8a';
   ctx.fitText(g, ctx.text('easel.subtitle'), 256, 145, { maxWidth: 500, maxLines: 2 });
 

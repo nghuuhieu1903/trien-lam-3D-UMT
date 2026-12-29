@@ -9,7 +9,7 @@ export const meta = {
   id: 'admissions',
   name: 'Phòng Tuyển Sinh',
   floor: 1,
-  size: { w: 14.0, d: 12.0, h: 5.0 },
+  size: { w: 14.0, d: 12.0, h: 10.0 },
   doors: [
     // cửa kính đôi "EXIT LỐI THOÁT" ở vách kính bên trái (-X), thông ra hành lang Sảnh Tầng 1
     { id: 'main', wall: 'W', offset: 2.45, width: 2.0, height: 2.6 },
@@ -153,13 +153,13 @@ function createAdmissionsArtTexture(THREE, ctx, mode = 0) {
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, 512, 320);
     g.fillStyle = '#0284c7';
-    g.font = '900 32px "Plus Jakarta Sans", sans-serif';
+    g.font = '900 24px "Plus Jakarta Sans", sans-serif';
     g.textAlign = 'center';
     ctx.fitText(g, ctx.text('board.title'), 256, 55, { maxWidth: 480 });
     ['board.step1', 'board.step2', 'board.step3'].forEach((key, idx) => {
       kit.drawRoundedRect(g, 32 + idx * 154, 110, 140, 140, 16, '#e0f2fe', '#0284c7', 3);
       g.fillStyle = '#0f172a';
-      g.font = '800 14px "Plus Jakarta Sans", sans-serif';
+      g.font = '800 10px "Plus Jakarta Sans", sans-serif';
       ctx.fitText(g, ctx.text(key), 102 + idx * 154, 180, { maxWidth: 128, maxLines: 3 });
     });
   }
@@ -394,10 +394,11 @@ export function build(THREE, ctx) {
     collarColor: 0xcbd5e1,
     pantsColor: 0x0f172a,
     hairColor: 0x1e293b,
+    seated: true,
+    seatY: 0.44,
     merge: true,
   });
-  manager.scale.set(1, 0.88, 1);
-  add(manager, 0.35, 0, -5.35);
+  add(manager, 0.35, 0, -5.42);
   colliders.push({ x: 0.35, z: -5.15, w: 1.6, d: 1.2 });
   colliders.push(kit.rotCollider(2.45, -4.78, 0.8, 0.4, -0.35));
 
@@ -446,9 +447,10 @@ export function build(THREE, ctx) {
       collarColor: 0x0d47a1,
       pantsColor: 0x0f172a,
       longHair: st.longHair,
+      seated: true,
+      seatY: 0.44,
       merge: true,
     });
-    npc.scale.set(0.96, 0.86, 0.96);
     add(npc, st.x, 0, 3.45, Math.PI);
     colliders.push({ x: st.x, z: 3.45, w: 0.5, d: 0.45 });
   });
@@ -459,9 +461,10 @@ export function build(THREE, ctx) {
       pantsColor: 0x0f172a,
       longHair: true,
       glasses: true,
+      seated: true,
+      seatY: 0.44,
       merge: true,
     });
-    npc.scale.set(0.96, 0.86, 0.96);
     add(npc, 2.85, 0, sz, -Math.PI / 2);
   });
   colliders.push({ x: 2.85, z: 0.95, w: 0.45, d: 1.9 });
@@ -498,18 +501,20 @@ export function build(THREE, ctx) {
     collarColor: 0x0d47a1,
     pantsColor: 0x0f172a,
     longHair: true,
+    seated: true,
+    seatY: 0.45,
     rightArmRot: [-0.75, 0, 0],
   });
-  femaleCounselor.scale.set(0.98, 0.86, 0.98);
-  add(femaleCounselor, -3.05, 0, 0.85, Math.PI / 2);
+  add(femaleCounselor, -3.08, 0, 0.85, Math.PI / 2);
   const maleCounselor = kit.createCartoonPersonNPC(THREE, ctx, {
     shirtColor: 0xf8fafc,
     collarColor: 0xdc2626,
     pantsColor: 0x0f172a,
+    seated: true,
+    seatY: 0.45,
     leftArmRot: [-0.75, 0, 0],
   });
-  maleCounselor.scale.set(1.0, 0.86, 1.0);
-  add(maleCounselor, -3.05, 0, -0.15, Math.PI / 2);
+  add(maleCounselor, -3.08, 0, -0.15, Math.PI / 2);
   colliders.push({ x: -3.05, z: 0.35, w: 0.5, d: 1.5 });
   [
     { z: 0.85, shirt: 0xf8fafc, longHair: false },
@@ -520,10 +525,11 @@ export function build(THREE, ctx) {
       collarColor: 0x94a3b8,
       pantsColor: 0x0f172a,
       longHair: v.longHair,
+      seated: true,
+      seatY: 0.45,
       merge: true,
     });
-    npc.scale.set(0.98, 0.86, 0.98);
-    add(npc, -1.65, 0, v.z, -Math.PI / 2);
+    add(npc, -1.58, 0, v.z, -Math.PI / 2);
   });
   colliders.push({ x: -1.6, z: 0.35, w: 0.6, d: 1.5 });
 

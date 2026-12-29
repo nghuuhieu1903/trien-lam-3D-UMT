@@ -568,14 +568,14 @@ export function createLinearGrilleTexture(THREE, ctx) {
 
 // Biển tên bo góc: chữ trắng trên nền màu (chữ đậm nếu nền trắng). Chữ dài thì thu nhỏ cho vừa biển (ctx.fitText);
 // phòng truyền chữ admin sửa được qua ctx.text(key).
-export function createDoorSignTexture(THREE, ctx, title, subtitle = '', bgHex = '#0284c7') {
+export function createDoorSignTexture(THREE, ctx, title, subtitle = '', bgHex = '#0284c7', titlePx = 44) {
   const canvas = ctx.createCanvas(512, 192);
   const g = canvas.getContext('2d');
   drawRoundedRect(g, 4, 4, 504, 184, 18, bgHex, '#e0f2fe', 4);
   g.fillStyle = String(bgHex).toLowerCase() === '#ffffff' ? '#0f172a' : '#ffffff';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = '900 44px "Plus Jakarta Sans", sans-serif';
+  g.font = `900 ${titlePx}px "Plus Jakarta Sans", sans-serif`;
   ctx.fitText(g, title, 256, subtitle ? 76 : 96, { maxWidth: 476 });
   if (subtitle) {
     g.font = '700 26px "Plus Jakarta Sans", sans-serif';
@@ -804,60 +804,145 @@ export function createLushPottedPlant(THREE, ctx, scale = 1.0) {
   return group;
 }
 
-// Người hoạt hình. Trả về group cao ≈ 1.6 m, mặt hướng +Z, userData.headGroup/leftArm/rightArm
-// để update() xoay. opts: shirtColor, pantsColor, hairColor, collarColor, longHair, glasses,
-// leftArmRot, rightArmRot, merge (true → gộp cả người thành 1 mesh, không còn tay/đầu cử động).
+// Nhân vật PBR bo tròn mềm mại (đứng cao ≈ 1.65 m hoặc ngồi tự nhiên trên seatY, mặt hướng +Z).
+// Trả về group có userData.headGroup / leftArm / rightArm xoay đúng khớp cổ & khớp vai để update() hoạt cảnh.
+// opts: shirtColor, pantsColor, hairColor, collarColor, shoeColor, longHair, glasses, seated, seatY, lean,
+// leftArmRot, rightArmRot, merge (true → gộp cả người thành 1 mesh, userData.unityKeepTogether = true).
 export function createCartoonPersonNPC(THREE, ctx, opts = {}) {
   const npc = new THREE.Group();
   npc.name = 'npc-person';
   const shirt = opts.shirtColor !== undefined ? opts.shirtColor : 0x0d47a1;
   const pants = opts.pantsColor !== undefined ? opts.pantsColor : 0x1e293b;
-  const hairC = opts.hairColor !== undefined ? opts.hairColor : 0x0f172a;
-  const skin = 0xfde68a;
+  const hairC = opts.hairColor !== undefined ? opts.hairColor : 0x1a1715;
+  const shoeC = opts.shoeColor !== undefined ? opts.shoeColor : 0xf1f5f9;
+  const skin = 0xf0c7a5;
+  const seated = Boolean(opts.seated);
+  const seatY = opts.seatY !== undefined ? opts.seatY : 0.44;
+  const lean = opts.lean !== undefined ? opts.lean : (seated ? 0.14 : 0.02);
 
-  const body = parts(THREE);
-  body.box(0.14, 0.68, 0.15, pants, { pos: [-0.1, 0.34, 0] });
-  body.box(0.14, 0.68, 0.15, pants, { pos: [0.1, 0.34, 0] });
-  body.box(0.38, 0.54, 0.22, shirt, { pos: [0, 0.95, 0] });
-  if (opts.collarColor !== undefined) body.box(0.24, 0.07, 0.24, opts.collarColor, { pos: [0, 1.21, 0] });
+  const upY = new THREE.Vector3(0, 1, 0);
+  const addLimb = (p, p0, p1, rTop, rBot, col) => {
+    const dir = new THREE.Vector3().subVectors(p1, p0);
+    const len = Math.max(0.02, dir.length());
+    const mid = p0.clone().addScaledVector(dir, 0.5);
+    const q = new THREE.Quaternion().setFromUnitVectors(upY, dir.clone().normalize());
+    const m = new THREE.Matrix4().compose(mid, q, new THREE.Vector3(1, 1, 1));
+    const geo = new THREE.CylinderGeometry(rTop, rBot, len + rTop * 0.45, 6);
+    geo.applyMatrix4(m);
+    p.add(geo, col);
+  };
 
-  const addHead = (p) => {
-    p.sphere(0.16, 20, 16, skin);
-    p.box(0.33, opts.longHair ? 0.3 : 0.14, 0.32, hairC, { pos: [0, opts.longHair ? 0.02 : 0.11, -0.02] });
-    if (opts.glasses) p.box(0.22, 0.05, 0.04, 0x0f172a, { pos: [0, 0.02, 0.15] });
+  const addHeadParts = (p) => {
+    p.add(new THREE.SphereGeometry(0.114, 9, 7), skin, { scale: [0.94, 1.06, 0.98] });
+    p.add(new THREE.SphereGeometry(0.122, 9, 5, 0, Math.PI * 2, 0, Math.PI * 0.62), hairC, {
+      pos: [0, 0.012, -0.012],
+      rot: [-0.18, 0, 0],
+      scale: [0.96, 1.04, 1.02],
+    });
+    if (opts.longHair) {
+      p.add(new THREE.CapsuleGeometry(0.088, 0.16, 1, 5), hairC, { pos: [0, -0.095, -0.072], scale: [1.12, 1, 0.65] });
+    }
+    if (opts.glasses) {
+      p.box(0.055, 0.036, 0.014, 0x0f172a, { pos: [-0.044, 0.006, 0.108] });
+      p.box(0.055, 0.036, 0.014, 0x0f172a, { pos: [0.044, 0.006, 0.108] });
+      p.box(0.032, 0.008, 0.012, 0x0f172a, { pos: [0, 0.008, 0.110] });
+    }
     return p;
   };
 
-  if (opts.merge) {
-    body.pushTRS([0, 1.42, 0]);
-    addHead(body);
+  const addArmParts = (p, side) => {
+    const pSh = new THREE.Vector3(0, 0, 0);
+    const pElb = new THREE.Vector3(side * 0.02, -0.22, 0.02);
+    const pHand = new THREE.Vector3(side * 0.01, -0.42, 0.08);
+    p.add(new THREE.SphereGeometry(0.052, 6, 4), shirt, { pos: [0, 0, 0] });
+    addLimb(p, pSh, pElb, 0.048, 0.043, shirt);
+    addLimb(p, pElb, pHand, 0.038, 0.033, skin);
+    p.add(new THREE.SphereGeometry(0.034, 6, 4), skin, { pos: [side * 0.01, -0.43, 0.085] });
+    return p;
+  };
+
+  const body = parts(THREE);
+  let shY;
+  let shZ;
+  let headY;
+  let headZ;
+
+  if (seated) {
+    const hipY = seatY + 0.068;
+    body.add(new THREE.SphereGeometry(0.116, 7, 5), pants, { pos: [0, hipY, -0.04], scale: [1.32, 0.84, 0.95] });
+    for (const side of [-1, 1]) {
+      const hip = new THREE.Vector3(side * 0.094, hipY, -0.02);
+      const knee = new THREE.Vector3(side * 0.112, hipY - 0.01, 0.29);
+      const ankle = new THREE.Vector3(side * 0.108, 0.055, 0.26);
+      addLimb(body, hip, knee, 0.062, 0.054, pants);
+      addLimb(body, knee, ankle, 0.052, 0.042, pants);
+      body.add(new THREE.SphereGeometry(0.052, 6, 4), shoeC, { pos: [side * 0.108, 0.04, 0.305], scale: [0.85, 0.65, 1.65] });
+    }
+    const pivotY = hipY + 0.04;
+    const pivotZ = -0.05;
+    body.pushTRS([0, pivotY, pivotZ], [lean, 0, 0]);
+    body.add(new THREE.CapsuleGeometry(0.15, 0.24, 2, 7), shirt, { pos: [0, 0.235, 0], scale: [1.12, 1, 0.78] });
+    if (opts.collarColor !== undefined) body.cyl(0.095, 0.106, 0.048, 8, opts.collarColor, { pos: [0, 0.435, 0.01] });
+    body.cyl(0.05, 0.056, 0.085, 6, skin, { pos: [0, 0.465, 0.01] });
     body.pop();
-    body.box(0.11, 0.46, 0.11, shirt, { pos: [-0.26, 0.96, 0], rot: opts.leftArmRot });
-    body.box(0.11, 0.46, 0.11, shirt, { pos: [0.26, 0.96, 0], rot: opts.rightArmRot });
-    const mergedNpc = body.mesh(ctx);
+    shY = pivotY + 0.38 * Math.cos(lean);
+    shZ = pivotZ + 0.38 * Math.sin(lean);
+    headY = pivotY + 0.58 * Math.cos(lean) - 0.015 * Math.sin(lean);
+    headZ = pivotZ + 0.58 * Math.sin(lean) + 0.015 * Math.cos(lean);
+  } else {
+    for (const side of [-1, 1]) {
+      body.add(new THREE.SphereGeometry(0.054, 6, 4), shoeC, { pos: [side * 0.096, 0.04, 0.03], scale: [0.86, 0.65, 1.65] });
+      addLimb(body, new THREE.Vector3(side * 0.096, 0.74, 0), new THREE.Vector3(side * 0.096, 0.06, 0), 0.068, 0.050, pants);
+    }
+    body.add(new THREE.SphereGeometry(0.12, 7, 5), pants, { pos: [0, 0.75, 0], scale: [1.32, 0.85, 0.92] });
+    body.pushTRS([0, 0.79, 0], [lean, 0, 0]);
+    body.add(new THREE.CapsuleGeometry(0.152, 0.26, 2, 7), shirt, { pos: [0, 0.24, 0], scale: [1.14, 1, 0.78] });
+    if (opts.collarColor !== undefined) body.cyl(0.096, 0.106, 0.048, 8, opts.collarColor, { pos: [0, 0.44, 0.01] });
+    body.cyl(0.05, 0.056, 0.085, 6, skin, { pos: [0, 0.475, 0.01] });
+    body.pop();
+    shY = 1.18;
+    shZ = 0.01;
+    headY = 1.39;
+    headZ = 0.02;
+  }
+
+  const leftRot = opts.leftArmRot ?? (seated ? [-0.62, 0.12, 0] : [0, 0, 0]);
+  const rightRot = opts.rightArmRot ?? (seated ? [-0.62, -0.12, 0] : [0, 0, 0]);
+
+  if (opts.merge) {
+    body.pushTRS([0, headY, headZ], [lean * 0.4, 0, 0]);
+    addHeadParts(body);
+    body.pop();
+    body.pushTRS([-0.20, shY, shZ], leftRot);
+    addArmParts(body, -1);
+    body.pop();
+    body.pushTRS([0.20, shY, shZ], rightRot);
+    addArmParts(body, 1);
+    body.pop();
+    const mergedNpc = body.mesh(ctx, { outline: false });
     mergedNpc.name = 'npc-person';
     mergedNpc.userData.unityKeepTogether = true;
     npc.add(mergedNpc);
     return npc;
   }
 
-  npc.add(body.mesh(ctx));
+  const bodyMesh = body.mesh(ctx, { outline: false });
+  npc.add(bodyMesh);
+
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.42, 0);
-  headGroup.add(addHead(parts(THREE)).mesh(ctx, { outlineColor: 0x78350f, outlineOpacity: 0.25 }));
+  headGroup.position.set(0, headY, headZ);
+  headGroup.add(addHeadParts(parts(THREE)).mesh(ctx, { outline: false }));
   npc.add(headGroup);
   npc.userData.headGroup = headGroup;
 
-  const armGeo = new THREE.BoxGeometry(0.11, 0.46, 0.11);
-  const armMat = ctx.toon(shirt);
-  const leftArm = new THREE.Mesh(armGeo, armMat);
-  leftArm.position.set(-0.26, 0.96, 0);
-  if (opts.leftArmRot) leftArm.rotation.set(...opts.leftArmRot);
-  const rightArm = new THREE.Mesh(armGeo, armMat);
-  rightArm.position.set(0.26, 0.96, 0);
-  if (opts.rightArmRot) rightArm.rotation.set(...opts.rightArmRot);
-  addOutline(THREE, ctx, leftArm, 0x1e293b, 0.38);
-  addOutline(THREE, ctx, rightArm, 0x1e293b, 0.38);
+  const leftArm = addArmParts(parts(THREE), -1).mesh(ctx, { outline: false });
+  leftArm.position.set(-0.20, shY, shZ);
+  leftArm.rotation.set(...leftRot);
+
+  const rightArm = addArmParts(parts(THREE), 1).mesh(ctx, { outline: false });
+  rightArm.position.set(0.20, shY, shZ);
+  rightArm.rotation.set(...rightRot);
+
   npc.add(leftArm, rightArm);
   npc.userData.leftArm = leftArm;
   npc.userData.rightArm = rightArm;

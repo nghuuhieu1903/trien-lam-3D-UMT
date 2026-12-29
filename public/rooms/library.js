@@ -9,7 +9,7 @@ export const meta = {
   id: 'library',
   name: 'Thư Viện UMT',
   floor: 1,
-  size: { w: 13.6, d: 12.4, h: 5.0 },
+  size: { w: 13.6, d: 12.4, h: 10.0 },
   doors: [
     // cửa kính phía trước bên phải có biển "EXIT LỐI THOÁT" ra hành lang nắng (pano_f_10, pano_r_10)
     { id: 'main', wall: 'N', offset: 2.05, width: 2.0, height: 2.6 },
@@ -147,7 +147,7 @@ function createOpacScreenTexture(THREE, ctx) {
   g.fillStyle = '#0284c7';
   g.fillRect(0, 0, 512, 64);
   g.fillStyle = '#ffffff';
-  g.font = '900 24px "Plus Jakarta Sans", sans-serif';
+  g.font = '900 21px "Plus Jakarta Sans", sans-serif';
   g.textAlign = 'center';
   ctx.fitText(g, ctx.text('opac.title'), 256, 40, { maxWidth: 496 });
   kit.drawRoundedRect(g, 56, 96, 400, 52, 26, '#ffffff', '#0284c7', 4);
@@ -324,11 +324,12 @@ export function build(THREE, ctx) {
     pantsColor: 0x0f172a,
     hairColor: 0x111827,
     glasses: true,
+    seated: true,
+    seatY: 0.44,
     rightArmRot: [-0.8, -0.15, 0],
     leftArmRot: [-0.8, 0.15, 0],
   });
-  searchStudent.scale.set(0.98, 0.86, 0.98);
-  add(searchStudent, S.x, 0, S.z - 0.56);
+  add(searchStudent, S.x, 0, S.z - 0.66);
   colliders.push(...kit.circleColliders(S.x, S.z, 0.95));
 
   // 6. Góc đọc sách: sofa xanh ngọc, 2 bạn nữ đọc sách, bàn đá tròn chân đen, ghế bành nhung xám,
@@ -374,12 +375,13 @@ export function build(THREE, ctx) {
       hairColor: 0x111827,
       longHair: true,
       glasses: st.glasses,
+      seated: true,
+      seatY: 0.45,
       rightArmRot: [-0.95, -0.25, 0],
       leftArmRot: [-0.95, 0.25, 0],
     });
-    npc.scale.set(0.98, 0.86, 0.98);
     npc.userData.headGroup.rotation.x = 0.25; // cúi đọc sách
-    openBook(npc, 0.78, 0.26, 0.35);
+    openBook(npc, 0.74, 0.28, 0.35);
     return add(npc, st.x, 0, st.z, SOFA_R);
   });
   const standingReader = kit.createCartoonPersonNPC(THREE, ctx, {
@@ -390,7 +392,7 @@ export function build(THREE, ctx) {
     rightArmRot: [-0.85, -0.2, 0],
     leftArmRot: [-0.85, 0.2, 0],
   });
-  openBook(standingReader, 1.05, 0.24, 0.4);
+  openBook(standingReader, 0.98, 0.25, 0.4);
   add(standingReader, 4.15, 0, 1.15, Math.PI * 0.35);
   colliders.push({ x: 4.15, z: 1.15, w: 0.5, d: 0.5 });
 
@@ -467,12 +469,13 @@ export function build(THREE, ctx) {
     collarColor: 0x0d47a1,
     pantsColor: 0x0f172a,
     hairColor: 0x111827,
+    seated: true,
+    seatY: 0.45,
     rightArmRot: [-0.85, 0, 0],
     leftArmRot: [-0.85, 0, 0],
     merge: true,
   });
-  lDeskStudent.scale.set(0.98, 0.86, 0.98);
-  add(lDeskStudent, 0.32, 0, 2.85, Math.PI / 2);
+  add(lDeskStudent, 0.20, 0, 2.85, Math.PI / 2);
 
   // Chuyển động tự chạy: các bạn đọc sách / tra cứu quay đầu, quạt giấy đỏ đung đưa
   const update = (dt, t) => {

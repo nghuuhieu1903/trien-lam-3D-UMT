@@ -16,8 +16,8 @@ const OUTLINE = [
 // Cột sát tường (bỏ 2 cột giữa sảnh cũ vì nằm lọt vào Coffee và Thư viện).
 const COLUMNS = [[145, 672], [145, 978], [145, 1288], [230, 1565], [535, 1565], [930, 1565], [930, 58], [1328, 58]];
 
-const WALL_H = 4.75;
-const TRIM_H = 0.25; // gờ trên tường bao / khung trên vách kính: đỉnh ở 5,0 m, chạm trần tự động
+const WALL_H = 9.75;
+const TRIM_H = 0.25; // gờ trên tường bao / khung trên vách kính: đỉnh ở 10,0 m, chạm trần tự động
 const CEILING_H = WALL_H + TRIM_H;
 const WALL_T = 0.3;
 const FRAME_LIFT = WALL_T / 2 + 0.02;
