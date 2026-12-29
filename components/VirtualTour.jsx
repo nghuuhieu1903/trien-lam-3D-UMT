@@ -11,9 +11,12 @@ import { normalizeSite } from '@/lib/data/schema';
 import { sendAnalyticsHit } from '@/lib/data/visitorClient';
 import { copyrightLine } from '@/lib/license';
 import { tokenHex, tokenRgb, MAP_BACKDROP } from '@/lib/tokens';
+import HelpCenter from '@/components/help/HelpCenter';
+import { TOUR_HELP } from '@/data/helpContent';
+import { isTypingTarget } from '@/lib/world/perfStats';
 import {
   Map as MapIcon, Image as ImageIcon, Compass, RotateCw, Maximize2, Navigation,
-  Crosshair, ChevronRight, X, Copy, List,
+  Crosshair, ChevronRight, X, Copy, List, CircleHelp,
 } from 'lucide-react';
 
 const FOV_DEFAULT = 75;
@@ -61,6 +64,7 @@ export default function VirtualTour({ initialNodeId, draft = false, onBack }) {
   const [autoRotate, setAutoRotate] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
   const [showMap, setShowMap] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [showList, setShowList] = useState(true);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [debugMode, setDebugMode] = useState(false);
@@ -366,6 +370,7 @@ export default function VirtualTour({ initialNodeId, draft = false, onBack }) {
 
   useEffect(() => {
     const onKey = (e) => {
+      if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e.target)) { setShowHelp(true); return; }
       if (e.key !== 'Escape') return;
       if (selectedPhoto) setSelectedPhoto(null);
       else if (showMap) setShowMap(false);
@@ -638,7 +643,12 @@ export default function VirtualTour({ initialNodeId, draft = false, onBack }) {
         <button onClick={toggleFullscreen} className="p-2 rounded-full text-on-overlay-muted hover:bg-on-overlay/10 transition-all" title="Toàn màn hình">
           <Maximize2 className="w-4 h-4" />
         </button>
+        <button onClick={() => setShowHelp(true)} data-testid="help-toggle" aria-haspopup="dialog" className="p-2 rounded-full text-on-overlay-muted hover:bg-on-overlay/10 transition-all" title="Hướng dẫn (H)" aria-label="Hướng dẫn và câu hỏi thường gặp">
+          <CircleHelp className="w-4 h-4" />
+        </button>
       </div>
+
+      {showHelp && <HelpCenter title="Hướng dẫn tham quan" topics={TOUR_HELP} initialId="pano" onClose={() => setShowHelp(false)} />}
 
       {/* ẢNH CHỤP 2D */}
       {showGallery && (

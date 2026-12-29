@@ -2076,6 +2076,65 @@ const scenarios = {
     if (await page.$('[data-testid="open-cultural-portal"]')) errors.push('Tour 3D vẫn còn nút mở bảng Không gian Văn hóa');
     await shot('desktop');
   },
+  // Trợ giúp: mở bằng nút và phím H, tìm kiếm, phím gõ trong hộp không điều khiển tour, Esc đóng; cùng hộp ở màn quản trị.
+  async help(page, shot, errors) {
+    const open = () => page.$eval('[data-testid="help-center"]', (d) => d.open).catch(() => false);
+    const text = () => page.$eval('[data-testid="help-center"]', (d) => d.innerText);
+    await page.goto(`${BASE_URL}/`, { waitUntil: 'load', timeout: 60000 });
+    await waitForCanvas(page);
+    await page.click('[data-testid="help-toggle"]');
+    await sleep(300);
+    if (!(await open())) errors.push('Nút ? không mở trợ giúp');
+    await shot('tour');
+    const view = () => page.$eval('[data-testid="view-toggle"]', (b) => b.dataset.view);
+    const before = await view();
+    await page.keyboard.press('v');
+    if ((await view()) !== before) errors.push('Phím V trong trợ giúp vẫn đổi góc nhìn');
+    await page.type('[data-testid="help-center"] input', 'khong nghe nhac');
+    await sleep(200);
+    if (!(await text()).includes('Trình duyệt chỉ cho phát nhạc')) errors.push('Tìm không dấu không ra câu về nhạc');
+    await shot('tour-search');
+    await page.keyboard.press('Escape');
+    if (await open()) await page.keyboard.press('Escape'); // ô search: Esc đầu có thể chỉ xoá chữ
+    await sleep(200);
+    if (await open()) errors.push('Esc không đóng trợ giúp');
+    await page.keyboard.press('h');
+    await sleep(200);
+    if (!(await open())) errors.push('Phím H không mở trợ giúp');
+    await page.keyboard.press('Escape');
+
+    await page.setViewport({ width: 375, height: 740, isMobile: true, hasTouch: true });
+    await sleep(1500);
+    await shot('mobile-hud');
+    await page.click('[data-testid="help-toggle"]');
+    await sleep(300);
+    await shot('mobile');
+    await page.keyboard.press('Escape');
+    await page.setViewport({ width: 1400, height: 900 });
+
+    if (!ADMIN_PASSWORD) { errors.push('Thiếu ADMIN_PASSWORD'); return; }
+    await page.goto(`${BASE_URL}/admin?screen=rooms`, { waitUntil: 'load', timeout: 60000 });
+    await page.waitForSelector('#admin-password', { timeout: 30000 });
+    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.innerText.includes('Không đăng nhập được'))?.click());
+    await sleep(300);
+    if (!(await open())) errors.push('Màn đăng nhập không mở được trợ giúp');
+    await shot('login');
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    await adminLogin(page);
+    await page.waitForSelector('[data-testid="admin-help"]', { timeout: 60000 });
+    await page.click('[data-testid="admin-help"]');
+    await sleep(300);
+    if (!(await text()).includes('Lỗi và cảnh báo khác nhau')) errors.push('Trợ giúp quản trị không mở đúng mục Sửa phòng');
+    await shot('admin');
+    await page.type('[data-testid="help-center"] input', 'xoa anh');
+    await sleep(200);
+    await shot('admin-search');
+    await page.evaluate(() => [...document.querySelectorAll('[data-testid="help-center"] button')].find((b) => b.innerText === 'Mở màn hình này')?.click());
+    await sleep(500);
+    if (await open()) errors.push('Mở màn hình không đóng trợ giúp');
+    if (new Set(await page.$$eval('[aria-current="page"]', (e) => e.map((x) => x.innerText.trim()))).has('Sửa phòng')) errors.push('Nút Mở màn hình này không chuyển màn');
+  },
 };
 
 async function main() {

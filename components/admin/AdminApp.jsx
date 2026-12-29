@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Building2,
+  CircleHelp,
   Compass,
   DatabaseBackup,
   DoorOpen,
@@ -32,8 +33,11 @@ import PhotoTo3DStudio from './PhotoTo3DStudio';
 import RoomEditor from './RoomEditor';
 import Tour360Editor from './Tour360Editor';
 import TourSettings from './TourSettings';
+import HelpCenter from '@/components/help/HelpCenter';
+import { ADMIN_HELP } from '@/data/helpContent';
 import { shouldBlockUnload } from '@/lib/admin/dirty';
 import { readTheme, saveTheme, themeClass } from '@/lib/admin/theme';
+import { plain } from '@/lib/help/search';
 import { focusRing, segmentCls, segmentedCls } from './ui';
 
 // Màn "Ảnh trưng bày": thẻ Kho ảnh / Treo ảnh.
@@ -132,9 +136,6 @@ const GROUPS = [
   },
 ];
 
-// Bỏ dấu để gõ "phong" vẫn ra "Sửa phòng".
-const plain = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
-
 const ALL_SCREENS = GROUPS.flatMap((g) => g.items);
 
 function Shell({ logout }) {
@@ -157,6 +158,8 @@ function Shell({ logout }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
   const searchInputRef = useRef(null);
 
   useEffect(() => setTheme(readTheme()), []);
@@ -358,6 +361,18 @@ function Shell({ logout }) {
           <div className="flex shrink-0 items-center gap-2.5">
             <button
               type="button"
+              onClick={() => setHelpOpen(true)}
+              aria-haspopup="dialog"
+              aria-label="Hướng dẫn và câu hỏi thường gặp"
+              title="Hướng dẫn và câu hỏi thường gặp"
+              data-testid="admin-help"
+              className={`inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-full border border-sidebar-fg/20 bg-sidebar-fg/10 text-sm font-semibold transition-colors duration-fast hover:bg-sidebar-fg/20 md:px-3.5 ${focusRing}`}
+            >
+              <CircleHelp className="h-[18px] w-[18px]" aria-hidden="true" />
+              <span className="hidden md:inline">Hướng dẫn</span>
+            </button>
+            <button
+              type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Chuyển sang chế độ Sáng' : 'Chuyển sang chế độ Tối'}
               title={theme === 'dark' ? 'Chuyển sang chế độ Sáng' : 'Chuyển sang chế độ Tối'}
@@ -395,6 +410,17 @@ function Shell({ logout }) {
           </main>
         </div>
       </div>
+
+      {helpOpen && (
+        <HelpCenter
+          title="Hướng dẫn quản trị"
+          topics={ADMIN_HELP}
+          initialId={active}
+          currentScreen={active}
+          onNavigate={goScreen}
+          onClose={closeHelp}
+        />
+      )}
 
       {/* Xác nhận khi rời màn hình khi chưa lưu */}
       {pending && (

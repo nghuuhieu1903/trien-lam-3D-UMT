@@ -3,12 +3,15 @@
 import React, { useState } from 'react';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 import { login } from '@/lib/admin/api';
-import { btnPrimary, inputCls } from './ui';
+import HelpCenter from '@/components/help/HelpCenter';
+import { ADMIN_LOGIN_HELP } from '@/data/helpContent';
+import { btnPrimary, focusRing, inputCls } from './ui';
 
 export default function LoginForm({ notice, onSuccess, embedded = false }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [helpOpen, setHelpOpen] = useState(false);
 
   async function submit(e) {
     e.preventDefault();
@@ -86,6 +89,16 @@ export default function LoginForm({ notice, onSuccess, embedded = false }) {
             {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
           </button>
         </form>
+
+        <button
+          type="button"
+          onClick={() => setHelpOpen(true)}
+          aria-haspopup="dialog"
+          className={`mx-auto mt-3 flex min-h-touch items-center rounded-control px-3 text-sm font-semibold text-brand hover:underline ${focusRing}`}
+        >
+          Không đăng nhập được?
+        </button>
+        {helpOpen && <HelpCenter title="Trợ giúp đăng nhập" topics={[ADMIN_LOGIN_HELP]} onClose={() => setHelpOpen(false)} />}
 
         <div className="mt-6 border-t border-line pt-4 text-center text-xs text-fg-subtle">
           Đại học Quản lý và Công nghệ TP.HCM · UMT

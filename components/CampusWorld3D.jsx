@@ -46,10 +46,12 @@ import { sendAnalyticsHit } from '@/lib/data/visitorClient';
 import ElevatorPanel, { playTing } from '@/components/world/ElevatorPanel';
 import FloorMap, { buildFloorMapData, clampedPct, makeMapProjection } from '@/components/world/FloorMap';
 import PerfOverlay from '@/components/world/PerfOverlay';
+import HelpCenter from '@/components/help/HelpCenter';
+import { TOUR_HELP } from '@/data/helpContent';
 import { createKeyState, joystickVector } from '@/lib/world/input';
 import { LICENSE_INFO, copyrightLine } from '@/lib/license';
 import { isTypingTarget, perfForcedByUrl, readPerfPref, savePerfPref } from '@/lib/world/perfStats';
-import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound, Volume2, VolumeX, Armchair, ScanEye, PersonStanding, Compass, Pause, Play, SkipBack, SkipForward, BookOpen } from 'lucide-react';
+import { Map as MapIcon, Menu, X, Eye, ChevronLeft, ChevronRight, Check, UserRound, Volume2, VolumeX, Armchair, ScanEye, PersonStanding, Compass, Pause, Play, SkipBack, SkipForward, BookOpen, CircleHelp } from 'lucide-react';
 
 // Màu chính của cảnh 3D – đọc từ design token (design/tokens.json) lúc khởi tạo, giá trị dưới là dự phòng
 const COLORS = { navy: '#1E376C', red: '#ED1B30', grass: '#9fd36b' };
@@ -482,6 +484,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   const [seated, setSeated] = useState(false); // đang ngồi ghế xem màn hình
   const [showMap, setShowMap] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [showHint, setShowHint] = useState(() => !hintShown);
   const [isTouch, setIsTouch] = useState(false);
   const [characterId, setCharacterId] = useState(() => findCharacter(DEFAULT_CHARACTERS, preview ? null : rememberedCharacterId())?.id ?? null);
@@ -569,7 +572,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
     if (p) { setSelected(null); setSelectedExhibit(null); setSelectedPoint(p); }
   }, [openSpot]);
 
-  useEffect(() => { pausedRef.current = panelOpen || showMap; pickingRef.current = showCharacters && !portalOpen; }, [panelOpen, showMap, showCharacters, portalOpen]);
+  useEffect(() => { pausedRef.current = panelOpen || showMap || showHelp; pickingRef.current = showCharacters && !portalOpen; }, [panelOpen, showMap, showHelp, showCharacters, portalOpen]);
   const currentFloorRef = useRef(currentFloor);
   useEffect(() => { currentFloorRef.current = currentFloor; }, [currentFloor]);
   useEffect(() => {
@@ -1620,6 +1623,20 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
     return () => window.removeEventListener('keydown', onKey);
   }, [preview]);
 
+  // Trợ giúp: nút ? ở góc trên, mục trong menu, hoặc phím H
+  const openHelp = () => { setShowMenu(false); setShowHint(false); setShowHelp(true); };
+  const closeHelp = useCallback(() => setShowHelp(false), []);
+  useEffect(() => {
+    if (preview) return undefined;
+    const onKey = (e) => {
+      if (portalOpenRef.current) return;
+      if (e.code !== 'KeyH' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+      setShowMenu(false); setShowHint(false); setShowHelp(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [preview]);
+
   const toggleView = () => {
     if (preview) return;
     const next = toggleViewMode(viewModeRef.current);
@@ -1676,7 +1693,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
   };
   resetJoyRef.current = () => { joyTouchId.current = null; joyRef.current = { x: 0, y: 0 }; moveKnob(0, 0); };
   // cần điều khiển bị ẩn khi đang chạm (mở bảng / bản đồ): không còn touchend, thả ngay để người chơi không tự đi
-  const joyShown = isTouch && !panelOpen && !showMap;
+  const joyShown = isTouch && !panelOpen && !showMap && !showHelp;
   useEffect(() => { if (!joyShown) { joyTouchId.current = null; joyRef.current = { x: 0, y: 0 }; moveKnob(0, 0); } }, [joyShown]);
 
   const photos = selected ? getPhotos(selected) : [];
@@ -1844,6 +1861,10 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
 
       {/* Nút tròn góc phải */}
       <div className="absolute top-4 right-4 md:top-6 md:right-6 z-20 flex gap-3">
+        {/* Điện thoại: nút nằm hàng dưới vì hàng trên đã đủ chỗ với logo */}
+        {!preview && <button onClick={openHelp} data-testid="help-toggle" aria-haspopup="dialog" className={`absolute right-0 top-[3.75rem] md:static w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg items-center justify-center hover:scale-105 transition-transform md:flex ${guidedTour || showMenu ? 'hidden' : 'flex'}`} aria-label="Hướng dẫn và câu hỏi thường gặp" title="Hướng dẫn (H)">
+          <CircleHelp className="w-6 h-6 text-fg" />
+        </button>}
         {!preview && <button onClick={() => setMuted((v) => !v)} aria-pressed={muted} className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-surface shadow-lg flex items-center justify-center hover:scale-105 transition-transform" aria-label={muted ? 'Bật tiếng' : 'Tắt tiếng'} title={muted ? 'Bật tiếng' : 'Tắt tiếng'}>
           {muted ? <VolumeX className="w-6 h-6 text-fg" /> : <Volume2 className="w-6 h-6 text-fg" />}
         </button>}
@@ -1901,6 +1922,10 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
               </span>
             </button>
           ))}
+          <button onClick={openHelp} className="w-full mt-2 min-h-touch flex items-center gap-2 px-2 py-2 rounded-panel hover:bg-surface-muted text-left text-sm font-bold text-fg">
+            <CircleHelp className="w-4 h-4 text-primary" aria-hidden="true" />
+            <span>Hướng dẫn và câu hỏi thường gặp</span>
+          </button>
           <button onClick={() => { setPerf(!showPerf); setShowMenu(false); }} data-testid="perf-toggle" className="w-full mt-2 px-2 py-2 rounded-panel hover:bg-surface-muted text-left text-sm font-bold text-fg">
             {showPerf ? 'Ẩn thông số khung hình' : 'Hiện thông số khung hình'}
           </button>
@@ -1910,7 +1935,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
               ? <p><b>Kéo chuột</b>: nhìn xung quanh</p>
               : <p><b>Kéo chuột</b>: xoay camera · <b>Cuộn</b>: phóng to/thu nhỏ</p>}
             <p><b>Click sàn</b>: đi tới · <b>E</b>: xem điểm gần nhất · <b>M</b>: bản đồ</p>
-            <p><b>V</b>: đổi góc nhìn thứ nhất / thứ ba · <b>F</b>: thông số khung hình</p>
+            <p><b>V</b>: đổi góc nhìn thứ nhất / thứ ba · <b>F</b>: thông số khung hình · <b>H</b>: hướng dẫn</p>
           </div>
         </div>
       )}
@@ -1968,6 +1993,7 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
               <p className="text-sm font-semibold text-fg">Kéo chuột để nhìn xung quanh · bấm vào <span className="inline-block w-3 h-3 rounded-full bg-surface border border-line-strong align-middle shadow" /> để xem ảnh thật</p>
             </>
           )}
+          <p className="mt-1 text-xs text-fg-secondary">{isTouch ? 'Cần trợ giúp, bấm nút dấu hỏi ở góc trên' : 'Cần trợ giúp, nhấn H hoặc bấm nút dấu hỏi ở góc trên'}</p>
         </div>
       )}
 
@@ -2056,6 +2082,8 @@ export default function CampusWorld3D({ onOpen360, playerStateRef, floorId, prev
       {floorError && (
         <p role="alert" data-testid="floor-error" className="absolute top-20 md:top-24 left-1/2 -translate-x-1/2 z-30 bg-surface rounded-full shadow-xl px-5 py-2 text-sm font-bold text-primary-strong">{floorError}</p>
       )}
+
+      {showHelp && <HelpCenter title="Hướng dẫn tham quan" topics={TOUR_HELP} onClose={closeHelp} />}
 
       {/* BẢN ĐỒ */}
       {showMap && floorMap && (
